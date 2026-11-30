@@ -40,7 +40,7 @@ import {
   TxRedeemer
 } from '../../utils/types';
 
-import { EvaluatingBackend, ChainSyncBackend, ChainSyncCallbacks, ChainSyncHandle, ChainPoint, LedgerStateBackend, EpochStateBackend, EpochLedgerState, RewardAccountStateBackend, AskRewardAccounts } from './cardano-backend';
+import { EvaluatingBackend, ChainSyncBackend, ChainSyncCallbacks, ChainSyncHandle, ChainPoint, LedgerStateBackend, EpochStateBackend, EpochLedgerState, RewardAccountStateBackend, AskRewardAccounts, ProposalDepositBackend, ProposalDeposits } from './cardano-backend';
 
 import { BECH32_MAX_LENGTH, CARDANO_DEFAULTS, EPOCH_CONFIG_BY_NETWORK, OGMIOS_UNEXPECTED_MEMPOOL_ERROR, OGMIOS_UNKNOWN_OUTPUT_REFERENCES } from '../../utils/const';
 import { Network } from '../cardano-client';
@@ -165,6 +165,8 @@ export interface OgmiosEpochStateRaw {
   performances: OgmiosStakePoolsPerformances | null;
   dreps: OgmiosDrepSummary[];
   pots: { treasury?: { ada?: { lovelace?: number | bigint } }; reserves?: { ada?: { lovelace?: number | bigint } } } | null;
+  epochNonce?: string | null; // hex or 'neutral'
+  maxTxSize?: number | null;
 }
 
 /** Fraction a/b of two lovelace amounts; 0 when b is 0. */
@@ -233,6 +235,8 @@ export function mapOgmiosEpochState(raw: OgmiosEpochStateRaw): EpochLedgerState 
     treasury: raw.pots?.treasury ? ogmiosValueToLovelaceString(raw.pots.treasury) : null,
     reserves: reserves == null ? null : reserves.toString(),
     drepAbstainStake: abstain == null ? null : abstain.toString(),
+    epochNonce: raw.epochNonce && raw.epochNonce !== 'neutral' ? raw.epochNonce : null,
+    maxTxSize: raw.maxTxSize ?? null,
     drepNoConfidenceStake: noConfidence == null ? null : noConfidence.toString(),
   };
 }
@@ -343,7 +347,7 @@ interface OgmiosPraosBlock {
 /** CardanoBackend implementation over an Ogmios WebSocket (local node). */
 type LedgerStateClient = Awaited<ReturnType<typeof createLedgerStateQueryClient>>;
 
-export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, LedgerStateBackend, EpochStateBackend, RewardAccountStateBackend {
+export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, LedgerStateBackend, EpochStateBackend, RewardAccountStateBackend, ProposalDepositBackend {
   public readonly name = 'ogmios';
   /** Ogmios cannot answer historic queries. The orchestrator skips it for these. */
   public readonly unsupportedMethods: ReadonlySet<string> = new Set([
@@ -802,7 +806,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
     return handleBackendRequest(
       () => this.withLedgerStateAt(point, 'epoch snapshot', async (client) => {
         const ctx = client.context;
-        const [epoch, stakePools, performances, dreps, pots] = await Promise.all([
+        const [epoch, stakePools, performances, dreps, pots, nonces, params] = await Promise.all([
           client.epoch(),
           client.stakePools(undefined, true) as Promise<unknown>,
           (client.stakePoolsPerformances() as Promise<unknown>).catch((err: unknown) => {
@@ -815,8 +819,21 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
           Method<{ method: 'queryLedgerState/treasuryAndReserves' }, OgmiosRpcEnvelope<OgmiosEpochStateRaw['pots']> & { method: string }, OgmiosEpochStateRaw['pots']>(
             { method: 'queryLedgerState/treasuryAndReserves' }, {}, ctx
           ),
+          // the client has no wrapper for the nonces
+          Method<{ method: 'queryLedgerState/nonces' }, OgmiosRpcEnvelope<{ epochNonce?: string }> & { method: string }, { epochNonce?: string }>(
+            { method: 'queryLedgerState/nonces' }, {}, ctx
+          ).catch((err: unknown) => {
+            logger.warn(`epoch nonce unavailable at slot ${point.slot}: ${(err as Error)?.message ?? err}`);
+            return null;
+          }),
+          (client.protocolParameters() as Promise<{ maxTransactionSize?: { bytes?: number } }>).catch((err: unknown) => {
+            logger.warn(`protocol parameters unavailable at slot ${point.slot}: ${(err as Error)?.message ?? err}`);
+            return null;
+          }),
         ]);
         return mapOgmiosEpochState({
+          epochNonce: nonces?.epochNonce ?? null,
+          maxTxSize: params?.maxTransactionSize?.bytes ?? null,
           epoch: Number(epoch),
           stakePools: (stakePools ?? {}) as Record<string, OgmiosStakePool>,
           performances: performances as OgmiosStakePoolsPerformances | null,
@@ -826,6 +843,43 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
       }),
       this.name,
     );
+  }
+
+  // Open governance proposals and the pool delegation of their return accounts, both from one
+  // ledger state: the block at `point`, or the tip when it is null.
+  async proposalDepositsAt(point: ChainPoint | null): Promise<ProposalDeposits> {
+    return handleBackendRequest(async () => {
+      let at = point;
+      if (!at) {
+        await this.ensureConnected();
+        const tip = await this.stateQueryClient!.ledgerTip();
+        if (tip === 'origin') return { proposals: [], delegations: [] };
+        at = resolveOgmiosTip(tip);
+      }
+      return this.withLedgerStateAt(at, 'governance proposals', async (client) => {
+        const all = await client.governanceProposals() as Array<{
+          deposit?: { ada?: { lovelace?: number | bigint } }; returnAccount?: string; since?: { epoch?: number };
+        }>;
+        const proposals = (all ?? []).flatMap(p => (p.returnAccount ? [{
+          deposit: ogmiosValueToLovelaceString(p.deposit),
+          returnAccount: p.returnAccount,
+          sinceEpoch: Number(p.since?.epoch ?? 0),
+        }] : []));
+        const accounts = [...new Set(proposals.map(p => p.returnAccount))];
+        if (!accounts.length) return { proposals, delegations: [] };
+        // the node keeps key and script credentials apart and finds a script only under `scripts`
+        const scripts = accounts.filter(a => decodeShelleyAddress(a).isScript);
+        const keys = accounts.filter(a => !scripts.includes(a));
+        const raw = await client.rewardAccountSummaries(
+          { ...(keys.length ? { keys } : {}), ...(scripts.length ? { scripts } : {}) }) as unknown;
+        const summaries = (Array.isArray(raw) ? raw : Object.values(raw as Record<string, unknown>)) as OgmiosRewardAccountSummary[];
+        const delegations = summaries.flatMap((s) => (s.credential ? [{
+          stakeAddress: credentialToStakeAddress(s.credential, s.from === 'script', this.network),
+          poolId: s.stakePool?.id || null,
+        }] : []));
+        return { proposals, delegations };
+      });
+    }, this.name);
   }
 
   /** Not supported. Ogmios only queries live state. */

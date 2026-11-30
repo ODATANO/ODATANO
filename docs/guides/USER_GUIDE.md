@@ -157,6 +157,38 @@ POST /DecodePlutusData
 - A row stored by an earlier version has no `txSeq` and is left out until `backfillMetadataPositions` has
   run, see [Backfills](CRAWLER_GUIDE.md#backfills).
 
+**Epoch parameters and stake distribution.** `EpochParameters` holds the nonce and `maxTxSize` per epoch.
+`EpochStakeDistributions` and `EpochPoolStakes` hold the stake per pool that an epoch uses. See
+[Epoch parameters and stake distribution](CRAWLER_GUIDE.md#epoch-parameters-and-stake-distribution).
+
+```
+GET /EpochParameters?$filter=epoch ge 600&$orderby=epoch
+GET /EpochPoolStakes?$filter=epoch ge 600 and epoch le 610&$orderby=epoch,poolHash&$top=1000
+
+POST /GetEpochDataGaps
+{"fromEpoch": 600}
+```
+
+A page holds at most 1000 rows; a larger `$top` is cut to 1000. Page with `$skip` by the rows received, or
+follow `@odata.nextLink`.
+
+**`GetFirstActivity`** finds where a list of addresses and policies first appears in the crawled chain.
+
+- For an address: the first transaction with an output at it. Byron addresses are refused.
+- For a policy: the first transaction that minted a unit of it. No output holds the policy before that.
+- Each item carries the transaction, its block, and the slot and hash of the block before. That block is
+  a point to start a chain sync from. `earliest` is the item with the lowest slot.
+- It reads the database only, at most 100 addresses and policies per call. Fields are null when the crawled
+  chain holds nothing for an item.
+- `complete` is true only when the crawl starts at Shelley or earlier, and for policies, with
+  `CRAWLER_ASSET_HISTORY` on. Otherwise an earlier transaction may exist before `crawlStartSlot`.
+
+```
+POST /GetFirstActivity
+{"addresses": ["addr_test1qqetxfc069tpemq25f954mrg2rxsr9jgvqe78hvyn9zuxxdvaqvlg96unszfywdfrjwq0m8zp0m7wjza0n2pfeep5h7qw62gd8"],
+ "policies": ["<policy id, 56 hex>"]}
+```
+
 **`GetTransactionConfirmations`** returns `blockHeight`, `tipHeight` and `confirmations`.
 
 - `confirmations` is the tip height minus the block height plus one. It is 0 while the transaction is not on
@@ -344,8 +376,8 @@ request give one 400 with both in `details`.
 `Blocks`, `Transactions`, `TransactionInputs`, `TransactionOutputs`, `TransactionInputAssets`,
 `TransactionOutputAssets`, `TransactionMetadata`, `TransactionCertificates`, `TransactionWithdrawals`,
 `TransactionRedeemers`, `TransactionDatums`, `AssetHistory`, `Assets`, `LedgerUTxOs`, `LedgerUTxOAssets`,
-`LedgerAddresses`, `LedgerAddressAssets`, `LedgerAccounts`, `AccountEpochSnapshots`, `PoolEpochSnapshots`
-and `DrepEpochSnapshots` grow with the chain. A read on them that no index serves is
+`LedgerAddresses`, `LedgerAddressAssets`, `LedgerAccounts`, `AccountEpochSnapshots`, `PoolEpochSnapshots`,
+`DrepEpochSnapshots` and `EpochPoolStakes` grow with the chain. A read on them that no index serves is
 refused with 400 `ODATANO_QUERY_NOT_INDEXED`. The message names the fields a filter can start with.
 
 - `$filter` uses fields that start an index or the key, for example `hash`, `height`, `slot`, `time` and

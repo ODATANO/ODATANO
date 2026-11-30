@@ -15,6 +15,8 @@ const dbRuns: Q[] = [];
 let blocksByPool: Array<{ slotLeader: string; n: number | string }> = [];
 /** Pool rows of the previous epoch's Ogmios snapshot (cds.db.run on PoolEpochSnapshots). */
 let previousLive: Array<{ poolId: string; liveStake: string }> = [];
+/** Last stored block before the snapshot epoch (cds.db.run on Blocks, newest first). */
+let boundaryBlock: { slot: number; hash: string } | undefined;
 
 /** Per-test answers for queries the default dispatch does not cover (undefined = fall through). */
 let answer: ((q: Q) => unknown) | null = null;
@@ -38,7 +40,11 @@ vi.mock('@sap/cds', () => {
     columns: (columns: string) => {
       const q: Q = { _op: 'SELECT.one', entity, columns };
       return Object.assign(q, {
-        where: (where: Record<string, unknown>) => ({ ...q, where, SELECT: {} as { orderBy?: unknown }, groupBy: (by: string) => ({ ...q, where, groupBy: by }) }),
+        where: (where: Record<string, unknown>) => ({
+          ...q, where, SELECT: {} as { orderBy?: unknown },
+          groupBy: (by: string) => ({ ...q, where, groupBy: by }),
+          orderBy: (orderBy: string) => ({ ...q, where, orderBy }),
+        }),
       });
     },
     where: (where: Record<string, unknown>) => ({ _op: 'SELECT.one', entity, where }),
@@ -66,6 +72,7 @@ vi.mock('@sap/cds', () => {
         dbRuns.push(q);
         if (typeof q.groupBy === 'string') return blocksByPool;
         if (q.entity === 'PoolEpochSnapshots') return previousLive;
+        if (q.entity === 'BlocksTable') return boundaryBlock;
         return q.entity === 'Blocks' ? epochTotals : undefined;
       }),
     },
@@ -109,6 +116,7 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   // the account row is written to the table, under the name the assertions use
   Accounts: 'Accounts',
   Assets: 'AssetsTable', Transactions: 'Transactions', LedgerUTxOs: 'LedgerUTxOs', LedgerUTxOAssets: 'LedgerUTxOAssets',
+  Blocks: 'BlocksTable', EpochParameters: 'EpochParameters', EpochStakeDistributions: 'EpochStakeDistributions', EpochPoolStakes: 'EpochPoolStakes',
 }));
 vi.mock('#cds-models/CardanoTransactionService', () => ({
   TransactionBuild: 'TransactionBuild', TransactionBuilds: 'TransactionBuilds',
@@ -185,6 +193,7 @@ beforeEach(() => {
   ledgerControlled = '5000000';
   blocksByPool = [];
   previousLive = [];
+  boundaryBlock = undefined;
   answer = null;
 });
 
@@ -391,12 +400,19 @@ describe('epoch snapshots', () => {
     }],
     treasury: '1700000000000000', reserves: '7000000000000000',
     drepAbstainStake: '9', drepNoConfidenceStake: null,
+    epochNonce: 'cd'.repeat(32), maxTxSize: 16384,
   };
-  const withLedger = () => {
+  // the return account of a proposal, delegated to POOL
+  const RETURN = 'stake_test1uqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcjx2auh';
+  const noProposals = () => ({ proposals: [] as Array<{ deposit: string; returnAccount: string; sinceEpoch: number }>, delegations: [] as Array<{ stakeAddress: string; poolId: string | null }> });
+  const withLedger = (proposalDepositsAt = vi.fn(async (_point: unknown) => noProposals())) => {
     const { client, indexer } = makeIndexer();
     const epochStateAt = vi.fn(async () => ledgerState);
-    Object.assign(client, { getEpochStateBackend: () => ({ epochStateAt }), getEnumeratingBackend: () => null });
-    return { indexer, epochStateAt };
+    Object.assign(client, {
+      getEpochStateBackend: () => ({ epochStateAt }), getEnumeratingBackend: () => null,
+      getProposalDepositBackend: () => ({ proposalDepositsAt }),
+    });
+    return { indexer, epochStateAt, proposalDepositsAt };
   };
 
   it('reads the node ledger at the block and writes dated rows plus the epoch marker', async () => {
@@ -424,6 +440,56 @@ describe('epoch snapshots', () => {
     // the acquired state may be hours old: the live rows are not touched
     expect(upserted('Pools')).toBeUndefined();
     expect(upserted('Dreps')).toBeUndefined();
+  });
+
+  it('stores the nonce and maximum transaction size of the epoch and the stake the next epoch uses', async () => {
+    boundaryBlock = { slot: AT.slot - 20, hash: 'ef'.repeat(32) };
+    const { indexer, proposalDepositsAt } = withLedger();
+    await indexer.snapshotEpoch(1201, AT);
+
+    // proposals at the last block of the epoch before
+    expect(proposalDepositsAt).toHaveBeenCalledWith({ slot: AT.slot - 20, hash: 'ef'.repeat(32) });
+    expect(upserted('EpochParameters')).toEqual({
+      epoch: 1201, nonce: 'cd'.repeat(32), maxTxSize: 16384, source: 'ogmios', snapshotSlot: AT.slot, snapshotHash: AT.hash,
+    });
+    expect(upserted('EpochStakeDistributions')).toMatchObject({
+      epoch: 1202, poolCount: 1, totalStake: '300', proposalDeposits: '0', proposalsReadAt: 'boundary', source: 'ogmios', snapshotSlot: AT.slot,
+    });
+    expect(upserted('EpochPoolStakes')).toEqual([{ epoch: 1202, poolHash: expect.stringMatching(/^[0-9a-f]{56}$/), poolId: POOL, amount: '300' }]);
+  });
+
+  it('takes a proposal deposit off the pool its return account delegates to, read at the tip when the boundary block is out of reach', async () => {
+    boundaryBlock = { slot: AT.slot - 20, hash: 'ef'.repeat(32) };
+    const proposalDepositsAt = vi.fn(async (point: unknown) => {
+      if (point) throw new Error('acquire failed');
+      return {
+        proposals: [
+          { deposit: '100', returnAccount: RETURN, sinceEpoch: 1200 },
+          { deposit: '50', returnAccount: RETURN, sinceEpoch: 1201 }, // made after the snapshot
+        ],
+        delegations: [{ stakeAddress: RETURN, poolId: POOL }],
+      };
+    });
+    const { indexer } = withLedger(proposalDepositsAt);
+    await indexer.snapshotEpoch(1201, AT);
+
+    expect(proposalDepositsAt).toHaveBeenLastCalledWith(null);
+    expect(upserted('EpochStakeDistributions')).toMatchObject({ totalStake: '200', proposalDeposits: '100', proposalsReadAt: 'tip' });
+    expect(upserted('EpochPoolStakes')).toEqual([expect.objectContaining({ amount: '200' })]);
+    // the pool snapshot keeps the ledger figure
+    expect((upserted('PoolEpochSnapshots') as unknown as Record<string, unknown>[])[0]).toMatchObject({ liveStake: '300' });
+  });
+
+  it('stores the snapshot without a stake distribution when the deposits do not fit the pools', async () => {
+    const proposalDepositsAt = vi.fn(async () => ({
+      proposals: [{ deposit: '400', returnAccount: RETURN, sinceEpoch: 1200 }],
+      delegations: [{ stakeAddress: RETURN, poolId: POOL }],
+    }));
+    const { indexer } = withLedger(proposalDepositsAt);
+    await indexer.snapshotEpoch(1201, AT);
+    expect(upserted('EpochLedgerSnapshots')).toMatchObject({ epoch: 1201 });
+    expect(upserted('EpochParameters')).toMatchObject({ epoch: 1201 });
+    expect(upserted('EpochStakeDistributions')).toBeUndefined();
   });
 
   it('leaves active stake empty without a snapshot of the previous epoch', async () => {

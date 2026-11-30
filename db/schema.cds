@@ -441,6 +441,98 @@ entity EpochLedgerSnapshots {
         accountSnapshotSlot   : Integer64;
 }
 
+@title      : 'Epoch Parameters Entity'
+@description: 'Epoch nonce and maximum transaction size of an epoch. The crawler reads both from the ledger state of its epoch snapshot (Ogmios); older epochs come from importEpochData. A missing epoch was not observed. Non-temporal.'
+entity EpochParameters {
+
+        @title      : 'Epoch (Key)'
+        @description: 'Epoch the values apply to'
+    key epoch        : Integer;
+
+        @title      : 'Epoch Nonce'
+        @description: 'Nonce of the epoch, hex'
+        nonce        : Blake2b256;
+
+        @title      : 'Max Transaction Size'
+        @description: 'Maximum transaction size in bytes'
+        maxTxSize    : Integer;
+
+        @title      : 'Source'
+        @description: 'ogmios | import'
+        source       : String(10);
+
+        @title      : 'Snapshot Slot'
+        @description: 'Absolute slot of the block the ledger state was read at; null for imported rows'
+        snapshotSlot : Integer64;
+
+        @title      : 'Snapshot Block Hash'
+        @description: 'Hash of the block the ledger state was read at; null for imported rows'
+        snapshotHash : Blake2b256;
+}
+
+@title      : 'Epoch Stake Distribution Entity'
+@description: 'Stake per pool that an epoch uses, from the stake snapshot the ledger takes at the start of the epoch before it. Pools without stake are left out, and the deposit of an open governance proposal is taken off the pool its return account delegates to. One row per epoch, the pools are in EpochPoolStakes. A missing epoch was not observed. Non-temporal.'
+entity EpochStakeDistributions {
+
+        @title      : 'Epoch (Key)'
+        @description: 'Epoch the distribution is used in; the snapshot is read in the epoch before'
+    key epoch            : Integer;
+
+        @title      : 'Pool Count'
+        @description: 'Pools with stake'
+        poolCount        : Integer;
+
+        @title      : 'Total Stake'
+        @description: 'Sum of the pool stakes in lovelace'
+        totalStake       : Lovelace;
+
+        @title      : 'Proposal Deposits'
+        @description: 'Deposits of open governance proposals taken off the pools, in lovelace; null for imported rows'
+        proposalDeposits : Lovelace;
+
+        @title      : 'Proposals Read At'
+        @description: 'boundary: the proposals were read at the last block of the epoch before the snapshot. tip: that block was out of reach, so they were read at the tip and only proposals made before the snapshot epoch count. Null for imported rows.'
+        proposalsReadAt  : String(10);
+
+        @title      : 'Source'
+        @description: 'ogmios | import'
+        source           : String(10);
+
+        @title      : 'Snapshot Slot'
+        @description: 'Absolute slot of the block the stake was read at; null for imported rows'
+        snapshotSlot     : Integer64;
+
+        @title      : 'Snapshot Block Hash'
+        @description: 'Hash of the block the stake was read at; null for imported rows'
+        snapshotHash     : Blake2b256;
+
+        @title      : 'Pools'
+        @description: 'Stake per pool'
+        pools            : Association to many EpochPoolStakes
+                               on pools.epoch = $self.epoch;
+}
+
+@title      : 'Epoch Pool Stake Entity'
+@description: 'Stake of one pool in the distribution of an epoch, see EpochStakeDistributions. Non-temporal.'
+entity EpochPoolStakes {
+
+        @title      : 'Epoch (Key)'
+        @description: 'Epoch the distribution is used in'
+    key epoch    : Integer;
+
+        @title      : 'Pool Hash (Key)'
+        @description: 'Pool key hash, 28 bytes hex'
+    key poolHash : String(56);
+
+        @title      : 'Pool ID'
+        @description: 'Pool ID (bech32)'
+        poolId   : Bech32;
+
+        @title      : 'Stake'
+        @description: 'Stake of the pool in lovelace'
+        amount   : Lovelace;
+}
+
 @title      : 'Account Epoch Snapshot Entity'
 @description: 'Reward accounts as the node reported them once per epoch (crawler.accountSnapshots, off by default). The node lists an account while it is delegated to a stake pool or a DRep, so an account without a row had no delegation at the snapshot block or is unknown to the crawl. The block is EpochLedgerSnapshots.accountSnapshotSlot of the epoch. Non-temporal.'
 entity AccountEpochSnapshots {

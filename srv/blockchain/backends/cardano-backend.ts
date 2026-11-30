@@ -203,6 +203,8 @@ export interface EpochLedgerState {
   reserves: string | null;
   drepAbstainStake: string | null;
   drepNoConfidenceStake: string | null;
+  epochNonce: string | null;         // hex; null = not reported or neutral
+  maxTxSize: number | null;          // bytes; null = not reported
 }
 
 // Backend that reads all pools and DReps from the node's ledger at a block (Ogmios).
@@ -214,6 +216,23 @@ export interface EpochStateBackend extends CardanoBackend {
 /** Type guard: can this backend read epoch state at a block? */
 export function isEpochStateBackend(backend: CardanoBackend): backend is EpochStateBackend {
   return typeof (backend as EpochStateBackend).epochStateAt === 'function';
+}
+
+/** Open governance proposals and the pool delegation of their return accounts at one block. */
+export interface ProposalDeposits {
+  proposals: Array<{ deposit: string; returnAccount: string; sinceEpoch: number }>;
+  delegations: Array<{ stakeAddress: string; poolId: string | null }>;
+}
+
+// Backend that reads open governance proposals from the node's ledger (Ogmios).
+// A null point reads the tip.
+export interface ProposalDepositBackend extends CardanoBackend {
+  proposalDepositsAt(point: ChainPoint | null): Promise<ProposalDeposits>;
+}
+
+/** Type guard: can this backend read governance proposals at a block? */
+export function isProposalDepositBackend(backend: CardanoBackend): backend is ProposalDepositBackend {
+  return typeof (backend as ProposalDepositBackend).proposalDepositsAt === 'function';
 }
 
 /** A reward account as the node's ledger holds it at one block. */

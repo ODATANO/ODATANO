@@ -1,5 +1,5 @@
 import cds from '@sap/cds';
-import { CardanoBackend, isEvaluatingBackend, ChainSyncBackend, PaginatingBackend, EnumeratingBackend, LedgerStateBackend, EpochStateBackend, isEpochStateBackend, isChainSyncBackend, isPaginatingBackend, isEnumeratingBackend, isLedgerStateBackend, TokenRegistryBackend, isTokenRegistryBackend, RewardAccountStateBackend, isRewardAccountStateBackend } from './backends/cardano-backend';
+import { CardanoBackend, isEvaluatingBackend, ChainSyncBackend, PaginatingBackend, EnumeratingBackend, LedgerStateBackend, EpochStateBackend, isEpochStateBackend, isChainSyncBackend, isPaginatingBackend, isEnumeratingBackend, isLedgerStateBackend, TokenRegistryBackend, isTokenRegistryBackend, RewardAccountStateBackend, isRewardAccountStateBackend, ProposalDepositBackend, isProposalDepositBackend } from './backends/cardano-backend';
 import { BackendError, ConfigError, AllBackendsFailedError, ProviderUnavailableError, AllBackendsInitFailedError, BackendInitError, normalizeBackendError, TransactionAlreadySubmittedError, isBackendVerdict, errorText } from '../utils/errors';
 import { PendingSpends } from './pending-spends';
 import { DEFAULT_INDEX_TTL_MS, PROTOCOL_PARAMS_TTL_MS } from '../utils/const';
@@ -660,6 +660,15 @@ export class CardanoClient {
     const candidates: (CardanoBackend | undefined)[] = [this.liveBackend, ...this.historicalBackends];
     for (const b of candidates) {
       if (b && !this.uninitializedBackends.has(b) && isEpochStateBackend(b)) return b;
+    }
+    return null;
+  }
+
+  /** Backend that reads open governance proposals at a block, for the epoch stake distribution. */
+  getProposalDepositBackend(): ProposalDepositBackend | null {
+    const candidates: (CardanoBackend | undefined)[] = [this.liveBackend, ...this.historicalBackends];
+    for (const b of candidates) {
+      if (b && !this.uninitializedBackends.has(b) && isProposalDepositBackend(b)) return b;
     }
     return null;
   }

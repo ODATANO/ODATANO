@@ -11,6 +11,7 @@ input assets and the crawled chain as the authority. The API a client calls is i
 - [Enable the crawler](#enable-the-crawler)
 - [What the crawl fills beyond blocks and transactions](#what-the-crawl-fills-beyond-blocks-and-transactions)
 - [Epoch snapshots](#epoch-snapshots)
+- [Epoch parameters and stake distribution](#epoch-parameters-and-stake-distribution)
 - [Account snapshots](#account-snapshots)
 - [Certificates and withdrawals](#certificates-and-withdrawals)
 - [Inputs, redeemers and datums](#inputs-redeemers-and-datums)
@@ -140,6 +141,48 @@ On both:
 - A reorg removes the snapshots taken at rolled-back blocks, and the epoch is taken again.
 - `getStatus().epochSnapshots` shows the source the next snapshot would use and the newest snapshotted
   epoch.
+
+## Epoch parameters and stake distribution
+
+With Ogmios, the epoch snapshot also stores two things per epoch. Both come from the same ledger state as
+the pool snapshot.
+
+- `EpochParameters`: the epoch nonce and the maximum transaction size of epoch E. A neutral nonce is not
+  stored.
+- `EpochStakeDistributions` with `EpochPoolStakes`: the stake per pool that epoch E+1 uses. The ledger
+  takes this snapshot at the start of epoch E, so the rows are written under E+1.
+  - Pools without stake are left out.
+  - The deposit of an open governance proposal counts in the ledger toward the pool its return account
+    delegates to. It is taken off that pool here; `liveStake` in `PoolEpochSnapshots` keeps the ledger
+    figure.
+  - The proposals are read at the last crawled block of epoch E-1. When that block is out of reach, they
+    are read at the tip, and only proposals made before epoch E count. `proposalsReadAt` says which.
+  - When the deposits do not fit the pools, the epoch gets no distribution and an error is logged.
+- A pool snapshot stored without these rows gets them at the next crawler start, while its block is still
+  inside the node's window.
+- A reorg removes the rows read at rolled-back blocks.
+
+Ogmios cannot read an epoch that has passed. Older epochs come from a cardano-db-sync database, once:
+
+```sql
+-- psql -At -v from_epoch=<epoch> -f export-epochs.sql > epochs.jsonl
+SELECT json_build_object('epoch', epoch_no, 'maxTxSize', max_tx_size, 'nonce', encode(nonce, 'hex'))
+  FROM epoch_param WHERE epoch_no >= :from_epoch AND nonce IS NOT NULL ORDER BY epoch_no;
+SELECT json_build_object('epoch', es.epoch_no, 'pool', encode(ph.hash_raw, 'hex'), 'amount', sum(es.amount)::text)
+  FROM epoch_stake es JOIN pool_hash ph ON ph.id = es.pool_id
+ WHERE es.epoch_no >= :from_epoch GROUP BY es.epoch_no, ph.hash_raw ORDER BY es.epoch_no, ph.hash_raw;
+```
+
+```bash
+# the file lies on the server; progress in getStatus().epochDataImport
+curl -X POST .../odata/v4/cardano-indexer/importEpochData -H 'Content-Type: application/json'   -d '{"path":"/data/epochs.jsonl"}'
+```
+
+- An epoch the crawler stored keeps its rows. A repeat replaces imported epochs.
+- Stake lines of one epoch must stand together, as the query sorts them.
+- `GetEpochDataGaps(fromEpoch, toEpoch)` in the read service lists the epochs without parameters or without
+  a stake distribution. Parameters count as missing only for epochs that have started. The stake of the next
+  epoch is already stored, so it is checked one epoch further.
 
 ## Account snapshots
 

@@ -53,6 +53,21 @@ service CardanoODataService @(impl: './cardano-service') {
     entity EpochLedgerSnapshots     as projection on db.EpochLedgerSnapshots;
 
     @readonly
+    @title      : 'Epoch Parameters'
+    @description: 'Projection for the epoch nonce and maximum transaction size per epoch'
+    entity EpochParameters          as projection on db.EpochParameters;
+
+    @readonly
+    @title      : 'Epoch Stake Distributions'
+    @description: 'Projection for the stake distribution an epoch uses, one row per epoch'
+    entity EpochStakeDistributions  as projection on db.EpochStakeDistributions;
+
+    @readonly
+    @title      : 'Epoch Pool Stakes'
+    @description: 'Projection for the stake per pool in the distribution of an epoch'
+    entity EpochPoolStakes          as projection on db.EpochPoolStakes;
+
+    @readonly
     @title      : 'Account Epoch Snapshots'
     @description: 'Projection for per-epoch reward account snapshots written by the chain crawler'
     entity AccountEpochSnapshots    as projection on db.AccountEpochSnapshots;
@@ -402,6 +417,62 @@ service CardanoODataService @(impl: './cardano-service') {
     @description: 'Retrieve the latest epoch information'
     @odatano.agent: 'read'
     action GetLatestEpoch()                                  returns Epochs;
+
+    @title      : 'Epoch Data Gaps'
+    @description: 'Epochs of a range without stored parameters or without a stored stake distribution'
+    type EpochDataGaps {
+        fromEpoch         : Integer;
+        toEpoch           : Integer;
+        // started epochs without an EpochParameters row
+        missingParameters : many Integer;
+        // epochs without an EpochStakeDistributions row
+        missingStake      : many Integer;
+    }
+
+    @title      : 'Get Epoch Data Gaps'
+    @description: 'List the epochs from fromEpoch to toEpoch (default: the newest stored epoch) that have no EpochParameters or no EpochStakeDistributions row. Parameters are counted missing only for epochs that have started; the stake of the next epoch is known one epoch earlier. A longer range is cut after 2000 epochs; toEpoch in the answer is the last epoch checked. Reads the database only.'
+    @odatano.agent: 'read'
+    action GetEpochDataGaps(
+                                @assert.range: [0, _] fromEpoch: Integer not null,
+                                @assert.range: [0, _] toEpoch: Integer)  returns EpochDataGaps;
+
+    @title      : 'First Activity Point'
+    @description: 'First transaction with an output at one address or with one policy; the fields after value are null when the crawled chain holds none'
+    type FirstActivityPoint {
+        // address | policy
+        kind              : String(10);
+        value             : String(128);
+        txHash            : Blake2b256;
+        slot              : Integer64;
+        blockHash         : Blake2b256;
+        blockHeight       : Integer;
+        // null = the block before is not stored
+        previousSlot      : Integer64;
+        previousBlockHash : Blake2b256;
+    }
+
+    @title      : 'First Activity'
+    @description: 'First transactions of a list of addresses and policies in the crawled chain'
+    type FirstActivity {
+        // true when the crawl starts at or before the first Shelley slot, and with policies, asset history is crawled
+        complete       : Boolean;
+        crawlStartSlot : Integer64;
+        crawledToSlot  : Integer64;
+        // the item with the lowest slot; null when none was found
+        earliest       : FirstActivityPoint;
+        items          : many FirstActivityPoint;
+    }
+
+    @title      : 'Get First Activity'
+    @description: 'For each address, the first transaction with an output at it; for each policy, the first transaction that minted a unit of it (no output holds the policy before). Each answer carries the slot and hash of its block and of the block before, a point to start a chain sync from. At most 100 addresses and policies together; Byron addresses are refused. Reads the crawled chain only: an answer is complete only when the crawl starts at Shelley or earlier.'
+    @odatano.agent: 'read'
+    action GetFirstActivity(
+                                @title: 'Addresses'
+                                @description: 'Bech32 addresses'
+                                addresses: many String(128),
+                                @title: 'Policies'
+                                @description: 'Policy IDs, 56 hex characters'
+                                policies: many String(56))  returns FirstActivity;
 
     @title      : 'Get Ledger Protocol Parameters'
     @description: 'Retrieve the current ledger protocol parameters'

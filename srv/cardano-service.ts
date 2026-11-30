@@ -10,8 +10,12 @@ import { pageOf, pageRows, byKey, byOutRef, sortAssetHistory, latestWindowPage }
 import {
   GetAssetHistory, GetAssetsByAddress, GetUTxOsByAddress, GetUTxOsByCredential, GetTransactionConfirmations,
   GetMetadataByTxHash, GetMetadataByLabel, ParseTransactionCbor, DecodePlutusData, GetLatestTransactionsByAddress,
+  GetEpochDataGaps, GetFirstActivity,
 } from '#cds-models/CardanoODataService';
-import { metadataIdFor, txSeqOf } from './utils/mappers';
+import { epochDataGaps } from './blockchain/epoch-stake';
+import { getActiveNetwork } from './utils/network-context';
+import { MAX_FIRST_ACTIVITY_ITEMS } from './blockchain/first-activity';
+import { metadataIdFor, paymentCredentialOf, txSeqOf } from './utils/mappers';
 import { runWithoutAmbientTx, readOutside } from './utils/tx-utils';
 import { answerNumbersAsText } from './utils/result-numbers';
 import { limitApiReads } from './utils/read-limits';
@@ -543,6 +547,30 @@ module.exports = (srv: cds.Service) => {
       const [rows] = await indexMissing(db, [txHash as string], stored, metadataIndex) as [TransactionMetadatum[]];
       return pageRows(byKey(rows, (m) => String(m.label ?? '').padStart(20, '0')), page);
     });
+  });
+
+  // GetEpochDataGaps: epochs of a range without parameters or stake distribution. Reads the database only.
+  srv.on(GetEpochDataGaps, async (req) => {
+    const from = Number(req.data.fromEpoch);
+    const to = req.data.toEpoch == null ? null : Number(req.data.toEpoch);
+    if (to != null && to < from) rejectInvalid(req, 'GetEpochDataGaps', 'toEpoch lies before fromEpoch', 'toEpoch');
+    const network = getActiveNetwork();
+    return handleRequest(req, (db) => epochDataGaps(db, from, to, network));
+  });
+
+  // GetFirstActivity: first transaction per address or policy in the crawled chain. Reads the database only.
+  srv.on(GetFirstActivity, async (req) => {
+    const addresses = (req.data.addresses ?? []).map(a => String(a).trim());
+    const policies = (req.data.policies ?? []).map(p => String(p).trim().toLowerCase());
+    if (!addresses.length && !policies.length) rejectMissing(req, 'GetFirstActivity', 'addresses');
+    if (addresses.length + policies.length > MAX_FIRST_ACTIVITY_ITEMS) {
+      rejectInvalid(req, 'GetFirstActivity', `at most ${MAX_FIRST_ACTIVITY_ITEMS} addresses and policies together`, 'addresses');
+    }
+    const badAddress = addresses.find(a => !isValidBech32Address(a) || !paymentCredentialOf(a));
+    if (badAddress !== undefined) rejectInvalid(req, 'GetFirstActivity', `not a Shelley address of this network: ${badAddress}`, 'addresses');
+    const badPolicy = policies.find(p => !isValidCredential(p));
+    if (badPolicy !== undefined) rejectInvalid(req, 'GetFirstActivity', `a policy ID is 56 hex characters: ${badPolicy}`, 'policies');
+    return handleRequest(req, (db) => indexer().firstActivity(db, [...new Set(addresses)], [...new Set(policies)]));
   });
 
   // GetMetadataByLabel: stored metadata of one label along the chain. Reads the database only.

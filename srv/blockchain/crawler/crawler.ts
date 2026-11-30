@@ -26,8 +26,11 @@ import {
   PoolEpochSnapshots,
   DrepEpochSnapshots,
   EpochLedgerSnapshots,
+  EpochParameters,
+  EpochStakeDistributions,
 } from '#cds-models/odatano/cardano';
 import { snapshotAccounts, dropAccountSnapshotsAfter } from './account-snapshots';
+import { dropEpochDataAfter } from '../epoch-stake';
 import { withCallSignal } from '../backends/call-signal';
 import {
   ensureSyncStateSingleton,
@@ -1091,6 +1094,14 @@ export class CardanoCrawler {
         if (last != null && epoch > last + 1) {
           logger.warn(`epoch snapshots missing for epochs ${last + 1}..${epoch - 1}: passed outside the snapshot window`);
         }
+      } else if (fromLedger && !(await this.hasEpochData(epoch))) {
+        // a pool snapshot stored without the epoch data: the ledger at its block is still in reach
+        await this.attemptWithTimeout(
+          () => this.indexer.snapshotEpochData(epoch, at, stopped),
+          attempt,
+          `snapshotEpochData(${epoch})`,
+          CardanoCrawler.SNAPSHOT_TIMEOUT_MS,
+        );
       }
       await this.maybeSnapshotAccounts(epoch, at, attempt);
       this.snapshotedEpoch = epoch;
@@ -1108,6 +1119,14 @@ export class CardanoCrawler {
         if (this.running) logger.error(`epoch ${epoch} snapshot failed (retry in ${backoff} ms):`, err);
       })
       .finally(() => { this.snapshotInFlight = null; });
+  }
+
+  /** True when the parameters of `epoch` and the stake distribution it reads for the next epoch are stored. */
+  private async hasEpochData(epoch: number): Promise<boolean> {
+    return cds.tx(async (tx) =>
+      !!(await tx.run(SELECT.one.from(EpochParameters).columns('epoch').where({ epoch })))
+      && !!(await tx.run(SELECT.one.from(EpochStakeDistributions).columns('epoch').where({ epoch: epoch + 1 })))
+    );
   }
 
   // The account snapshot of an epoch, after its pool snapshot. Skipped with one warning without a
@@ -1232,6 +1251,7 @@ export class CardanoCrawler {
       // Epoch snapshots read at a rolled-back block describe a chain that no longer exists.
       if (blocksRolledBack > 0) {
         await dropAccountSnapshotsAfter(tx, forkSlot);
+        await dropEpochDataAfter(tx, forkSlot);
         for (const entity of [PoolEpochSnapshots, DrepEpochSnapshots, EpochLedgerSnapshots]) {
           await tx.run(DELETE.from(entity).where({ snapshotSlot: { '>': forkSlot } }));
         }

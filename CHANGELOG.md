@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.57] - epoch data and first activity
+
+Additive schema change: the tables `EpochParameters`, `EpochStakeDistributions` and `EpochPoolStakes`.
+
+### Added
+
+- With Ogmios, the epoch snapshot stores the epoch nonce and the maximum transaction size
+  (`EpochParameters`). It also stores the stake per pool that the next epoch uses
+  (`EpochStakeDistributions`, `EpochPoolStakes`). That stake leaves pools without stake out, and it
+  takes the deposit of an open governance proposal off the pool its return account delegates to. All
+  are read from the same ledger state as the pool snapshot.
+- `importEpochData(path)` (indexer service, Admin) loads both for older epochs from a JSON lines file, for
+  example a cardano-db-sync export. Epochs the crawler stored keep its rows. Progress is in
+  `getStatus().epochDataImport`.
+- `GetEpochDataGaps(fromEpoch, toEpoch)` (read service) lists the epochs without parameters or without a
+  stake distribution. Parameters count as missing only for epochs that have started.
+- A pool snapshot stored without these rows gets them at the next crawler start, while its block is
+  still inside the node's window.
+- `GetFirstActivity(addresses, policies)` (read service) returns, per address, the first transaction with
+  an output at it and, per policy, the first transaction that minted a unit of it. Each answer carries its
+  block and the block before, a point to start a chain sync from. It reads the crawled chain only;
+  `complete` tells whether the crawl reaches back to Shelley.
+
 ## [v2.0.0-rc.56] - registry fields on crawled assets
 
 No schema change.

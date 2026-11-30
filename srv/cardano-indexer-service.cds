@@ -48,6 +48,8 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         decimalsBackfill : DecimalsBackfillStatus;
         // one-off CIP-26 registry fill of the asset catalogue (this process)
         registryBackfill : RegistryBackfillStatus;
+        // one-off import of epoch parameters and stake per pool (this process)
+        epochDataImport : EpochDataImportStatus;
         // one-off repair of output datums (this process)
         datumBackfill : DatumBackfillStatus;
         // one-off chain-position fill of metadata rows (this process)
@@ -154,6 +156,20 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         startedAt  : Timestamp;
         finishedAt : Timestamp;
         error      : String;
+    }
+
+    @title      : 'Epoch Data Import Status'
+    @description: 'Progress of the import started with importEpochData; process-local, none after a restart'
+    type EpochDataImportStatus {
+        status      : String;    // none | running | done | failed | cancelled
+        lines       : Integer64; // lines read
+        parameters  : Integer64; // epochs whose parameters were written
+        stakeEpochs : Integer64; // epochs whose stake distribution was written
+        pools       : Integer64; // pool rows written
+        kept        : Integer64; // epochs left as the crawler stored them
+        startedAt   : Timestamp;
+        finishedAt  : Timestamp;
+        error       : String;
     }
 
     @title      : 'Datum Backfill Status'
@@ -424,7 +440,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @title      : 'Maintenance Run'
     @description: 'A backfill or walk cancelMaintenance can stop, named as in getStatus()'
     type MaintenanceRun : String enum {
-        certificateBackfill; transactionBackfill; credentialBackfill; decimalsBackfill; registryBackfill;
+        certificateBackfill; transactionBackfill; credentialBackfill; decimalsBackfill; registryBackfill; epochDataImport;
         datumBackfill; metadataBackfill; epochBackfill; failedRecheck; sliceBackfill; copyPrune; copyRestore;
     }
 
@@ -445,4 +461,10 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @requires   : 'Admin'
     @odatano.agent: 'operator'
     action   backfillAssetRegistry(@assert.range source: AssetRegistrySource, path: String) returns BackfillResult;
+
+    @title      : 'Import Epoch Data'
+    @description: 'Load epoch parameters and stake per pool for epochs the crawler has not observed, from a JSON lines file on the server (path). A line is either {"epoch":E,"maxTxSize":N,"nonce":"<hex>"} with the parameters of epoch E, or {"epoch":E,"pool":"<pool key hash hex>","amount":"<lovelace>"} with the stake of one pool in the distribution epoch E uses. Stake lines of one epoch must stand together. An epoch the crawler stored keeps its rows; a repeat replaces imported epochs. The crawler may keep running. Runs in the background; progress via getStatus().epochDataImport.'
+    @requires   : 'Admin'
+    @odatano.agent: 'operator'
+    action   importEpochData(path: String not null) returns BackfillResult;
 }

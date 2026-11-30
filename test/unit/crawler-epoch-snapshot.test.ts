@@ -66,6 +66,9 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   PoolEpochSnapshots: 'odatano.cardano.PoolEpochSnapshots',
   DrepEpochSnapshots: 'odatano.cardano.DrepEpochSnapshots',
   EpochLedgerSnapshots: 'odatano.cardano.EpochLedgerSnapshots',
+  EpochParameters: 'odatano.cardano.EpochParameters',
+  EpochStakeDistributions: 'odatano.cardano.EpochStakeDistributions',
+  EpochPoolStakes: 'odatano.cardano.EpochPoolStakes',
   TransactionCertificates: 'odatano.cardano.TransactionCertificates',
   TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals',
 }));
@@ -100,6 +103,8 @@ const TIP_EPOCH_9: ChainPoint = { slot: 800_000, hash: 'tip'.padEnd(64, '3'), he
 
 /** Cursor row exists; no snapshot recorded yet unless `recordedEpochs` says so. */
 let recordedEpochs: number[] = [];
+/** Epochs whose parameters and next stake distribution are stored. */
+let epochDataEpochs: number[] = [];
 function defaultDb() {
   const state: Record<string, unknown> = { ...CURSOR_ROW };
   dbRun.mockImplementation(async (q) => {
@@ -112,11 +117,17 @@ function defaultDb() {
       const { epoch } = (q.where ?? {}) as { epoch?: number };
       return recordedEpochs.includes(epoch as number) ? { epoch } : undefined;
     }
+    // parameters of epoch E and the stake distribution of E + 1, read with the same snapshot
+    if (q._op === 'SELECT.one' && (q.entity.endsWith('EpochParameters') || q.entity.endsWith('EpochStakeDistributions'))) {
+      const { epoch } = (q.where ?? {}) as { epoch?: number };
+      const of = q.entity.endsWith('EpochParameters') ? epoch : (epoch as number) - 1;
+      return epochDataEpochs.includes(of as number) ? { epoch } : undefined;
+    }
     return undefined;
   });
 }
 
-function makeIndexer(snapshotEpoch = vi.fn().mockResolvedValue({ pools: 2, dreps: 1 })) {
+function makeIndexer(snapshotEpoch = vi.fn().mockResolvedValue({ pools: 2, dreps: 1 }), snapshotEpochData = vi.fn().mockResolvedValue(true)) {
   return {
     indexer: {
       indexBlockFull: vi.fn(),
@@ -125,8 +136,10 @@ function makeIndexer(snapshotEpoch = vi.fn().mockResolvedValue({ pools: 2, dreps
       configureCrawlCoverage: vi.fn(),
       stopAssetEnrichment: vi.fn(),
       snapshotEpoch,
+      snapshotEpochData,
     },
     snapshotEpoch,
+    snapshotEpochData,
   };
 }
 
@@ -165,6 +178,7 @@ beforeEach(() => {
   dbRun.mockReset();
   snapshotAccounts.mockReset().mockResolvedValue({ taken: true, asked: 2, accounts: 1 });
   recordedEpochs = [];
+  epochDataEpochs = [];
   vi.restoreAllMocks();
   CardanoCrawler.resetPoisonMemory();
 });
@@ -495,8 +509,23 @@ describe('CardanoCrawler — account snapshots', () => {
     await settle(() => openChainSync.mock.calls.length > 0);
     await cbs().rollForward(block(), [], TIP_EPOCH_3);
     await settle(() => snapshotAccounts.mock.calls.length > 0);
-    return { crawler, snapshotEpoch: made.snapshotEpoch };
+    return { crawler, snapshotEpoch: made.snapshotEpoch, snapshotEpochData: made.snapshotEpochData };
   }
+
+  it('reads the epoch data for a pool snapshot stored without it, and not again once it is stored', async () => {
+    defaultDb();
+    recordedEpochs = [3];
+    const missing = await crossEpoch(WITH_ACCOUNTS, true);
+    expect(missing.snapshotEpoch).not.toHaveBeenCalled();
+    expect(missing.snapshotEpochData).toHaveBeenCalledWith(3, { slot: 259_300, time: 1700000000, hash: 'blk'.padEnd(64, '1') }, expect.any(Function));
+    await missing.crawler.stop();
+
+    snapshotAccounts.mockClear();
+    epochDataEpochs = [3];
+    const stored = await crossEpoch(WITH_ACCOUNTS, true);
+    expect(stored.snapshotEpochData).not.toHaveBeenCalled();
+    await stored.crawler.stop();
+  });
 
   it('follows the pool snapshot, at the same block, with the node as source', async () => {
     defaultDb();

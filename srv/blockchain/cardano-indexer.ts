@@ -126,7 +126,10 @@ import { cip68UserUnits } from '../cbor/cip68';
 import { fetchPoolMetadata, type PoolMetadata } from './pool-metadata';
 import { epochOfSlot, epochStartSlot, rollbackHorizonSlots, slotToPosixSeconds } from '../utils/epoch-slots';
 import { CARDANO_DEFAULTS, EPOCH_CONFIG_BY_NETWORK, GENESIS_INFOS_BY_NETWORK, PROTOCOL_PARAMS_TTL_MS } from '../utils/const';
-import type { EpochStateBackend } from './backends/cardano-backend';
+import type { EpochLedgerState, EpochStateBackend } from './backends/cardano-backend';
+import { openAtSnapshot, poolHashOf, withoutProposalDeposits, writeEpochParameters, writeStakeDistribution, type StakeDistribution } from './epoch-stake';
+import { firstActivity, type FirstActivity } from './first-activity';
+import type { EpochParameter } from '#cds-models/odatano/cardano';
 import { applyBlockAssetSupply, assetSupplyHeight, readAssetSupply } from './asset-supply';
 import type { TxCacheTargets } from '../utils/tx-build-helper';
 
@@ -1982,15 +1985,85 @@ export class CardanoIndexer {
       drepNoConfidenceStake: state.drepNoConfidenceStake,
     };
 
+    const data = await this.epochDataOf(state, epoch, at);
+
     if (shouldStop()) throw new Error(`epoch ${epoch} snapshot stopped before its write`);
     await cds.tx(async (tx) => {
       for (const rows of chunk(poolSnapshots, IN_CHUNK)) await tx.run(UPSERT.into(PoolEpochSnapshots).entries(rows));
       for (const rows of chunk(drepSnapshots, IN_CHUNK)) await tx.run(UPSERT.into(DrepEpochSnapshots).entries(rows));
       await tx.run(UPSERT.into(EpochLedgerSnapshots).entries(ledgerRow));
+      await this.writeEpochData(tx, data);
     });
 
     logger.info(`epoch ${epoch} snapshot (ogmios @ slot ${at.slot}): ${poolSnapshots.length} pools, ${drepSnapshots.length} DReps`);
     return { pools: poolSnapshots.length, dreps: drepSnapshots.length, source: 'ogmios' };
+  }
+
+  // Parameters and stake distribution of an epoch whose pool snapshot is stored without them.
+  // Reads the ledger at the snapshot block again; false without a backend that can.
+  async snapshotEpochData(
+    epoch: number,
+    at: { slot: number; hash?: string | null },
+    shouldStop: () => boolean = () => false,
+  ): Promise<boolean> {
+    const backend = at.hash ? this.client.getEpochStateBackend() : null;
+    if (!backend || !at.hash) return false;
+    const point = { slot: at.slot, hash: at.hash };
+    const data = await this.epochDataOf(await backend.epochStateAt(point), epoch, point);
+    if (shouldStop()) throw new Error(`epoch ${epoch} data stopped before its write`);
+    await cds.tx((tx) => this.writeEpochData(tx, data));
+    return true;
+  }
+
+  // The nonce and maximum transaction size of the epoch, and the stake distribution of the next
+  // epoch. A part the ledger does not give is null and stays a gap.
+  private async epochDataOf(
+    state: EpochLedgerState, epoch: number, at: { slot: number; hash: string },
+  ): Promise<{ parameters: EpochParameter | null; stake: StakeDistribution | null }> {
+    const parameters = state.epochNonce && state.maxTxSize != null
+      ? { epoch, nonce: state.epochNonce, maxTxSize: state.maxTxSize, source: 'ogmios', snapshotSlot: at.slot, snapshotHash: at.hash }
+      : null;
+    if (!parameters) logger.warn(`epoch ${epoch}: the ledger gave no nonce or no maximum transaction size, the epoch stays without parameters`);
+
+    const backend = this.client.getProposalDepositBackend();
+    if (!backend) {
+      logger.warn(`epoch ${epoch + 1}: no backend reads governance proposals (Ogmios), the stake distribution is not stored`);
+      return { parameters, stake: null };
+    }
+    // proposals as the ledger held them when it took the stake snapshot: at the last block of the epoch before
+    const boundary = await (cds.db as unknown as CapTransaction).run(
+      SELECT.one.from(BlocksTable).columns('slot', 'hash')
+        .where({ slot: { '<': epochStartSlot(this.client.network, epoch) } }).orderBy('slot desc')
+    ) as { slot?: number | string; hash?: string } | undefined;
+    let readAt: 'boundary' | 'tip' = 'tip';
+    let deposits;
+    if (boundary?.hash) {
+      try {
+        deposits = await backend.proposalDepositsAt({ slot: Number(boundary.slot), hash: boundary.hash });
+        readAt = 'boundary';
+      } catch (err) {
+        logger.warn(`epoch ${epoch + 1}: proposals not readable at slot ${boundary.slot}, read at the tip: ${(err as Error)?.message ?? err}`);
+      }
+    }
+    deposits ??= await backend.proposalDepositsAt(null);
+    const live = state.pools.map(p => ({ poolHash: poolHashOf(p.poolId), amount: BigInt(p.liveStake || '0') }));
+    try {
+      const { pools, deposits: taken } = withoutProposalDeposits(live, openAtSnapshot(deposits, epoch, readAt));
+      return {
+        parameters,
+        stake: { epoch: epoch + 1, pools, source: 'ogmios', proposalDeposits: taken, proposalsReadAt: readAt, snapshotSlot: at.slot, snapshotHash: at.hash },
+      };
+    } catch (err) {
+      logger.error(`epoch ${epoch + 1}: stake distribution not stored: ${(err as Error)?.message ?? err}`);
+      return { parameters, stake: null };
+    }
+  }
+
+  private async writeEpochData(
+    tx: CapTransaction, data: { parameters: EpochParameter | null; stake: StakeDistribution | null },
+  ): Promise<void> {
+    if (data.parameters) await writeEpochParameters(tx, data.parameters);
+    if (data.stake) await writeStakeDistribution(tx, data.stake);
   }
 
   // Active stake of epoch E is the live stake in the snapshot of epoch E-1.
@@ -2001,6 +2074,12 @@ export class CardanoIndexer {
     ) as Array<{ poolId: string; liveStake: unknown }>;
     if (!rows?.length) return null;
     return new Map(rows.map(r => [r.poolId, BigInt(lovelaceSum(r.liveStake))]));
+  }
+
+  /** First transaction with an output at each address or with each policy in the crawled chain. */
+  firstActivity(tx: CapTransaction, addresses: string[], policies: string[]): Promise<FirstActivity> {
+    const shelleyStartSlot = EPOCH_CONFIG_BY_NETWORK[this.client.network].shelleyStartSlot;
+    return firstActivity(tx, { shelleyStartSlot, assetHistory: this.crawlAssetHistory }, addresses, policies);
   }
 
   /** Crawled blocks per pool up to `slot`; null unless the crawl started at or before Shelley. */

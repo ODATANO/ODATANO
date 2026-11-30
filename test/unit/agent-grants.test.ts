@@ -1224,7 +1224,7 @@ describe('agent access declared in the service models', () => {
   const OPERATOR_ONLY = [
     'CreateAgentGrant', 'RevokeAgentGrant', 'RotateAgentGrantToken', 'UpdateAgentGrant',
     'pauseCrawler', 'resumeCrawler', 'importUtxoSet', 'backfillCertificates', 'backfillTransactions', 'backfillPaymentCredentials',
-    'backfillAssetDecimals', 'backfillAssetRegistry', 'backfillOutputDatums', 'backfillMetadataPositions',
+    'backfillAssetDecimals', 'backfillAssetRegistry', 'backfillOutputDatums', 'backfillMetadataPositions', 'importEpochData',
     'pruneInputAssetCopies', 'restoreInputAssetCopies', 'backfillEpochs', 'cancelMaintenance', 'backfillAssetSlices', 'recheckFailedSubmits',
     'SignWithHsm', 'SignAndSubmitWithHsm', 'PauseWorker', 'ResumeWorker',
     'SubmitWalletJob', 'CancelJob', 'GetJobStatus', 'GetWorkerStatus', 'ResolveJob', 'ResolveSigningRequest', 'ResolveSubmission',

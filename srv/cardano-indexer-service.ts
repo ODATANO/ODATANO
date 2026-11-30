@@ -12,6 +12,7 @@ import {
   backfillAssetRegistry, backfillAssetRegistryFromFiles, registryEntryFiles, type RegistryBackfillProgress,
 } from './blockchain/crawler/asset-registry-backfill';
 import { backfillOutputDatums, type OutputDatumBackfillProgress } from './blockchain/crawler/output-datum-backfill';
+import { checkEpochDataFile, importEpochData, type EpochDataImportProgress } from './blockchain/crawler/epoch-data-import';
 import { backfillMetadataPositions, type MetadataPositionProgress } from './blockchain/crawler/metadata-position-backfill';
 import { backfillAssetSlices, type AssetSliceBackfillProgress } from './blockchain/crawler/asset-slice-backfill';
 import {
@@ -47,6 +48,7 @@ const transactionRun = new DetachedRun<TransactionBackfillProgress & { fromSlot:
 const credentialRun = new DetachedRun<CredentialBackfillProgress>('Payment-credential backfill', { table: null, outputs: 0, inputs: 0, ledgerUtxos: 0 });
 const decimalsRun = new DetachedRun<DecimalsBackfillProgress>('Asset-decimals backfill', { scanned: 0, candidates: 0, filled: 0 });
 const registryRun = new DetachedRun<RegistryBackfillProgress>('Asset-registry backfill', { units: 0, processed: 0, filled: 0, failed: 0, absent: 0, skipped: 0 });
+const epochDataRun = new DetachedRun<EpochDataImportProgress>('Epoch data import', { lines: 0, parameters: 0, stakeEpochs: 0, pools: 0, kept: 0 });
 const datumRun = new DetachedRun<OutputDatumBackfillProgress>(
   'Output-datum backfill', { scanned: 0, candidates: 0, transactions: 0, missing: 0, outputs: 0, inputs: 0, ledgerUtxos: 0 },
 );
@@ -66,6 +68,7 @@ const CANCELLABLE = {
   credentialBackfill: credentialRun,
   decimalsBackfill: decimalsRun,
   registryBackfill: registryRun,
+  epochDataImport: epochDataRun,
   datumBackfill: datumRun,
   metadataBackfill: metadataRun,
   epochBackfill: epochRun,
@@ -285,6 +288,25 @@ module.exports = (srv: cds.Service) => {
       });
     } catch (err) {
       return rejectInvalid(req, 'backfillAssetRegistry', err instanceof Error ? err.message : String(err), 'path');
+    }
+  });
+
+  // importEpochData: epoch parameters and stake per pool for the epochs before the crawl, from a
+  // JSON lines file on the server. No backend. Progress is in getStatus().epochDataImport.
+  srv.on('importEpochData', async (req: Request) => {
+    const filePath = (req.data as { path?: string | null } | undefined)?.path;
+    if (!filePath) return rejectMissing(req, 'importEpochData', 'path');
+    if (epochDataRun.isBusy()) return busy(req, 'importEpochData', epochDataRun);
+    try {
+      return await epochDataRun.start(async () => {
+        await checkEpochDataFile(filePath);
+        return {
+          run: (ctl) => importEpochData({ filePath, onProgress: ctl.progress, shouldStop: ctl.shouldStop }),
+          answer: { accepted: true, message: 'Epoch data import started; poll getStatus().epochDataImport.' },
+        };
+      });
+    } catch (err) {
+      return rejectInvalid(req, 'importEpochData', err instanceof Error ? err.message : String(err), 'path');
     }
   });
 

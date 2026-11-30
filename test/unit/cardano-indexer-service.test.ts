@@ -138,6 +138,7 @@ describe('CardanoIndexerService.getStatus', () => {
       credentialBackfill: { status: 'none', table: null, outputs: 0, inputs: 0, ledgerUtxos: 0, startedAt: null, finishedAt: null, error: null },
       decimalsBackfill: { status: 'none', scanned: 0, candidates: 0, filled: 0, startedAt: null, finishedAt: null, error: null },
       registryBackfill: { status: 'none', units: 0, processed: 0, filled: 0, failed: 0, absent: 0, skipped: 0, startedAt: null, finishedAt: null, error: null },
+      epochDataImport: { status: 'none', lines: 0, parameters: 0, stakeEpochs: 0, pools: 0, kept: 0, startedAt: null, finishedAt: null, error: null },
       datumBackfill: {
         status: 'none', scanned: 0, candidates: 0, transactions: 0, missing: 0, outputs: 0, inputs: 0, ledgerUtxos: 0,
         startedAt: null, finishedAt: null, error: null,

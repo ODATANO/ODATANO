@@ -42,6 +42,8 @@ export const DB_INDEXES: readonly IndexSpec[] = Object.freeze([
   // rollback `txHash in` (key is unit, txHash); newest events of a unit
   { name: 'odatano_cardano_assethistory_tx', table: 'odatano_cardano_AssetHistory', columns: 'txHash' },
   { name: 'odatano_cardano_assethistory_unit_height', table: 'odatano_cardano_AssetHistory', columns: 'unit, blockHeight DESC', postgres: 'unit, blockHeight DESC NULLS LAST' },
+  // first mint of a policy: all its units in one range, the height read from the index alone
+  { name: 'odatano_cardano_assethistory_unit_action_height', table: 'odatano_cardano_AssetHistory', columns: 'unit, action, blockHeight', postgres: 'unit, action, blockHeight NULLS FIRST' },
   // temporal entities: the business key behind validFrom
   { name: 'odatano_cardano_assets_unit', table: 'odatano_cardano_Assets', columns: 'unit' },
   { name: 'odatano_cardano_addresses_address', table: 'odatano_cardano_Addresses', columns: 'address' },

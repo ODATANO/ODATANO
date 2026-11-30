@@ -1763,4 +1763,9 @@ describe('mapOgmiosEpochState', () => {
     const state = mapOgmiosEpochState({ ...raw, performances: null });
     expect(state.pools[0]).toMatchObject({ liveSaturation: 0, liveSize: 0.25 });
   });
+
+  it('carries the epoch nonce and the maximum transaction size, a neutral nonce as null', () => {
+    expect(mapOgmiosEpochState({ ...raw, epochNonce: 'ab'.repeat(32), maxTxSize: 16384 })).toMatchObject({ epochNonce: 'ab'.repeat(32), maxTxSize: 16384 });
+    expect(mapOgmiosEpochState({ ...raw, epochNonce: 'neutral' })).toMatchObject({ epochNonce: null, maxTxSize: null });
+  });
 });

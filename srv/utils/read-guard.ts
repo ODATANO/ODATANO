@@ -12,7 +12,7 @@ export const GUARDED_ENTITIES: readonly string[] = Object.freeze([
   'TransactionOutputAssets', 'TransactionMetadata', 'TransactionCertificates', 'TransactionWithdrawals',
   'TransactionRedeemers', 'TransactionDatums', 'AssetHistory', 'Assets',
   'LedgerUTxOs', 'LedgerUTxOAssets', 'LedgerAddresses', 'LedgerAddressAssets', 'LedgerAccounts',
-  'AccountEpochSnapshots', 'PoolEpochSnapshots', 'DrepEpochSnapshots',
+  'AccountEpochSnapshots', 'PoolEpochSnapshots', 'DrepEpochSnapshots', 'EpochPoolStakes',
 ]);
 
 // One row per block: counting a slot or height range reads only the index, and stays fast.
