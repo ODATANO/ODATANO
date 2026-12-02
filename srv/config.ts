@@ -66,6 +66,8 @@ export interface WalletWorkerCdsSection {
   pollIntervalMs?: CdsNumber;
   defaultMaxAttempts?: CdsNumber;
   resubmitOnRollback?: CdsBoolean;
+  maxOpenJobsPerWallet?: CdsNumber;
+  maxOpenJobsPerUser?: CdsNumber;
 }
 
 export interface HsmCdsSection {
@@ -418,6 +420,7 @@ const WALLET_WORKER_LIMITS = {
   confirmationTimeoutMs: { min: 30_000, max: 86_400_000 },
   pollIntervalMs: { min: 500, max: 3_600_000 },
   maxAttempts: { min: 1, max: 10 },
+  maxOpenJobs: { min: 1, max: 1_000_000 },
 } as const;
 
 /** From cds.requires.odatano-core.walletWorker or WALLET_WORKER_* env vars. Off by default. */
@@ -501,6 +504,20 @@ export function loadWalletWorkerConfigFromEnv(): WalletWorkerConfig {
     WALLET_WORKER_LIMITS.maxAttempts.max,
     3,
   )!;
+  const maxOpenJobsPerWallet = crawlerInteger(
+    w.maxOpenJobsPerWallet ?? env.WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET,
+    'WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET',
+    WALLET_WORKER_LIMITS.maxOpenJobs.min,
+    WALLET_WORKER_LIMITS.maxOpenJobs.max,
+    1000,
+  )!;
+  const maxOpenJobsPerUser = crawlerInteger(
+    w.maxOpenJobsPerUser ?? env.WALLET_WORKER_MAX_OPEN_JOBS_PER_USER,
+    'WALLET_WORKER_MAX_OPEN_JOBS_PER_USER',
+    WALLET_WORKER_LIMITS.maxOpenJobs.min,
+    WALLET_WORKER_LIMITS.maxOpenJobs.max,
+    100,
+  )!;
 
   const resubmitRaw = w.resubmitOnRollback !== undefined ? w.resubmitOnRollback : env.WALLET_WORKER_RESUBMIT_ON_ROLLBACK;
   let resubmitOnRollback = true;
@@ -525,6 +542,8 @@ export function loadWalletWorkerConfigFromEnv(): WalletWorkerConfig {
     pollIntervalMs,
     defaultMaxAttempts,
     resubmitOnRollback,
+    maxOpenJobsPerWallet,
+    maxOpenJobsPerUser,
   };
 }
 

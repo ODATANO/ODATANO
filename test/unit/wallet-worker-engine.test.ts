@@ -142,6 +142,8 @@ const CONFIG: WalletWorkerConfig = {
   pollIntervalMs: 60_000,
   defaultMaxAttempts: 3,
   resubmitOnRollback: true,
+  maxOpenJobsPerWallet: 1000,
+  maxOpenJobsPerUser: 100,
 };
 
 function makeDeps() {

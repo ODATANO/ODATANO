@@ -39,6 +39,9 @@ export const ERROR_CODES = {
   /** 429: provider rate limit hit. */
   PROVIDER_RATE_LIMITED: 'ODATANO_PROVIDER_RATE_LIMITED',
 
+  /** 429: the wallet or the caller has the configured number of open jobs. */
+  JOB_QUEUE_FULL: 'ODATANO_JOB_QUEUE_FULL',
+
   /** 503: Cardano data provider unavailable. */
   PROVIDER_UNAVAILABLE: 'ODATANO_PROVIDER_UNAVAILABLE',
 

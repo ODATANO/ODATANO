@@ -28,7 +28,7 @@ const { fakeDb, workerMock, jobStoreMock, serverMock } = vi.hoisted(() => ({
     markCancelled: vi.fn(async () => true),
     resolveUnresolvedJob: vi.fn(async () => true),
     bumpWalletStats: vi.fn(async () => undefined),
-    readWallet: vi.fn(),
+    readWalletForUpdate: vi.fn(),
     runWithoutAmbientTx: (fn: () => unknown) => fn(),
   },
   serverMock: {
@@ -101,9 +101,11 @@ beforeEach(() => {
     enabled: true,
     wallets: [{ walletId: 'treasury', signerType: 'hsm' }],
     defaultMaxAttempts: 3,
+    maxOpenJobsPerWallet: 1000,
+    maxOpenJobsPerUser: 100,
   });
   serverMock.getHsmConfig.mockReturnValue({ requiresRole: 'HsmSigner' });
-  jobStoreMock.readWallet.mockResolvedValue({ walletId: 'treasury', signerType: 'hsm', enabled: true });
+  jobStoreMock.readWalletForUpdate.mockResolvedValue({ walletId: 'treasury', signerType: 'hsm', enabled: true });
 });
 
 describe('CardanoWorkerService.SubmitWalletJob role gate', () => {
@@ -163,13 +165,24 @@ describe('CardanoWorkerService.SubmitWalletJob role gate', () => {
     expect(jobStoreMock.insertJob).toHaveBeenCalledTimes(1);
   });
 
+  it('reads the wallet locked and passes the open-job limits of the configuration', async () => {
+    const handlers = boot();
+
+    await handlers.SubmitWalletJob(makeReq(['HsmSigner'], JOB_DATA));
+
+    expect(jobStoreMock.readWalletForUpdate).toHaveBeenCalledWith(fakeDb, 'treasury');
+    expect(jobStoreMock.insertJob).toHaveBeenCalledWith(fakeDb, expect.objectContaining({
+      createdBy: 'alice', limits: { perWallet: 1000, perUser: 100 },
+    }));
+  });
+
   it('lets any authenticated user queue on a software wallet without requiresRole', async () => {
     serverMock.loadWalletWorkerConfigFromEnv.mockReturnValue({
       enabled: true,
       wallets: [{ walletId: 'treasury', signerType: 'software' }],
       defaultMaxAttempts: 3,
     });
-    jobStoreMock.readWallet.mockResolvedValue({ walletId: 'treasury', signerType: 'software', enabled: true });
+    jobStoreMock.readWalletForUpdate.mockResolvedValue({ walletId: 'treasury', signerType: 'software', enabled: true });
     const handlers = boot();
 
     await handlers.SubmitWalletJob(makeReq([], JOB_DATA));
@@ -193,7 +206,7 @@ describe('CardanoWorkerService.SubmitWalletJob role gate', () => {
         wallets: [{ walletId: 'treasury', signerType: 'software', ...(requiresRole ? { requiresRole } : {}) }],
         defaultMaxAttempts: 3,
       });
-      jobStoreMock.readWallet.mockResolvedValue({
+      jobStoreMock.readWalletForUpdate.mockResolvedValue({
         walletId: 'treasury', signerType: 'software', enabled: true, requiresRole: requiresRole ?? null,
       });
     }
@@ -248,7 +261,7 @@ describe('CardanoWorkerService.SubmitWalletJob role gate', () => {
         wallets: [{ walletId: 'treasury', signerType: 'hsm', requiresRole: 'Treasurer' }],
         defaultMaxAttempts: 3,
       });
-      jobStoreMock.readWallet.mockResolvedValue({ walletId: 'treasury', signerType: 'hsm', enabled: true, requiresRole: 'Treasurer' });
+      jobStoreMock.readWalletForUpdate.mockResolvedValue({ walletId: 'treasury', signerType: 'hsm', enabled: true, requiresRole: 'Treasurer' });
       const handlers = boot();
 
       await expect(handlers.SubmitWalletJob(makeReq(['HsmSigner'], JOB_DATA))).rejects.toThrow(/requires role 'Treasurer'/);
@@ -300,12 +313,12 @@ describe('CardanoWorkerService.SubmitWalletJob validation', () => {
   it('rejects unknown and disabled wallets', async () => {
     const handlers = boot();
 
-    jobStoreMock.readWallet.mockResolvedValue(null);
+    jobStoreMock.readWalletForUpdate.mockResolvedValue(null);
     await expect(handlers.SubmitWalletJob(makeReq(['HsmSigner'], JOB_DATA))).rejects.toMatchObject({
       statusCode: 400, message: expect.stringContaining('Unknown wallet'),
     });
 
-    jobStoreMock.readWallet.mockResolvedValue({ walletId: 'treasury', signerType: 'hsm', enabled: false });
+    jobStoreMock.readWalletForUpdate.mockResolvedValue({ walletId: 'treasury', signerType: 'hsm', enabled: false });
     await expect(handlers.SubmitWalletJob(makeReq(['HsmSigner'], JOB_DATA))).rejects.toMatchObject({
       statusCode: 400, message: expect.stringContaining('is disabled'),
     });

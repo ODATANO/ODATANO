@@ -290,6 +290,21 @@ The repository sets no additional response headers. Set them at the AppRouter or
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `SAMEORIGIN` |
 
+### Rate Limits
+
+ODATANO bounds the work of a single request and the size of the wallet queue:
+
+- API reads on PostgreSQL time out after `READ_TIMEOUT_MS`. Reads that no index serves are refused.
+- JSON parameters have size and depth limits (see [JSON Complexity Limits](#json-complexity-limits-dos-prevention)).
+- `SubmitWalletJob` stops at the open-job limits per wallet and per user (`WALLET_WORKER_MAX_OPEN_JOBS_*`).
+- Agent grants carry a call budget. Grant administration is limited per principal.
+- Failed logins and unknown agent tokens are throttled per client address.
+
+It does not limit how many requests a caller sends. That includes the calls without a login:
+`VerifyDataSignature`, `getLiveness` and `getReadiness`. Set a request rate per client at the AppRouter,
+the reverse proxy or the API gateway in front of ODATANO. A limit there holds for all instances together;
+a counter inside one instance would not.
+
 ---
 
 ## Secret Management

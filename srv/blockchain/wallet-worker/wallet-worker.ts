@@ -67,6 +67,10 @@ export interface WalletWorkerConfig {
   pollIntervalMs: number;
   defaultMaxAttempts: number;
   resubmitOnRollback: boolean;
+  /** Admission limit on jobs that are not finished, per wallet. */
+  maxOpenJobsPerWallet: number;
+  /** Admission limit on jobs that are not finished, per caller on one wallet. */
+  maxOpenJobsPerUser: number;
 }
 
 export interface WalletWorkerDeps {

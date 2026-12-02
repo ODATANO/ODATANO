@@ -28,6 +28,9 @@ By default ODATANO indexes lazily: it asks a backend when the database misses a 
 chain forward from a start block and stores `Blocks` and `Transactions` with their inputs, outputs, assets
 and metadata. A query on that range is answered from the database.
 
+Run the crawler on PostgreSQL. It has not been tested on SAP HANA, and SQLite is meant for development
+(see [Which database for what](PRODUCTION_DEPLOYMENT.md#which-database-for-what)).
+
 **Enable it** in the plugin configuration or with the `CRAWLER_*` environment variables:
 
 ```jsonc

@@ -476,7 +476,10 @@ describe('config.ts', () => {
   });
 
   describe('loadWalletWorkerConfigFromEnv', () => {
-    const workerKeys = ['WALLET_WORKER_ENABLED', 'WALLET_WORKER_WALLETS'];
+    const workerKeys = [
+      'WALLET_WORKER_ENABLED', 'WALLET_WORKER_WALLETS',
+      'WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET', 'WALLET_WORKER_MAX_OPEN_JOBS_PER_USER',
+    ];
     const originalEnv: Record<string, string | undefined> = {};
     const wallets = (entries: unknown[]) => { env.WALLET_WORKER_WALLETS = JSON.stringify(entries); };
 
@@ -537,6 +540,19 @@ describe('config.ts', () => {
     it('refuses to enable the worker without wallets', () => {
       env.WALLET_WORKER_ENABLED = 'true';
       expect(() => loadWalletWorkerConfigFromEnv()).toThrow('no wallets are configured');
+    });
+
+    it('limits open jobs to 1000 per wallet and 100 per user unless configured', () => {
+      expect(loadWalletWorkerConfigFromEnv()).toMatchObject({ maxOpenJobsPerWallet: 1000, maxOpenJobsPerUser: 100 });
+
+      env.WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET = '50';
+      env.WALLET_WORKER_MAX_OPEN_JOBS_PER_USER = '5';
+      expect(loadWalletWorkerConfigFromEnv()).toMatchObject({ maxOpenJobsPerWallet: 50, maxOpenJobsPerUser: 5 });
+    });
+
+    it.each(['0', '-1', 'many', '1000001'])('rejects the open-job limit %s', (value) => {
+      env.WALLET_WORKER_MAX_OPEN_JOBS_PER_USER = value;
+      expect(() => loadWalletWorkerConfigFromEnv()).toThrow('Invalid WALLET_WORKER_MAX_OPEN_JOBS_PER_USER');
     });
   });
 });

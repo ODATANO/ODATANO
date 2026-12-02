@@ -483,6 +483,7 @@ message starts with the code in brackets.
 | 404 | `ODATANO_NOT_FOUND` | The transaction, block or address is not on the configured network | Check the network and the value |
 | 409 | `ODATANO_TX_ALREADY_SUBMITTED`, `ODATANO_IDEMPOTENCY_KEY_CONFLICT` | The transaction was submitted before, or the key belongs to another request | Read the existing record |
 | 429 | `ODATANO_PROVIDER_RATE_LIMITED` | A backend limits the requests | Wait and retry |
+| 429 | `ODATANO_JOB_QUEUE_FULL` | The wallet, or you on that wallet, has the configured number of unfinished jobs | Submit again when jobs have finished |
 | 500 | `ODATANO_INTERNAL_ERROR` | Unexpected error | Report it |
 | 503 | `ODATANO_PROVIDER_UNAVAILABLE` | No backend answered in time | Retry |
 | 503 | `ODATANO_SUBMIT_OUTCOME_UNKNOWN` | A submit got no verdict from the node | Do not build again; read the record |
@@ -977,6 +978,12 @@ with `errorCode` set, or as `cancelled`.
 - A rejection that will not pass, such as a validation error or insufficient funds, fails the job at once.
 - After a chain rollback the worker submits the same signed CBOR again. It never rebuilds, so a payment
   cannot happen twice.
+
+**Open-job limits:** a wallet takes at most `WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET` unfinished jobs
+(default 1000), and one user at most `WALLET_WORKER_MAX_OPEN_JOBS_PER_USER` on that wallet (default 100).
+Unfinished means every status except `confirmed`, `failed` and `cancelled`. Above a limit `SubmitWalletJob`
+answers 429 `ODATANO_JOB_QUEUE_FULL`. A retry with the `idempotencyKey` of an existing job still gets that job.
+The limits hold across instances: the check runs under a lock on the wallet row.
 
 **`idempotencyKey`:**
 

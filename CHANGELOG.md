@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.59] - open-job limits for the wallet worker
+
+No schema change.
+
+### Added
+
+- `SubmitWalletJob` accepts at most `WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET` unfinished jobs per wallet
+  (default 1000) and `WALLET_WORKER_MAX_OPEN_JOBS_PER_USER` per user on that wallet (default 100). Above a
+  limit it answers 429 `ODATANO_JOB_QUEUE_FULL`. Unfinished means every status except `confirmed`,
+  `failed` and `cancelled`. The check runs under a lock on the wallet row, so the limits hold across
+  instances. A retry with the `idempotencyKey` of an existing job still gets that job.
+
+### Documentation
+
+- Security Guide: what ODATANO limits itself, and that a request rate per client belongs at the AppRouter,
+  the reverse proxy or the API gateway.
+- Upgrade Guide: the `blockfrost` backend is gone. Crawler Guide: run the crawler on PostgreSQL.
+
 ## [v2.0.0-rc.58] - Blockfrost backend removed
 
 No schema change.

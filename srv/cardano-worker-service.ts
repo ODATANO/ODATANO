@@ -18,7 +18,7 @@ import {
   getJobById,
   insertJob,
   markCancelled,
-  readWallet,
+  readWalletForUpdate,
   resolveUnresolvedJob,
   runWithoutAmbientTx,
   type WalletJobKindValue,
@@ -119,7 +119,8 @@ module.exports = (srv: cds.Service) => {
     }
 
     return handleRequest(req, async (db) => {
-      const wallet = await readWallet(db, walletId);
+      // Locked, so the open-job limits hold across instances.
+      const wallet = await readWalletForUpdate(db, walletId);
       if (!wallet) return rejectInvalid(req, 'SubmitWalletJob', `Unknown wallet "${walletId}": configured wallets are registered at worker start`, 'walletId');
       if (!wallet.enabled) return rejectInvalid(req, 'SubmitWalletJob', `Wallet "${walletId}" is disabled`, 'walletId');
       // Registered row too: another instance may run the wallet this one has no config for.
@@ -140,6 +141,7 @@ module.exports = (srv: cds.Service) => {
         notBefore: notBefore ? new Date(notBefore).toISOString() : null,
         maxAttempts: config.defaultMaxAttempts,
         createdBy: req.user?.id ?? null,
+        limits: { perWallet: config.maxOpenJobsPerWallet, perUser: config.maxOpenJobsPerUser },
       });
       logger.info(`Job ${result.jobId} accepted (wallet=${walletId}, kind=${kind}, dedup=${result.deduplicated})`);
       return result;

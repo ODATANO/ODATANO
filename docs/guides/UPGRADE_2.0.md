@@ -174,6 +174,9 @@ move a slot range from one to the other.
 
 ## Configuration
 
+- The `blockfrost` backend is gone. `BACKENDS` with `blockfrost` stops the start with an error; use
+  `ogmios,koios` with your own node, `koios`, or `odatano`. `BLOCKFROST_API_KEY` and
+  `BLOCKFROST_CUSTOM_BACKEND` are no longer read.
 - `TX_BUILDERS` and `txBuilders` are gone; a value that is still set has no effect. Buildooor is the only
   transaction builder. `CardanoClientConfig` has no `transactionBuilders`.
 - New, all off by default: `CRAWLER_*`, `WALLET_WORKER_*`, `AGENT_GRANTS_ENABLED`,

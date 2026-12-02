@@ -427,7 +427,7 @@ describe('the worker ends a transaction without an expiry through its self-trans
     await crawl(5000, 6000);
     const worker = new CardanoWalletWorker({
       client: client as never, indexer, network: 'preview', instanceId: 'test',
-      config: { enabled: true, wallets: [], maxConcurrentWallets: 1, confirmationDepth: 3, confirmationTimeoutMs: 0, pollIntervalMs: 100_000, defaultMaxAttempts: 3, resubmitOnRollback: false },
+      config: { enabled: true, wallets: [], maxConcurrentWallets: 1, confirmationDepth: 3, confirmationTimeoutMs: 0, pollIntervalMs: 100_000, defaultMaxAttempts: 3, resubmitOnRollback: false, maxOpenJobsPerWallet: 1000, maxOpenJobsPerUser: 100 },
     });
     await (worker as unknown as { handleInvalidation: (j: unknown, s: unknown) => Promise<void> }).handleInvalidation(await job(jobId), {});
     expect(await job(jobId)).toMatchObject({ status: 'failed', errorCode: jobs.JOB_ERROR_CODES.INVALIDATED });

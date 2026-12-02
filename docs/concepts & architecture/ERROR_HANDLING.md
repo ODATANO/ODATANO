@@ -71,6 +71,7 @@ An error from a handler carries its code in `error.code`.
 | `ODATANO_CHAIN_POINT_MISMATCH` | 409 | `GetNextBlocks`: the cursor block is not on this instance's chain. The message starts with `CHAIN_POINT_MISMATCH:` |
 | `ODATANO_IDEMPOTENCY_KEY_CONFLICT` | 409 | The idempotency key belongs to a wallet job with another request |
 | `ODATANO_PROVIDER_RATE_LIMITED` | 429 | A provider's rate limit was hit |
+| `ODATANO_JOB_QUEUE_FULL` | 429 | The wallet, or the caller on that wallet, has the configured number of unfinished jobs |
 | `ODATANO_INTERNAL_ERROR` | 500 | Unexpected error |
 | `ODATANO_HSM_SIGNING_FAILED` | 500 | The HSM signing operation failed |
 | `ODATANO_PROVIDER_UNAVAILABLE` | 503 | No provider answered |

@@ -106,6 +106,8 @@ WALLET_WORKER_CONFIRMATION_TIMEOUT_MS=600000
 WALLET_WORKER_POLL_INTERVAL_MS=2000
 WALLET_WORKER_MAX_ATTEMPTS=3
 WALLET_WORKER_RESUBMIT_ON_ROLLBACK=true
+WALLET_WORKER_MAX_OPEN_JOBS_PER_WALLET=1000   # unfinished jobs per wallet
+WALLET_WORKER_MAX_OPEN_JOBS_PER_USER=100      # unfinished jobs per user on one wallet
 ```
 
 The crawler and the wallet worker run all the time once enabled and call the backends on their own

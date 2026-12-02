@@ -154,6 +154,59 @@ export interface InsertJobArgs {
   notBefore?: string | null;
   maxAttempts?: number;
   createdBy?: string | null;
+  /** Checked after the idempotency lookup; the caller holds the wallet row lock. */
+  limits?: OpenJobLimits;
+}
+
+/** Most open jobs per wallet, and per caller on that wallet. */
+export interface OpenJobLimits {
+  perWallet: number;
+  perUser: number;
+}
+
+/** Statuses of a job that is not finished. */
+export const OPEN_JOB_STATUSES: WalletJobStatusValue[] = ['pending', 'building', 'submitting', 'submitted', 'unresolved'];
+
+/** The wallet row, locked until the transaction ends, so job admission runs one at a time per wallet. */
+function walletLock(walletId: string) {
+  return SELECT.one.from(CardanoWorkerWallets).where({ walletId }).forUpdate();
+}
+
+/** Open jobs of a wallet; with `createdBy`, only that caller's. */
+function openJobCount(walletId: string, createdBy?: string | null) {
+  const where: Record<string, unknown> = { walletId, status: { in: OPEN_JOB_STATUSES } };
+  if (createdBy !== undefined) where.createdBy = createdBy;
+  return SELECT.one.from(CardanoWalletJobs).columns('count(*) as n').where(where);
+}
+
+/** walletLock as a plain query object, for SQL checks. */
+export function lockWalletQuery(walletId: string): object {
+  return walletLock(walletId);
+}
+
+/** openJobCount as a plain query object, for SQL checks. */
+export function openJobCountQuery(walletId: string, createdBy?: string | null): object {
+  return openJobCount(walletId, createdBy);
+}
+
+async function countOpenJobs(db: CapTransaction, walletId: string, createdBy?: string | null): Promise<number> {
+  const row = await db.run(openJobCount(walletId, createdBy)) as { n?: number | string } | undefined;
+  return Number(row?.n ?? 0);
+}
+
+async function enforceOpenJobLimits(db: CapTransaction, args: InsertJobArgs, limits: OpenJobLimits): Promise<void> {
+  const full = (message: string) => new BackendError(
+    `${message} Submit again when some of them have finished.`,
+    429, ERROR_CODES.JOB_QUEUE_FULL, undefined, undefined, 'walletId',
+  );
+  const onWallet = await countOpenJobs(db, args.walletId);
+  if (onWallet >= limits.perWallet) {
+    throw full(`Wallet "${args.walletId}" has ${onWallet} open jobs, the limit is ${limits.perWallet}.`);
+  }
+  const byCaller = await countOpenJobs(db, args.walletId, args.createdBy ?? null);
+  if (byCaller >= limits.perUser) {
+    throw full(`You have ${byCaller} open jobs on wallet "${args.walletId}", the limit is ${limits.perUser}.`);
+  }
 }
 
 export interface InsertJobResult {
@@ -230,6 +283,8 @@ export async function insertJob(db: CapTransaction, args: InsertJobArgs): Promis
       await releaseDedupClaim(db, holder.ID);
     }
   }
+
+  if (args.limits) await enforceOpenJobLimits(db, args, args.limits);
 
   const jobId = randomUUID();
   const entry = {
@@ -635,6 +690,12 @@ export async function upsertWalletRegistration(
 
 export async function readWallet(db: CapTransaction, walletId: string): Promise<WorkerWalletRow | null> {
   const row = await db.run(SELECT.one.from(CardanoWorkerWallets).where({ walletId }));
+  return row ? toWalletRow(row as Record<string, unknown>) : null;
+}
+
+/** readWallet with the row locked until the transaction ends (see lockWalletQuery). */
+export async function readWalletForUpdate(db: CapTransaction, walletId: string): Promise<WorkerWalletRow | null> {
+  const row = await db.run(walletLock(walletId));
   return row ? toWalletRow(row as Record<string, unknown>) : null;
 }
 
