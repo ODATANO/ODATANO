@@ -18,8 +18,6 @@ const VALID_NETWORKS: Network[] = ['mainnet', 'preview', 'preprod'];
 export interface OdatanoCoreCdsConfig {
   network?: string;
   backends?: string[] | string;
-  blockfrostApiKey?: string;
-  blockfrostCustomBackend?: string;
   koiosApiKey?: string;
   ogmiosUrl?: string;
   odatanoUrl?: string;
@@ -136,7 +134,7 @@ export function loadReadTimeoutMs(vars: Record<string, string | undefined> = env
   return n;
 }
 
-const VALID_BACKENDS: BackendName[] = ['blockfrost', 'koios', 'ogmios', 'odatano'];
+const VALID_BACKENDS: BackendName[] = ['koios', 'ogmios', 'odatano'];
 
 const CRAWLER_LIMITS = {
   batchSize: { min: 1, max: 100 },
@@ -192,6 +190,12 @@ export function loadConfigFromEnv(): CardanoClientConfig {
   const backendsRaw = cdsConfig.backends ?? env.BACKENDS;
   const backendStrings: string[] = Array.isArray(backendsRaw) ? backendsRaw
     : backendsRaw ? String(backendsRaw).split(',').map(b => b.trim()) : ['koios'];
+  if (backendStrings.includes('blockfrost')) {
+    throw new ConfigError(
+      `BACKENDS names "blockfrost", which ODATANO no longer supports. Use ${VALID_BACKENDS.join(', ')} ` +
+      `(ogmios,koios with your own node).`
+    );
+  }
   const invalidBackends = backendStrings.filter(b => !(VALID_BACKENDS as readonly string[]).includes(b));
   if (invalidBackends.length > 0) {
     throw new ConfigError(`Invalid BACKENDS: "${invalidBackends.join(', ')}". Must be one of: ${VALID_BACKENDS.join(', ')}`);
@@ -215,14 +219,6 @@ export function loadConfigFromEnv(): CardanoClientConfig {
     throw new ConfigError(`Invalid FALLBACK_TIMEOUT_MS "${fallbackTimeout}". Must be a positive number.`);
   }
 
-  const blockfrostApiKey = cdsConfig.blockfrostApiKey || env.BLOCKFROST_API_KEY || '';
-  const blockfrostCustomBackend = cdsConfig.blockfrostCustomBackend || env.BLOCKFROST_CUSTOM_BACKEND || '';
-  if (blockfrostCustomBackend && !/^https?:\/\//i.test(blockfrostCustomBackend)) {
-    throw new ConfigError(
-      `Invalid BLOCKFROST_CUSTOM_BACKEND "${blockfrostCustomBackend}". Must be an http(s) URL ` +
-      `(e.g. http://localhost:3010/api/v0).`
-    );
-  }
   const koiosApiKey = cdsConfig.koiosApiKey || env.KOIOS_API_KEY || '';
   const ogmiosUrl = cdsConfig.ogmiosUrl || env.OGMIOS_URL || '';
   const odatanoUrl = cdsConfig.odatanoUrl || env.ODATANO_URL || '';
@@ -237,11 +233,6 @@ export function loadConfigFromEnv(): CardanoClientConfig {
     logger.warn('ODATANO_API_KEY is not set but odatano is listed in BACKENDS; the public API refuses calls without a key');
   }
 
-  if (backends.includes('blockfrost') && !blockfrostApiKey && !blockfrostCustomBackend) {
-    logger.warn('Neither BLOCKFROST_API_KEY nor BLOCKFROST_CUSTOM_BACKEND is set but blockfrost is listed in BACKENDS');
-  } else if (backends.includes('blockfrost') && blockfrostCustomBackend) {
-    logger.info(`Blockfrost will use customBackend: ${blockfrostCustomBackend}`);
-  }
   if (backends.includes('ogmios') && !ogmiosUrl) {
     logger.warn('OGMIOS_URL is not set but ogmios is listed in BACKENDS');
   }
@@ -249,8 +240,6 @@ export function loadConfigFromEnv(): CardanoClientConfig {
   return {
     network,
     backends,
-    blockfrostApiKey,
-    blockfrostCustomBackend: blockfrostCustomBackend || undefined,
     koiosApiKey,
     ogmiosUrl,
     odatanoUrl: odatanoUrl || undefined,

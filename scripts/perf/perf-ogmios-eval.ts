@@ -1,5 +1,5 @@
-// Compares tx-build times with Blockfrost alone against Ogmios with script evaluation.
-// Needs BLOCKFROST_API_KEY and a reachable OGMIOS_URL in .env.
+// Compares tx-build times with Koios alone against Ogmios with script evaluation.
+// Needs a reachable OGMIOS_URL in .env; KOIOS_API_KEY is optional.
 // Usage: npx tsx scripts/perf/perf-ogmios-eval.ts [--rounds 5]
 
 import { spawn, execSync, ChildProcess } from "child_process";
@@ -38,22 +38,20 @@ interface BackendConfig {
 
 const CONFIGS: BackendConfig[] = [
   {
-    name: "blockfrost_buildooor",
+    name: "koios_buildooor",
     env: {
-      BACKENDS: "blockfrost",
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "",
+      BACKENDS: "koios",
+      KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       OGMIOS_URL: "",
       TX_BUILDERS: "buildooor",
     },
   },
   {
-    name: "ogmios+blockfrost_buildooor",
+    name: "ogmios+koios_buildooor",
     env: {
-      BACKENDS: "ogmios,blockfrost",
+      BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "",
+      KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       TX_BUILDERS: "buildooor",
     },
   },
@@ -177,10 +175,6 @@ async function runTxBenchmark(base: string, rounds: number): Promise<BenchmarkRe
   console.log(`  Port: ${PORT}\n`);
 
   // Validate
-  if (!CONFIGS[0].env.BLOCKFROST_API_KEY) {
-    console.error("  ERROR: BLOCKFROST_API_KEY not set in .env");
-    process.exit(1);
-  }
   if (!CONFIGS[1].env.OGMIOS_URL) {
     console.error("  ERROR: OGMIOS_URL not set in .env");
     process.exit(1);

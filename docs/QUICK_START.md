@@ -44,10 +44,8 @@ Options of `odatano-core`:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `network` | `preview` | `mainnet`, `preview` or `preprod` |
-| `backends` | `["koios"]` | Array of `koios`, `ogmios`, `blockfrost`, `odatano` |
+| `backends` | `["koios"]` | Array of `koios`, `ogmios`, `odatano` |
 | `koiosApiKey` | | Optional Koios token, raises the rate limit |
-| `blockfrostApiKey` | | Needed with the `blockfrost` backend, unless `blockfrostCustomBackend` is set |
-| `blockfrostCustomBackend` | | URL of a self-hosted Blockfrost-compatible node |
 | `ogmiosUrl` | | Needed with the `ogmios` backend, for example `ws://localhost:1337` |
 | `odatanoUrl` | public API of the network | Remote ODATANO for the `odatano` backend. Required on mainnet |
 | `odatanoApiKey` | | Key for the remote ODATANO |
@@ -138,9 +136,8 @@ With the default `BACKENDS=koios` nothing else is needed. The main variables:
 
 ```env
 NETWORK=preview                  # mainnet | preview | preprod
-BACKENDS=koios                   # comma-separated: koios, ogmios, blockfrost, odatano
+BACKENDS=koios                   # comma-separated: koios, ogmios, odatano
 # KOIOS_API_KEY=                 # optional, raises the rate limit
-# BLOCKFROST_API_KEY=            # only with blockfrost in BACKENDS
 OGMIOS_URL=ws://localhost:1337   # only with ogmios in BACKENDS
 ```
 
@@ -362,4 +359,4 @@ npm run test:unit
 
 `npm test` deletes `db.sqlite` and creates it new. Stop a running `cds watch` first, it holds the file.
 
-The Koios integration suites run without a key. The Blockfrost suites need `BLOCKFROST_API_KEY` in your environment.
+The Koios integration suites run without a key.

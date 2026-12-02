@@ -23,7 +23,7 @@ describe('CircuitBreakerManager', () => {
 
     it('should allow attempts for multiple backends independently', () => {
       expect(cb.shouldAttempt('koios')).toBe(true);
-      expect(cb.shouldAttempt('blockfrost')).toBe(true);
+      expect(cb.shouldAttempt('odatano')).toBe(true);
       expect(cb.shouldAttempt('ogmios')).toBe(true);
     });
   });
@@ -154,16 +154,16 @@ describe('CircuitBreakerManager', () => {
     it('should track backends independently', () => {
       for (let i = 0; i < 3; i++) cb.recordFailure('koios');
       expect(cb.getState('koios')).toBe('open');
-      expect(cb.getState('blockfrost')).toBe('closed');
-      expect(cb.shouldAttempt('blockfrost')).toBe(true);
+      expect(cb.getState('odatano')).toBe('closed');
+      expect(cb.shouldAttempt('odatano')).toBe(true);
     });
 
     it('should not affect other backends when one opens', () => {
       for (let i = 0; i < 3; i++) cb.recordFailure('koios');
-      cb.recordFailure('blockfrost');
+      cb.recordFailure('odatano');
 
       expect(cb.getState('koios')).toBe('open');
-      expect(cb.getState('blockfrost')).toBe('closed');
+      expect(cb.getState('odatano')).toBe('closed');
     });
   });
 

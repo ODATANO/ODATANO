@@ -120,7 +120,7 @@ describe('ODATANO Milestone 2 - Specific Ogmios Backend Tests', () => {
       expect(Array.isArray(utxos)).to.be.true;
     });
 
-    // Address detail is not derivable from Ogmios state queries (delegated to Blockfrost/Koios)
+    // Address detail is not derivable from Ogmios state queries (delegated to Koios)
     it('POST /GetAddressByBech32 - balance summed over the ledger UTxOs', async () => {
       const { status, data } = await test.post('/odata/v4/cardano/GetAddressByBech32', { address: TEST_FIXTURES.addressWithAssets });
       expect(status).to.equal(200);

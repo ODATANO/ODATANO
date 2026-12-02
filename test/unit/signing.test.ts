@@ -29,7 +29,16 @@ import {
 } from '../../srv/utils/types';
 
 import { TransactionValidationError } from '../../srv/utils/errors';
-import * as cbor from 'cbor';
+import { Cbor, CborArray, CborBytes, CborMap, CborSimple, CborUInt, type CborMapEntry, type CborObj } from '@harmoniclabs/cbor';
+
+const hexOf = (obj: CborObj): string => Buffer.from(Cbor.encode(obj)).toString('hex');
+
+/** Witness-set entries of a transaction by key. */
+function witnessSetOf(txHex: string): Map<number, CborObj> {
+  const tx = Cbor.parse(txHex);
+  if (!(tx instanceof CborArray) || !(tx.array[1] instanceof CborMap)) throw new Error('not a transaction');
+  return new Map(tx.array[1].map.map(e => [Number((e.k as CborUInt).num), e.v]));
+}
 
 // Mock only the logger to reduce noise in tests
 vi.mock('@sap/cds', () => {
@@ -708,22 +717,20 @@ describe('ExternalSignerModule', () => {
 
 describe('Utility Functions', () => {
   describe('combineTransactionWithWitnesses()', () => {
-    const { Cbor, CborArray, CborMap, CborUInt, CborBytes } = require('@harmoniclabs/cbor');
-    const encode = (obj: unknown) => Buffer.from(Cbor.encode(obj)).toString('hex');
-    const witnessSetOf = (entries: Array<{ k: unknown; v: unknown }>) => encode(new CborMap(entries));
+    const walletWitnessSet = (entries: CborMapEntry[]) => hexOf(new CborMap(entries));
+
     const bootstrap = new CborArray([new CborArray([
       new CborBytes(Buffer.alloc(32, 1)), new CborBytes(Buffer.alloc(64, 2)),
       new CborBytes(Buffer.alloc(32, 3)), new CborBytes(Buffer.from('a0', 'hex')),
     ])]);
 
     it('takes bootstrap witnesses (key 2) from the wallet as well', () => {
-      const signed = combineTransactionWithWitnesses(VALID_UNSIGNED_TX_CBOR, witnessSetOf([{ k: new CborUInt(2), v: bootstrap }]));
-      const ws = (Cbor.parse(signed) as InstanceType<typeof CborArray>).array[1] as InstanceType<typeof CborMap>;
-      expect(ws.map.map((e: { k: { num: bigint } }) => Number(e.k.num))).toContain(2);
+      const signed = combineTransactionWithWitnesses(VALID_UNSIGNED_TX_CBOR, walletWitnessSet([{ k: new CborUInt(2), v: bootstrap }]));
+      expect([...witnessSetOf(signed).keys()]).toContain(2);
     });
 
     it('rejects a witness set without any signature', () => {
-      expect(() => combineTransactionWithWitnesses(VALID_UNSIGNED_TX_CBOR, witnessSetOf([])))
+      expect(() => combineTransactionWithWitnesses(VALID_UNSIGNED_TX_CBOR, walletWitnessSet([])))
         .toThrow(/carries no vkey or bootstrap witness/);
     });
 
@@ -767,36 +774,36 @@ describe('Utility Functions', () => {
       );
 
       // Should be parseable as CBOR array
-      const decoded = cbor.decodeFirstSync(Buffer.from(result, 'hex'));
-      expect(Array.isArray(decoded)).toBe(true);
-      expect(decoded.length).toBeGreaterThanOrEqual(2);
+      const decoded = Cbor.parse(result);
+      expect(decoded).toBeInstanceOf(CborArray);
+      expect((decoded as CborArray).array.length).toBeGreaterThanOrEqual(2);
     });
 
     it('should merge wallet VKeys into existing witness set, preserving script witnesses', () => {
       // Build a Plutus-like unsigned tx with script witnesses in the witness set
       // Witness set keys: 5=redeemers, 6=datums, 7=plutus_v3_scripts
-      const txBody = cbor.decodeFirstSync(Buffer.from(VALID_UNSIGNED_TX_CBOR, 'hex'))[0];
-      const fakeRedeemer = Buffer.from('redeemer-data');
-      const fakeDatum = Buffer.from('datum-data');
-      const fakeScript = Buffer.from('plutus-v3-script');
+      const txBody = (Cbor.parse(VALID_UNSIGNED_TX_CBOR) as CborArray).array[0];
+      const listOf = (text: string) => new CborArray([new CborBytes(Buffer.from(text))]);
+      const fakeRedeemer = listOf('redeemer-data');
+      const fakeDatum = listOf('datum-data');
+      const fakeScript = listOf('plutus-v3-script');
 
       // Build witness set with script witnesses (no VKeys yet)
-      const origWitnessSet = new Map();
-      origWitnessSet.set(5, [fakeRedeemer]);   // redeemers
-      origWitnessSet.set(6, [fakeDatum]);       // datums
-      origWitnessSet.set(7, [fakeScript]);      // plutus_v3_scripts
+      const origWitnessSet = new CborMap([
+        { k: new CborUInt(5), v: fakeRedeemer },   // redeemers
+        { k: new CborUInt(6), v: fakeDatum },      // datums
+        { k: new CborUInt(7), v: fakeScript },     // plutus_v3_scripts
+      ]);
 
-      const plutusTx = [txBody, origWitnessSet, true, null];
-      const plutusTxCbor = cbor.encodeOne(plutusTx).toString('hex');
+      const plutusTx = new CborArray([txBody, origWitnessSet, new CborSimple(true), new CborSimple(null)]);
+      const plutusTxCbor = hexOf(plutusTx);
 
       // Combine with wallet witness set (only VKeys at key 0)
       const result = combineTransactionWithWitnesses(plutusTxCbor, VALID_WITNESS_SET_CBOR);
 
       // Verify result contains ALL witness keys
-      const decoded = cbor.decodeFirstSync(Buffer.from(result, 'hex'));
-      const resultWs = decoded[1];
+      const resultWs = witnessSetOf(result);
 
-      expect(resultWs).toBeInstanceOf(Map);
       expect(resultWs.has(0)).toBe(true);   // VKey witnesses (from wallet)
       expect(resultWs.has(5)).toBe(true);   // redeemers (preserved from builder)
       expect(resultWs.has(6)).toBe(true);   // datums (preserved from builder)
@@ -806,9 +813,9 @@ describe('Utility Functions', () => {
       const vkeys = resultWs.get(0);
       expect(vkeys).toBeDefined();
       // Script witnesses should be unchanged
-      expect(resultWs.get(5)).toEqual([fakeRedeemer]);
-      expect(resultWs.get(6)).toEqual([fakeDatum]);
-      expect(resultWs.get(7)).toEqual([fakeScript]);
+      expect(hexOf(resultWs.get(5)!)).toBe(hexOf(fakeRedeemer));
+      expect(hexOf(resultWs.get(6)!)).toBe(hexOf(fakeDatum));
+      expect(hexOf(resultWs.get(7)!)).toBe(hexOf(fakeScript));
     });
 
     it('should correctly count Conway-era CborTag(258, ...) wrapped VKey witnesses', () => {
@@ -826,10 +833,7 @@ describe('Utility Functions', () => {
       expect(result).toMatch(/^[a-f0-9]+$/);
 
       // Parse and verify witness structure is preserved as CborMap
-      const decoded = cbor.decodeFirstSync(Buffer.from(result, 'hex'));
-      const ws = decoded[1];
-      expect(ws).toBeInstanceOf(Map);
-      expect(ws.has(0)).toBe(true); // VKey witnesses present
+      expect(witnessSetOf(result).has(0)).toBe(true); // VKey witnesses present
     });
 
     it('should handle simple transaction without script witnesses (fallback path)', () => {
@@ -839,13 +843,9 @@ describe('Utility Functions', () => {
         VALID_WITNESS_SET_CBOR
       );
 
-      const decoded = cbor.decodeFirstSync(Buffer.from(result, 'hex'));
-      expect(Array.isArray(decoded)).toBe(true);
+      expect(Cbor.parse(result)).toBeInstanceOf(CborArray);
       // Witness set should have VKeys
-      const ws = decoded[1];
-      if (ws instanceof Map) {
-        expect(ws.has(0)).toBe(true);
-      }
+      expect(witnessSetOf(result).has(0)).toBe(true);
     });
 
     it('should throw for valid CBOR that is not a transaction array', () => {
@@ -860,26 +860,21 @@ describe('Utility Functions', () => {
 
     it('should count witnesses from plain CborArray (pre-Conway format)', () => {
       // Build a witness set where key 0 maps to a plain array (no Tag 258)
-      const fakeVkey = [Buffer.alloc(32, 0xaa), Buffer.alloc(64, 0xbb)];
-      const witnessMap = new Map();
-      witnessMap.set(0, [fakeVkey]); // plain array, NOT Tag(258, array)
-      const witnessCbor = cbor.encodeOne(witnessMap).toString('hex');
+      const fakeVkey = new CborArray([new CborBytes(Buffer.alloc(32, 0xaa)), new CborBytes(Buffer.alloc(64, 0xbb))]);
+      // plain array, NOT Tag(258, array)
+      const witnessCbor = hexOf(new CborMap([{ k: new CborUInt(0), v: new CborArray([fakeVkey]) }]));
 
       const result = combineTransactionWithWitnesses(VALID_UNSIGNED_TX_CBOR, witnessCbor);
 
       expect(result).toBeDefined();
       expect(result).toMatch(/^[a-f0-9]+$/);
       // Should parse back to a valid transaction
-      const decoded = cbor.decodeFirstSync(Buffer.from(result, 'hex'));
-      expect(decoded[1]).toBeInstanceOf(Map);
-      expect(decoded[1].has(0)).toBe(true);
+      expect(witnessSetOf(result).has(0)).toBe(true);
     });
 
     it('should throw for unexpected VKey witness value format', () => {
       // Build a witness set where key 0 maps to a Buffer (CborBytes) — neither array nor tag
-      const witnessMap = new Map();
-      witnessMap.set(0, Buffer.from('not-an-array'));
-      const witnessCbor = cbor.encodeOne(witnessMap).toString('hex');
+      const witnessCbor = hexOf(new CborMap([{ k: new CborUInt(0), v: new CborBytes(Buffer.from('not-an-array')) }]));
 
       expect(() => {
         combineTransactionWithWitnesses(VALID_UNSIGNED_TX_CBOR, witnessCbor);

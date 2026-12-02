@@ -7,6 +7,7 @@ import {
   loadPoolMetadataFetchFromEnv,
   loadWalletWorkerConfigFromEnv,
 } from '../../srv/config';
+import { ConfigError } from '../../srv/utils/errors';
 
 // CAP copies a local .env into process.env on the first read of cds.env. Read it here, so the
 // hooks below clear variables after that and not before.
@@ -19,7 +20,7 @@ describe('config.ts', () => {
 
     beforeEach(() => {
       // Save env vars we'll modify
-      for (const key of ['NETWORK', 'BACKENDS', 'PRIMARY_TIMEOUT_MS', 'FALLBACK_TIMEOUT_MS', 'BLOCKFROST_API_KEY', 'KOIOS_API_KEY', 'OGMIOS_URL', 'INDEX_TTL_MS', 'ODATANO_URL', 'ODATANO_API_KEY']) {
+      for (const key of ['NETWORK', 'BACKENDS', 'PRIMARY_TIMEOUT_MS', 'FALLBACK_TIMEOUT_MS', 'KOIOS_API_KEY', 'OGMIOS_URL', 'INDEX_TTL_MS', 'ODATANO_URL', 'ODATANO_API_KEY']) {
         originalEnv[key] = env[key];
       }
       // Clear all to get clean defaults
@@ -27,7 +28,6 @@ describe('config.ts', () => {
       delete env.BACKENDS;
       delete env.PRIMARY_TIMEOUT_MS;
       delete env.FALLBACK_TIMEOUT_MS;
-      delete env.BLOCKFROST_API_KEY;
       delete env.KOIOS_API_KEY;
       delete env.OGMIOS_URL;
       delete env.INDEX_TTL_MS;
@@ -75,19 +75,19 @@ describe('config.ts', () => {
 
     it('should parse valid env vars', () => {
       env.NETWORK = 'mainnet';
-      env.BACKENDS = 'blockfrost, koios';
+      env.BACKENDS = 'ogmios, koios';
       env.PRIMARY_TIMEOUT_MS = '5000';
       env.FALLBACK_TIMEOUT_MS = '10000';
       env.INDEX_TTL_MS = '7200000';
-      env.BLOCKFROST_API_KEY = 'test-key';
+      env.KOIOS_API_KEY = 'test-key';
 
       const config = loadConfigFromEnv();
       expect(config.network).toBe('mainnet');
-      expect(config.backends).toEqual(['blockfrost', 'koios']);
+      expect(config.backends).toEqual(['ogmios', 'koios']);
       expect(config.primaryTimeoutMs).toBe(5000);
       expect(config.fallbackTimeoutMs).toBe(10000);
       expect(config.indexTtlMs).toBe(7200000);
-      expect(config.blockfrostApiKey).toBe('test-key');
+      expect(config.koiosApiKey).toBe('test-key');
     });
 
     it('should throw on invalid NETWORK', () => {
@@ -99,7 +99,7 @@ describe('config.ts', () => {
     it('should throw on invalid BACKENDS', () => {
       env.BACKENDS = 'koios,invalid_backend';
       expect(() => loadConfigFromEnv()).toThrow('Invalid BACKENDS: "invalid_backend"');
-      expect(() => loadConfigFromEnv()).toThrow('Must be one of: blockfrost, koios, ogmios');
+      expect(() => loadConfigFromEnv()).toThrow('Must be one of: koios, ogmios, odatano');
     });
 
     it('should throw on non-numeric PRIMARY_TIMEOUT_MS', () => {
@@ -139,12 +139,21 @@ describe('config.ts', () => {
       expect(() => loadConfigFromEnv()).toThrow('Must be a positive number');
     });
 
-    it('should warn but succeed when blockfrost backend has no API key', () => {
-      env.BACKENDS = 'blockfrost';
-      // No BLOCKFROST_API_KEY set — should still return config (warning is logged)
-      const config = loadConfigFromEnv();
-      expect(config.backends).toEqual(['blockfrost']);
-      expect(config.blockfrostApiKey).toBe('');
+    it('refuses blockfrost in BACKENDS and names the supported backends', () => {
+      env.BACKENDS = 'blockfrost,koios';
+      expect(() => loadConfigFromEnv()).toThrow(ConfigError);
+      expect(() => loadConfigFromEnv()).toThrow('BACKENDS names "blockfrost", which ODATANO no longer supports. Use koios, ogmios, odatano');
+    });
+
+    it('refuses blockfrost in the backends of the CDS section', () => {
+      const reqs = cds.env.requires as unknown as Record<string, unknown>;
+      const prev = reqs['odatano-core'];
+      reqs['odatano-core'] = { backends: ['blockfrost'] };
+      try {
+        expect(() => loadConfigFromEnv()).toThrow('BACKENDS names "blockfrost"');
+      } finally {
+        if (prev === undefined) delete reqs['odatano-core']; else reqs['odatano-core'] = prev;
+      }
     });
 
     it('should warn but succeed when ogmios backend has no URL', () => {

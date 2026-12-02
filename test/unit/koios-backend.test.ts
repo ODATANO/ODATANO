@@ -552,7 +552,7 @@ describe('KoiosBackend', () => {
   describe('getPool', () => {
     const POOL_ID = 'pool1knap9hldvhww0fjqew26sxkfjpj3c8tp8uuj7j3729lzqn9x70r';
 
-    // Koios reports live_saturation in percent, Blockfrost as a fraction. The
+    // Koios reports live_saturation in percent. The
     // canonical PoolData is a fraction, and the columns behind it are
     // Decimal(9, 4) — a percent value would be off by a factor of 100.
     it('converts the percent saturation Koios reports into a fraction', async () => {

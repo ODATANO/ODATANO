@@ -16,7 +16,6 @@ import { refuseFailedWhileItCanLand } from '../../srv/utils/resolution';
 import { recheckFailed } from '../../srv/blockchain/signing/failed-recheck';
 import { createWorkerSigner } from '../../srv/blockchain/wallet-worker/signers';
 import { CardanoIndexer } from '../../srv/blockchain/cardano-indexer';
-import { BlockfrostBackend } from '../../srv/blockchain/backends/blockfrost-backend';
 import { OdatanoBackend } from '../../srv/blockchain/backends/odatano-backend';
 import { getTxHashFromCbor } from '../../srv/utils/tx-build-helper';
 import { NotFoundError, ProviderUnavailableError, TransactionValidationError } from '../../srv/utils/errors';
@@ -145,7 +144,7 @@ describe('a stored row is evidence only inside the crawled chain', () => {
       getTransaction: async () => { throw new NotFoundError(`Transaction ${txHash}`); },
       isUtxoUnspent: async () => false,
       readLedger: async (refs: unknown[]) => ({ live: true, tip: 900, unspent: refs.map(() => true) }),
-      submitTransaction: async () => { throw new ProviderUnavailableError('x', 'blockfrost'); },
+      submitTransaction: async () => { throw new ProviderUnavailableError('x', 'odatano'); },
     };
     const { tracker } = trackerFor(client, indexer);
     tracker.start();
@@ -268,16 +267,6 @@ describe('a lookup that cannot answer proves nothing', () => {
 });
 
 describe('backends', () => {
-  it('Blockfrost reads a collateral output as unknown, since consumed_by_tx is always null there', async () => {
-    const b = new BlockfrostBackend('preview' as never, 1000, 'previewKEY' as never);
-    (b as unknown as { api: unknown }).api = { txsUtxos: async () => ({ outputs: [
-      { output_index: 0, collateral: false, consumed_by_tx: null },
-      { output_index: 1, collateral: true, consumed_by_tx: null },
-    ] }) };
-    expect(await b.isUtxoUnspent('aa'.repeat(32), 0)).toBe(true);
-    expect(await b.isUtxoUnspent('aa'.repeat(32), 1)).toBe(false);
-  });
-
   it('another ODATANO keeps the JSON-RPC code of a node refusal, so it is classified as a node refusal is', () => {
     const backend = new OdatanoBackend('preview' as never, 1000, 'https://remote.example' as never, 'oda_key' as never);
     const message = '[ODATANO_TX_VALIDATION_FAILED] SubmitTransaction: node rejected the transaction (3100): Some signatures are invalid.';

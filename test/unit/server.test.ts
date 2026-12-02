@@ -115,7 +115,6 @@ describe('server.ts', () => {
     const baseConfig = {
       network: 'preview',
       backends: ['koios'],
-      blockfrostApiKey: '',
       koiosApiKey: '',
       ogmiosUrl: '',
       primaryTimeoutMs: 30000,
@@ -191,7 +190,7 @@ describe('server.ts', () => {
     it('does nothing without a database, so no transaction is opened', async () => {
       vi.spyOn(CardanoTransactionBuilder.prototype, 'init').mockResolvedValue(undefined);
       await initializeFromConfig({
-        network: 'preview', backends: ['koios'], blockfrostApiKey: '', koiosApiKey: '', ogmiosUrl: '',
+        network: 'preview', backends: ['koios'], koiosApiKey: '', ogmiosUrl: '',
         primaryTimeoutMs: 30000, fallbackTimeoutMs: 60000, indexTtlMs: 3600000,
       } as any);
       expect(cds.db).toBeUndefined();

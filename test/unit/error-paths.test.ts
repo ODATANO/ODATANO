@@ -5,13 +5,13 @@ import nock from 'nock';
 const NETWORK: Network = 'preview';
 const TIMEOUT_MS = 2000;
 const KOIOS_BASE = 'https://preview.koios.rest/api/v1';
-const BLOCKFROST_BASE = 'https://cardano-preview.blockfrost.io';
+const ODATANO_BASE = 'https://api.preview.odatano.dev/odata/v4/cardano-backend';
+const NETWORK_INFO = { value: JSON.stringify({ supply: { max: '45000000000000000' }, stake: { live: '1' } }) };
 
 function createConfig(overrides: Partial<CardanoClientConfig> = {}): CardanoClientConfig {
   return {
     network: NETWORK,
     backends: ['koios'],
-    blockfrostApiKey: 'test-key',
     koiosApiKey: 'test-key',
     ogmiosUrl: 'ws://localhost:1337',
       primaryTimeoutMs: TIMEOUT_MS,
@@ -30,10 +30,10 @@ function setupKoiosTip() {
     }]);
 }
 
-function setupBlockfrostHealth() {
-  nock(BLOCKFROST_BASE)
-    .get('/api/v0/blocks/latest')
-    .reply(200, { hash: 'test-block-hash', height: 1000000 });
+function setupOdatanoInit() {
+  nock(ODATANO_BASE)
+    .post('/GetCurrentSlot')
+    .reply(200, { value: 50000000 });
 }
 
 describe('Error Path Tests', () => {
@@ -41,26 +41,20 @@ describe('Error Path Tests', () => {
   afterEach(() => nock.cleanAll());
 
   describe('503 Provider Unavailable – Failover', () => {
-    it('should failover from blockfrost 503 to koios', async () => {
-      // Blockfrost init succeeds but the network query returns 503.
-      // .persist(): got retries 5xx internally, so a single .reply() is consumed by the first attempt.
-      setupBlockfrostHealth();
-      nock(BLOCKFROST_BASE)
-        .persist()
-        .get('/api/v0/network')
-        .reply(503, { error: 'Service Unavailable' });
-
-      // Koios succeeds
+    it('should failover from koios 503 to odatano', async () => {
+      // Koios init succeeds but the network query returns 503
       setupKoiosTip();
       nock(KOIOS_BASE)
+        .persist()
         .get('/totals')
         .query({ order: 'epoch_no.desc', limit: '1' })
-        .reply(200, [{
-          epoch_no: 100, circulation: '35000000000000000', treasury: '1000000000000000',
-          reward: '500000000000000', supply: '35000000000000000', reserves: '10000000000000000',
-        }]);
+        .reply(503, { error: 'Service Unavailable' });
 
-      const client = new CardanoClient(createConfig({ backends: ['blockfrost', 'koios'] }));
+      // the remote ODATANO succeeds
+      setupOdatanoInit();
+      nock(ODATANO_BASE).post('/GetNetworkInformation').reply(200, NETWORK_INFO);
+
+      const client = new CardanoClient(createConfig({ backends: ['koios', 'odatano'] }));
       const result = await client.getNetworkInformation();
       expect(result).toBeDefined();
       expect(result.supply).toBeDefined();
@@ -80,24 +74,19 @@ describe('Error Path Tests', () => {
 
   describe('429 Rate Limiting', () => {
     it('should failover on 429 rate limit from first backend', async () => {
-      // Blockfrost returns 429; .persist() because got retries 429 internally.
-      setupBlockfrostHealth();
-      nock(BLOCKFROST_BASE)
-        .persist()
-        .get('/api/v0/network')
-        .reply(429, { error: 'Rate limit exceeded' }, { 'retry-after': '1' });
-
-      // Koios succeeds
+      // Koios returns 429
       setupKoiosTip();
       nock(KOIOS_BASE)
+        .persist()
         .get('/totals')
         .query({ order: 'epoch_no.desc', limit: '1' })
-        .reply(200, [{
-          epoch_no: 100, circulation: '35000000000000000', treasury: '1000000000000000',
-          reward: '500000000000000', supply: '35000000000000000', reserves: '10000000000000000',
-        }]);
+        .reply(429, { error: 'Rate limit exceeded' }, { 'retry-after': '1' });
 
-      const client = new CardanoClient(createConfig({ backends: ['blockfrost', 'koios'] }));
+      // the remote ODATANO succeeds
+      setupOdatanoInit();
+      nock(ODATANO_BASE).post('/GetNetworkInformation').reply(200, NETWORK_INFO);
+
+      const client = new CardanoClient(createConfig({ backends: ['koios', 'odatano'] }));
       const result = await client.getNetworkInformation();
       expect(result).toBeDefined();
     });
@@ -116,28 +105,24 @@ describe('Error Path Tests', () => {
 
   describe('Timeout Failover', () => {
     it('should failover when first backend times out', async () => {
-      // Blockfrost init succeeds but hangs on the query; .persist() because got retries on timeout.
-      setupBlockfrostHealth();
-      nock(BLOCKFROST_BASE)
-        .persist()
-        .get('/api/v0/network')
-        .delay(3000) // exceeds 2s timeout
-        .reply(200, { supply: {} });
-
-      // Koios succeeds
+      // Koios init succeeds but hangs on the query
       setupKoiosTip();
       nock(KOIOS_BASE)
+        .persist()
         .get('/totals')
         .query({ order: 'epoch_no.desc', limit: '1' })
-        .reply(200, [{
-          epoch_no: 100, circulation: '35000000000000000', treasury: '1000000000000000',
-          reward: '500000000000000', supply: '35000000000000000', reserves: '10000000000000000',
-        }]);
+        .delay(5000) // exceeds the 4s Koios timeout
+        .reply(200, []);
 
-      const client = new CardanoClient(createConfig({ backends: ['blockfrost', 'koios'] }));
+      // the remote ODATANO succeeds
+      setupOdatanoInit();
+      nock(ODATANO_BASE).post('/GetNetworkInformation').reply(200, NETWORK_INFO);
+
+      const client = new CardanoClient(createConfig({ backends: ['koios', 'odatano'] }));
       const result = await client.getNetworkInformation();
       expect(result).toBeDefined();
-    });
+      nock.cleanAll();
+    }, 10000);
 
     it('should throw AllBackendsFailedError when all backends time out', async () => {
       setupKoiosTip();
@@ -155,50 +140,41 @@ describe('Error Path Tests', () => {
   describe('Circuit Breaker Integration', () => {
     it('should skip backend after repeated failures', async () => {
       const config = createConfig({
-        backends: ['blockfrost', 'koios'],
+        backends: ['koios', 'odatano'],
         circuitBreaker: { failureThreshold: 2, resetTimeoutMs: 5000 },
       });
 
       // Both backends init
-      setupBlockfrostHealth();
       setupKoiosTip();
+      setupOdatanoInit();
 
-      // Blockfrost fails on every HTTP attempt. .persist() because got retries 5xx
-      // internally, so nock .times(N) counting is unreliable.
-      nock(BLOCKFROST_BASE)
-        .persist()
-        .get('/api/v0/network')
-        .reply(500, { error: 'Internal error' });
-
-      // Koios succeeds every time
+      // Koios fails on every attempt
       nock(KOIOS_BASE)
+        .persist()
         .get('/totals')
         .query({ order: 'epoch_no.desc', limit: '1' })
-        .times(3)
-        .reply(200, [{
-          epoch_no: 100, circulation: '35000000000000000', treasury: '1000000000000000',
-          reward: '500000000000000', supply: '35000000000000000', reserves: '10000000000000000',
-        }]);
+        .reply(500, { error: 'Internal error' });
+
+      // the remote ODATANO succeeds every time
+      nock(ODATANO_BASE).post('/GetNetworkInformation').times(3).reply(200, NETWORK_INFO);
 
       const client = new CardanoClient(config);
-      // Spy on the backend to count how often the circuit breaker let a request through
-      // (independent of HTTP retries). Blockfrost + koios live in historicalBackends.
-      const blockfrostBackend = (client as any).historicalBackends.find(
-        (b: any) => b.name === 'blockfrost'
+      // Counts how often the circuit breaker let a request through to Koios
+      const koiosBackend = (client as any).historicalBackends.find(
+        (b: any) => b.name === 'koios'
       );
-      expect(blockfrostBackend?.name).toBe('blockfrost');
-      const blockfrostSpy = vi.spyOn(blockfrostBackend, 'getNetworkInformation');
+      expect(koiosBackend?.name).toBe('koios');
+      const koiosSpy = vi.spyOn(koiosBackend, 'getNetworkInformation');
 
-      // First two calls: blockfrost fails, koios succeeds (circuit records 2 failures → opens)
+      // First two calls: koios fails, odatano succeeds (circuit records 2 failures and opens)
       await client.getNetworkInformation();
       await client.getNetworkInformation();
 
-      // Third call: blockfrost circuit is open → skipped before hitting the backend.
+      // Third call: the koios circuit is open, so koios is skipped
       const result = await client.getNetworkInformation();
       expect(result).toBeDefined();
 
-      // Blockfrost backend.getNetworkInformation was invoked twice (not three times).
-      expect(blockfrostSpy).toHaveBeenCalledTimes(2);
+      expect(koiosSpy).toHaveBeenCalledTimes(2);
 
       // Clean up the persisted mock so it doesn't leak into the next test.
       nock.cleanAll();

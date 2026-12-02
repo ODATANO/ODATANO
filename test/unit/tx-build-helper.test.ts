@@ -660,7 +660,7 @@ describe('tx-build-helper utilities', () => {
       const result = inlineDatumToHex({ int: 42 });
       expect(result).toMatch(/^[0-9a-f]+$/);
       expect(result!.length % 2).toBe(0);
-      // Round-trip: re-encoding from hex (Blockfrost-shape) should yield the same hex
+      // Round-trip: re-encoding from hex (provider shape) should yield the same hex
       expect(inlineDatumToHex(result!)).toBe(result);
     });
 

@@ -14,7 +14,6 @@ process.env.SKIP_AUTO_INIT = 'true';
 process.env.BACKENDS = 'koios';
 delete process.env.OGMIOS_URL;
 delete process.env.OGMIOS_WS_URL;
-delete process.env.BLOCKFROST_API_KEY;
 
 /**
  * Transaction submission through CardanoTransactionService against a nock-mocked Koios.

@@ -5,7 +5,7 @@
 import { blake2b_256 } from '@harmoniclabs/crypto';
 import { GENESIS_INFOS_BY_NETWORK } from '../../srv/utils/const';
 
-export type BackendType = 'blockfrost' | 'koios' | 'ogmios';
+export type BackendType = 'koios' | 'ogmios';
 export type TxBuilderType = 'buildooor';
 
 export interface TestConfiguration {
@@ -632,17 +632,6 @@ export const bogusIndexPlaceholderRedeemer = {
 };
 
 /** Pin the environment to a single backend before cds.test() boots the server. */
-export function configureBackendForTest(
-  backendConfig: TestConfiguration,
-  originalBlockfrostKey?: string
-): void {
-  if (backendConfig.backendName === 'koios') {
-    process.env.BACKENDS = 'koios';
-    delete process.env.BLOCKFROST_API_KEY;
-  } else if (backendConfig.backendName === 'blockfrost') {
-    process.env.BACKENDS = 'blockfrost';
-    if (originalBlockfrostKey) {
-      process.env.BLOCKFROST_API_KEY = originalBlockfrostKey;
-    }
-  }
+export function configureBackendForTest(backendConfig: TestConfiguration): void {
+  if (backendConfig.backendName === 'koios') process.env.BACKENDS = 'koios';
 }

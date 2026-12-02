@@ -2,8 +2,8 @@
  * Reward-account registration on the live preview backends, backend by backend: a registered key
  * credential, a registered script credential that never delegated (the withdraw-zero case) and a
  * never registered script credential, through getAccount, the client's registration check and
- * BuildPlutusTransaction with withdrawalsJson. Needs Ogmios at OGMIOS_URL (synced) and
- * BLOCKFROST_API_KEY; a configuration without its prerequisite is skipped.
+ * BuildPlutusTransaction with withdrawalsJson. Needs Ogmios at OGMIOS_URL (synced); a
+ * configuration with Ogmios is skipped without it.
  */
 
 import cds from '@sap/cds';
@@ -18,7 +18,7 @@ process.env.SKIP_AUTO_INIT = 'true';
 process.env.OGMIOS_URL = process.env.OGMIOS_URL || 'ws://localhost:1337';
 
 type Ctx = { skip: () => void };
-type BackendName = 'ogmios' | 'blockfrost' | 'koios';
+type BackendName = 'ogmios' | 'koios';
 
 const REGISTERED_KEY = TEST_FIXTURES.validStakeAddress;
 const REGISTERED_SCRIPT = TEST_FIXTURES.scriptStakeAddress;
@@ -46,7 +46,6 @@ async function ogmiosReady(): Promise<boolean> {
 async function available(backends: BackendName[]): Promise<boolean> {
   for (const b of backends) {
     if (b === 'ogmios' && !(await ogmiosReady())) return false;
-    if (b === 'blockfrost' && !process.env.BLOCKFROST_API_KEY) return false;
   }
   return true;
 }
@@ -72,7 +71,7 @@ describe('reward-account registration (integration: live preview backends)', () 
     return true;
   }
 
-  describe.each<BackendName>(['ogmios', 'blockfrost', 'koios'])('%s alone', (backend) => {
+  describe.each<BackendName>(['ogmios', 'koios'])('%s alone', (backend) => {
     let ready = false;
     // Ogmios up to 7.0.0 lists only credentials delegated to a pool or a DRep; a build with the
     // upstream fix answers every registered credential
@@ -125,9 +124,9 @@ describe('reward-account registration (integration: live preview backends)', () 
     });
   });
 
-  describe('ogmios, blockfrost and koios together', () => {
+  describe('ogmios and koios together', () => {
     let ready = false;
-    beforeAll(async () => { ready = await boot(['ogmios', 'blockfrost', 'koios']); });
+    beforeAll(async () => { ready = await boot(['ogmios', 'koios']); });
     afterAll(async () => { if (ready) await shutdownAppContext(); });
 
     it('the node has no summary for the undelegated script, a provider confirms the registration', async (ctx: Ctx) => {

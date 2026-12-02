@@ -1,6 +1,6 @@
 /**
  * Runs the shared CardanoService and error-handling suites against Koios only,
- * so no Blockfrost fallback can mask a failure.
+ * so no fallback can mask a failure.
  */
 
 process.env.BACKENDS = 'koios';

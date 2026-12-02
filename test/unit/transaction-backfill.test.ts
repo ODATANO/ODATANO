@@ -185,7 +185,7 @@ describe('backfillTransactions', () => {
   });
 
   it('drops the regular inputs a provider stored for a phase-2 failure, with their assets', async () => {
-    // Koios/Blockfrost stored the declared input (no outpoint yet) next to the collateral
+    // Koios stored the declared input (no outpoint yet) next to the collateral
     fakeIndex(
       [row(0, { address_address: 'addrA' }), row(1, { address_address: 'addrB', isCollateral: true })],
       [],

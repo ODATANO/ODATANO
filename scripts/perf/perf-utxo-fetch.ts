@@ -1,5 +1,5 @@
-// Times GetUTxOsByAddress with Blockfrost alone against Ogmios plus Blockfrost, without tx builds.
-// Needs BLOCKFROST_API_KEY and a reachable OGMIOS_URL in .env.
+// Times GetUTxOsByAddress with Koios alone against Ogmios plus Koios, without tx builds.
+// Needs a reachable OGMIOS_URL in .env; KOIOS_API_KEY is optional.
 // Usage: npx tsx scripts/perf/perf-utxo-fetch.ts [--rounds 10]
 
 import { spawn, execSync, ChildProcess } from "child_process";
@@ -42,22 +42,20 @@ interface BackendConfig {
 
 const CONFIGS: BackendConfig[] = [
   {
-    name: "blockfrost_only",
+    name: "koios_only",
     env: {
-      BACKENDS: "blockfrost",
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "",
+      BACKENDS: "koios",
+      KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       OGMIOS_URL: "",
       TX_BUILDERS: "buildooor",
     },
   },
   {
-    name: "ogmios+blockfrost",
+    name: "ogmios+koios",
     env: {
-      BACKENDS: "ogmios,blockfrost",
+      BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "",
+      KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       TX_BUILDERS: "buildooor",
     },
   },
@@ -192,10 +190,6 @@ async function runUtxoBenchmark(base: string, rounds: number): Promise<Benchmark
   console.log(`  Rounds: ${ROUNDS} per endpoint`);
   console.log(`  Port: ${PORT}\n`);
 
-  if (!CONFIGS[0].env.BLOCKFROST_API_KEY) {
-    console.error("  ERROR: BLOCKFROST_API_KEY not set in .env");
-    process.exit(1);
-  }
   if (!CONFIGS[1].env.OGMIOS_URL) {
     console.error("  ERROR: OGMIOS_URL not set in .env");
     process.exit(1);
@@ -210,7 +204,7 @@ async function runUtxoBenchmark(base: string, rounds: number): Promise<Benchmark
     console.log(`\n${"━".repeat(80)}`);
     console.log(`  ${config.name.toUpperCase()}`);
     console.log(`  Backends: ${config.env.BACKENDS}`);
-    console.log(`  Ogmios UTxO routing: ${config.env.OGMIOS_URL ? "ENABLED (preferLive → Ogmios)" : "DISABLED (Blockfrost only)"}`);
+    console.log(`  Ogmios UTxO routing: ${config.env.OGMIOS_URL ? "ENABLED (preferLive → Ogmios)" : "DISABLED (Koios only)"}`);
     console.log("━".repeat(80));
 
     cleanDatabase();
@@ -237,17 +231,17 @@ async function runUtxoBenchmark(base: string, rounds: number): Promise<Benchmark
 
   // --- Print comparison ---
   if (compareResult.configs.length === 2) {
-    const [bf, ogm] = compareResult.configs;
+    const [base, ogm] = compareResult.configs;
 
     console.log(`\n${"═".repeat(80)}`);
-    console.log(`  UTxO FETCH: ${bf.name} vs ${ogm.name}`);
+    console.log(`  UTxO FETCH: ${base.name} vs ${ogm.name}`);
     console.log(`  (No TX building, no ExUnit evaluation, pure UTxO and address reads)`);
     console.log("═".repeat(80));
 
-    console.log(`\n  ${"Endpoint".padEnd(40)}${"Blockfrost".padStart(12)}${"Ogmios+BF".padStart(12)}${"Diff".padStart(10)}${"Impact".padStart(10)}`);
+    console.log(`\n  ${"Endpoint".padEnd(40)}${"Koios".padStart(12)}${"Ogmios+Koios".padStart(12)}${"Diff".padStart(10)}${"Impact".padStart(10)}`);
     console.log("  " + "─".repeat(80));
 
-    for (const r of bf.report.results) {
+    for (const r of base.report.results) {
       const w = ogm.report.results.find((x) => x.name === r.name);
       if (!w) continue;
       const diff = w.stats.avg - r.stats.avg;
@@ -260,10 +254,10 @@ async function runUtxoBenchmark(base: string, rounds: number): Promise<Benchmark
 
     // Warm-only comparison (skip cold start)
     console.log("\n  " + "─".repeat(80));
-    console.log(`  ${"WARM ONLY (skip round 1)".padEnd(40)}${"Blockfrost".padStart(12)}${"Ogmios+BF".padStart(12)}${"Diff".padStart(10)}`);
+    console.log(`  ${"WARM ONLY (skip round 1)".padEnd(40)}${"Koios".padStart(12)}${"Ogmios+Koios".padStart(12)}${"Diff".padStart(10)}`);
     console.log("  " + "─".repeat(80));
 
-    for (const r of bf.report.results) {
+    for (const r of base.report.results) {
       const w = ogm.report.results.find((x) => x.name === r.name);
       if (!w) continue;
       const diff = w.stats.warmAvg - r.stats.warmAvg;
@@ -274,7 +268,7 @@ async function runUtxoBenchmark(base: string, rounds: number): Promise<Benchmark
 
     console.log("\n  " + "─".repeat(80));
     console.log(
-      `  ${"OVERALL AVG".padEnd(40)}${(bf.report.summary.avgResponseMs.toFixed(1) + "ms").padStart(12)}${(ogm.report.summary.avgResponseMs.toFixed(1) + "ms").padStart(12)}${(((ogm.report.summary.avgResponseMs - bf.report.summary.avgResponseMs >= 0 ? "+" : "") + (ogm.report.summary.avgResponseMs - bf.report.summary.avgResponseMs).toFixed(0)) + "ms").padStart(10)}`
+      `  ${"OVERALL AVG".padEnd(40)}${(base.report.summary.avgResponseMs.toFixed(1) + "ms").padStart(12)}${(ogm.report.summary.avgResponseMs.toFixed(1) + "ms").padStart(12)}${(((ogm.report.summary.avgResponseMs - base.report.summary.avgResponseMs >= 0 ? "+" : "") + (ogm.report.summary.avgResponseMs - base.report.summary.avgResponseMs).toFixed(0)) + "ms").padStart(10)}`
     );
     console.log("═".repeat(80));
   }

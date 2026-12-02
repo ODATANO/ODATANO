@@ -147,11 +147,11 @@ export interface Transaction {
   inputs: TxInputLine[];
   outputs: TxOutputLine[];
   metadata?: MetadataLabelTx[];
-  /** Certificates; `[]` when the tx has none, undefined when the source does not report them (Blockfrost). */
+  /** Certificates; `[]` when the tx has none, undefined when the source does not report them. */
   certificates?: TxCertificate[];
   /** Reward-account withdrawals; same `[]` vs undefined convention as `certificates`. */
   withdrawals?: TxWithdrawal[];
-  /** Redeemers; `[]` when the tx has none, undefined when the source does not report them (Blockfrost, Koios). */
+  /** Redeemers; `[]` when the tx has none, undefined when the source does not report them (Koios). */
   redeemers?: TxRedeemer[];
   /** Witness-set datums; same `[]` vs undefined convention as `redeemers`. */
   datums?: TxDatum[];
@@ -325,7 +325,7 @@ export interface AssetInfo {
   totalSupply: string;                // BigInt-safe decimal string
   mintOrBurnCount: number;
   initialMintTxHash: string | null;
-  initialMintTime: number | null;     // Unix seconds; null on Blockfrost
+  initialMintTime: number | null;     // Unix seconds; null when the source has none
   onchainMetadata: JSONValue | null;  // CIP-25 on-chain metadata (any shape)
   registryName: string | null;
   registryTicker: string | null;
@@ -341,7 +341,7 @@ export interface AssetHistoryEntry {
   txHash: string;
   action: 'mint' | 'burn';
   quantity: string;                   // BigInt-safe decimal string; always positive
-  blockTime: number | null;           // Unix seconds; null on Blockfrost
+  blockTime: number | null;           // Unix seconds; null when the source has none
   blockHeight: number | null;
 }
 
@@ -387,7 +387,7 @@ export type LedgerProtocolParameters = {
   minFeeRefScriptCostPerByte: number | null; // lovelace per reference-script byte (conway); null when the source has none
   // --- Housekeeping ---
   fetchedAt: string;
-  source: string;              // "blockfrost/koios/direct"
+  source: string;              // backend name, e.g. "koios"
 }
 
 /** Mint/burn action */

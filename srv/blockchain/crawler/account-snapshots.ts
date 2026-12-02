@@ -83,7 +83,7 @@ export function creditedAmount(now: string | null, before: bigint | undefined, w
 }
 
 // True when every stored block in (fromSlot, toSlot] carries its withdrawals. A block crawled
-// without them, for example over Blockfrost, would make a credited amount too small.
+// without them would make a credited amount too small.
 async function withdrawalsComplete(fromSlot: number, toSlot: number): Promise<boolean> {
   return cds.tx(async (tx) => {
     for (const marker of [false, null]) {

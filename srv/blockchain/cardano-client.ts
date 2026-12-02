@@ -27,7 +27,6 @@ import {
 // A backend module loads when its backend is configured, and its provider SDK with it.
 const backendModules = {
   ogmios: () => require('./backends/ogmios-backend') as typeof import('./backends/ogmios-backend'),
-  blockfrost: () => require('./backends/blockfrost-backend') as typeof import('./backends/blockfrost-backend'),
   koios: () => require('./backends/koios-backend') as typeof import('./backends/koios-backend'),
   odatano: () => require('./backends/odatano-backend') as typeof import('./backends/odatano-backend'),
 };
@@ -66,13 +65,11 @@ export type Network = 'mainnet' | 'preview' | 'preprod';
 interface OutputLookupBackend {
   getUnspentOutputs(refs: Array<{ txHash: string; outputIndex: number }>): Promise<UTxO[]>;
 }
-export type BackendName = 'blockfrost' | 'koios' | 'ogmios' | 'odatano';
+export type BackendName = 'koios' | 'ogmios' | 'odatano';
 
 export type CardanoClientConfig = {
   network: Network;
   backends: BackendName[];
-  blockfrostApiKey: string;
-  blockfrostCustomBackend?: string;
   koiosApiKey: string;
   ogmiosUrl: string;
   /** Remote ODATANO for the `odatano` backend; defaults to the public API of the network. */
@@ -85,8 +82,8 @@ export type CardanoClientConfig = {
   circuitBreaker?: Partial<CircuitBreakerConfig>;
 }
 
-// Multi-backend client. Live state queries prefer Ogmios, historical queries prefer Blockfrost
-// or Koios, with automatic fallback between them.
+// Multi-backend client. Live state queries prefer Ogmios, historical queries prefer Koios
+// or a remote ODATANO, with automatic fallback between them.
 export class CardanoClient {
   private config: CardanoClientConfig;
   private liveBackend?: CardanoBackend;
@@ -123,15 +120,6 @@ export class CardanoClient {
       this.liveBackend = new OgmiosBackend(clientConfig.network, clientConfig.primaryTimeoutMs, clientConfig.ogmiosUrl);
     }
 
-    if (backends.includes('blockfrost')) {
-      const { BlockfrostBackend } = backendModules.blockfrost();
-      this.historicalBackends.push(new BlockfrostBackend(
-        clientConfig.network,
-        clientConfig.primaryTimeoutMs,
-        clientConfig.blockfrostApiKey,
-        clientConfig.blockfrostCustomBackend,
-      ));
-    }
     if (backends.includes('koios')) {
       const { KoiosBackend } = backendModules.koios();
       // the same timeout the client allows a Koios call, see getTimeoutForBackend
@@ -418,7 +406,6 @@ export class CardanoClient {
   }
 
   // UTxOs of every address form that shares the payment credential, Koios first, then another ODATANO.
-  // Blockfrost has no credential lookup.
   getCredentialUtxos(credHash: string): Promise<UTxO[]> {
     const capable = this.capableBackends(b => typeof b.getCredentialUtxos === 'function', 'koios');
     if (!capable.length) {
@@ -527,17 +514,17 @@ export class CardanoClient {
     throw new AllBackendsFailedError(errors);
   }
 
-  /** Asset info (supply, mint history, CIP-25/CIP-26 metadata); Blockfrost and Koios only. */
+  /** Asset info (supply, mint history, CIP-25/CIP-26 metadata); not on Ogmios. */
   getAssetInfo(unit: string): Promise<AssetInfo> {
     return this.route('getAssetInfo', b => b.getAssetInfo(unit));
   }
 
-  /** Latest mint and burn events. Koios first, because Blockfrost leaves timestamps null. */
+  /** Latest mint and burn events, Koios first. */
   getAssetHistory(unit: string, limit: number = 100): Promise<AssetHistoryEntry[]> {
     const capable = this.capableBackends(b => typeof b.getAssetHistory === 'function', 'koios');
     if (!capable.length) {
       throw new ProviderUnavailableError(
-        "getAssetHistory requires Blockfrost or Koios backend.",
+        "getAssetHistory requires the Koios or odatano backend.",
         'asset-history'
       );
     }
@@ -700,7 +687,7 @@ export class CardanoClient {
     return null;
   }
 
-  /** Prefers Koios, because it batches 100 txs per call and Blockfrost needs about 3 calls per tx. */
+  /** Prefers Koios, because it batches 100 txs per call. */
   getPaginatingBackend(): PaginatingBackend | null {
     const usable = this.historicalBackends.filter(
       (b) => !this.uninitializedBackends.has(b) && isPaginatingBackend(b)

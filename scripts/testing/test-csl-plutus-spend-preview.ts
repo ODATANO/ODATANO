@@ -132,7 +132,7 @@ async function main() {
       console.log('Server is running.');
     } catch {
       console.error('ERROR: ODATANO server not reachable at http://localhost:4004');
-      console.error('Start with: TX_BUILDERS=csl BACKENDS=blockfrost BLOCKFROST_API_KEY=... npm run cds:watch');
+      console.error('Start with: BACKENDS=koios npm run cds:watch');
       process.exit(1);
     }
 

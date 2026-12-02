@@ -15,7 +15,7 @@ import {
   ScriptEvaluationResult
 } from '../../utils/types';
 
-/** Common interface every Cardano backend (Blockfrost, Koios, Ogmios, ...) implements. */
+/** Common interface every Cardano backend (Koios, Ogmios, ODATANO) implements. */
 export interface CardanoBackend {
 
   name: string;
@@ -73,7 +73,7 @@ export interface CardanoBackend {
   /** Asset info (supply, mint history, CIP-25 + CIP-26 metadata); unit = policyId + assetNameHex. */
   getAssetInfo(unit: string): Promise<AssetInfo>;
 
-  /** Latest mint and burn events of an asset, newest first. Blockfrost has no block timestamps here. */
+  /** Latest mint and burn events of an asset, newest first. */
   getAssetHistory?(unit: string, limit?: number): Promise<AssetHistoryEntry[]>;
 
   /** Current protocol parameters. */
@@ -180,7 +180,6 @@ export function isPaginatingBackend(backend: CardanoBackend): backend is Paginat
 }
 
 // Backend that lists all pools and DReps and resolves them in batches, for epoch snapshots.
-// Blockfrost has no batch info endpoint, so it does not implement this.
 export interface EnumeratingBackend extends CardanoBackend {
   /** All known stake-pool ids (bech32). */
   getPoolIds(): Promise<string[]>;

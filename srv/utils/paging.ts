@@ -27,7 +27,7 @@ export function byOutRef<T extends { hash?: string | null; index?: number | null
   return [...rows].sort((a, b) => String(a.hash ?? '').localeCompare(String(b.hash ?? '')) || Number(a.index ?? 0) - Number(b.index ?? 0));
 }
 
-/** Newest first. Koios rows carry only a time, Blockfrost rows only a height; the tx hash breaks ties. */
+/** Newest first: by height, then by time for rows without one; the tx hash breaks ties. */
 export function sortAssetHistory<T extends { blockHeight?: number | null; blockTime?: number | null; txHash?: string | null }>(rows: T[]): T[] {
   return [...rows].sort((a, b) =>
     Number(b.blockHeight ?? -1) - Number(a.blockHeight ?? -1)

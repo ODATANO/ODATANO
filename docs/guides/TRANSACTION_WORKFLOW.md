@@ -108,7 +108,7 @@ A hardware wallet signs through a browser wallet extension, with the same CIP-30
 `signedTxCbor` is the full signed transaction (cardano-cli, HSM) or the witness set from a CIP-30 wallet.
 
 The answer is the `TransactionSubmissions` row with `txHash`, `status` and `submittedAt`. The transaction
-goes to Ogmios first, then to the configured providers (Koios, Blockfrost). A refusal by the node is final.
+goes to Ogmios first, then to the configured providers (Koios, another ODATANO). A refusal by the node is final.
 
 ---
 
@@ -246,7 +246,7 @@ example is a batcher that fills orders against a state UTxO.
 - Without a script the stake key signs.
 - The reward account must be registered on chain, otherwise the build is refused.
 - The node confirms a registration only for a credential that is delegated to a pool or a DRep. For any
-  other credential Blockfrost and Koios answer from the certificate history; the first that knows the
+  other credential the providers answer from the certificate history; the first that knows the
   account decides. With Ogmios alone the build goes on and the node decides at submit.
 
 **Certificates (`certificatesJson`)**
@@ -439,7 +439,7 @@ transaction. The placeholder is the whole value of an `int` field:
 - A placeholder that names a UTxO or a credential the transaction does not carry is a 400.
 - Buildooor numbers withdrawal redeemers by hash only. A key-credential withdrawal that sorts before a
   scripted one by hash is therefore refused with 400.
-- Reference-script bytes come from Ogmios or Koios. With Blockfrost alone a reference script cannot be used.
+- Reference-script bytes come from Ogmios or Koios.
 
 **Answer and errors.** The answer lists `redeemers` (`tag`, `redeemerIndex`, `mem`, `steps`), as stored in
 `TransactionBuildRedeemers`. A 400 names the cause:
@@ -536,7 +536,7 @@ only while the slot is below its TTL. Every transaction ODATANO builds expires o
 
 - The node refused it for a reason that holds for its bytes in any ledger state: missing or invalid
   signatures, metadata, the wrong network, no inputs, minted ada. Ogmios refusals are judged by their
-  JSON-RPC code, Blockfrost and Koios refusals by the ledger failure they name.
+  JSON-RPC code, Koios refusals by the ledger failure they name.
 - Its expiry has passed by the rollback horizon (3k/f slots: 36 hours on mainnet and preprod, 7.2 hours
   on preview) and one of its inputs is still unspent. A landed transaction spends all its inputs. The node
   answers this; an indexer counts only after 3600 more slots.

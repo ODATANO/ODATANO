@@ -74,10 +74,9 @@ services:
       - odatano-data:/data
     environment:
       - NETWORK=preview
-      # Ogmios first (live), Koios as historical fallback. Blockfrost: add it to BACKENDS and set BLOCKFROST_API_KEY.
+      # Ogmios first (live), Koios as historical fallback.
       - BACKENDS=${BACKENDS:-ogmios,koios}
       - OGMIOS_URL=ws://ogmios:1337
-      - BLOCKFROST_API_KEY=${BLOCKFROST_API_KEY:-}
       - KOIOS_API_KEY=${KOIOS_API_KEY:-}
       - PRIMARY_TIMEOUT_MS=15000
       - FALLBACK_TIMEOUT_MS=15000

@@ -599,7 +599,7 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
         if (!refLedgerUtxo.resolved.refScript) {
           throw new TransactionValidationError(
             `scriptInputs[${i}].referenceScript ${refKey} carries no reference script, or its bytes are not available ` +
-            `from the configured backends (Ogmios or Koios deliver them, Blockfrost only the hash)`
+            `from the configured backends`
           );
         }
         return { si, utxo, refLedgerUtxo, scriptHash: refLedgerUtxo.resolved.refScript.hash.toString() };
@@ -1183,7 +1183,7 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
     if (!refLedgerUtxo.resolved.refScript) {
       throw new TransactionValidationError(
         `${at}.referenceScript ${refKey} carries no reference script, or its bytes are not available ` +
-        `from the configured backends (Ogmios or Koios deliver them, Blockfrost only the hash)`
+        `from the configured backends`
       );
     }
     return { refLedgerUtxo };

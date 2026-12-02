@@ -76,7 +76,7 @@ export interface CrawlerConfig {
   startSlot?: number;
   startBlockHash?: string;
   startHeight?: number;
-  /** 'ogmios' = chain-sync only, 'pagination' = Blockfrost/Koios only, 'auto' = chain-sync if available else pagination. */
+  /** 'ogmios' = chain-sync only, 'pagination' = Koios or odatano only, 'auto' = chain-sync if available else pagination. */
   source: 'ogmios' | 'pagination' | 'auto';
   /** Blocks fetched per catch-up round (pagination path). */
   batchSize: number;
@@ -94,7 +94,7 @@ export interface CrawlerConfig {
   epochSnapshots: boolean;
   /** Snapshot the reward accounts with the epoch snapshot. Needs `epochSnapshots` and Ogmios. */
   accountSnapshots?: boolean;
-  /** Write certificates and withdrawals per block. Ogmios and Koios report them, Blockfrost does not. */
+  /** Write certificates and withdrawals per block. Ogmios and Koios report them. */
   certificates: boolean;
   /** Maintain the Ledger* UTxO tables. Inactive until `importUtxoSet` has run once. */
   utxoSet: boolean;
@@ -778,7 +778,7 @@ export class CardanoCrawler {
   }
 
   // ---------------------------------------------------------------------------
-  // Pagination (Blockfrost, Koios): fallback source
+  // Pagination (Koios, odatano): fallback source
   // ---------------------------------------------------------------------------
 
   /** `untilHeight` returns once the cursor reaches it. `untilChainSync` returns once chain-sync is usable again. */
@@ -794,7 +794,7 @@ export class CardanoCrawler {
   private async paginate({ untilHeight, untilChainSync = false }: { untilHeight?: number; untilChainSync?: boolean }): Promise<void> {
     const backend = this.client.getPaginatingBackend();
     if (!backend) {
-      logger.error('No paginating backend available: cannot crawl without Ogmios or Blockfrost/Koios');
+      logger.error('No paginating backend available: cannot crawl without Ogmios, Koios or odatano');
       await this.halt('error', true); // config error: a restart cannot fix it
       return;
     }

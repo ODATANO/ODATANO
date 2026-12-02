@@ -24,7 +24,6 @@
 - [ ] `NODE_ENV=production` set
 - [ ] `NETWORK` set to the target network (`mainnet`, `preview`, `preprod`)
 - [ ] `BACKENDS` names at least one backend
-- [ ] With `blockfrost` in `BACKENDS`: `BLOCKFROST_API_KEY` set, with the prefix of the network (see table)
 - [ ] With `ogmios` in `BACKENDS`: the node is synced and its WebSocket is reachable
 - [ ] `KOIOS_API_KEY` set if the public rate limit of Koios is too low
 - [ ] With `HSM_ENABLED=true`: `HSM_PKCS11_MODULE`, `HSM_PIN` and `HSM_REQUIRES_ROLE` set
@@ -34,11 +33,11 @@
 - [ ] TLS ends in front of a public deployment
 - [ ] `npm run build && npm run typecheck && npm test` pass
 
-| Network | Address Prefix | Blockfrost Project Prefix (only with Blockfrost) |
-|---------|---------------|--------------------------|
-| `mainnet` | `addr1...` | `mainnetXXX` |
-| `preview` | `addr_test1...` | `previewXXX` |
-| `preprod` | `addr_test1...` | `preprodXXX` |
+| Network | Address Prefix |
+|---------|---------------|
+| `mainnet` | `addr1...` |
+| `preview` | `addr_test1...` |
+| `preprod` | `addr_test1...` |
 
 ---
 
@@ -52,7 +51,7 @@ wins over the variable.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `NETWORK` | `preview` | `mainnet`, `preview` or `preprod` |
-| `BACKENDS` | `koios` | Comma-separated: `koios`, `ogmios`, `blockfrost`, `odatano`. The order has no effect; [Backend Configuration](BACKEND_CONFIGURATION.md) says which backend answers what |
+| `BACKENDS` | `koios` | Comma-separated: `koios`, `ogmios`, `odatano`. The order has no effect; [Backend Configuration](BACKEND_CONFIGURATION.md) says which backend answers what |
 | `NODE_ENV` | `development` | `production` selects HANA and XSUAA (profile `[production]` in `package.json`) |
 | `PORT` | `4004` | HTTP port |
 | `DEBUG` | none | Comma-separated `cds.log` module names that log at debug level |
@@ -62,7 +61,6 @@ wins over the variable.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `KOIOS_API_KEY` | No | Token that raises the public rate limit of Koios |
-| `BLOCKFROST_API_KEY` | With `blockfrost` | Project id; its prefix has to match `NETWORK` |
 | `OGMIOS_URL` | With `ogmios` | WebSocket URL |
 | `ODATANO_URL`, `ODATANO_API_KEY` | With `odatano` | The other ODATANO and its gateway key. The URL is required on mainnet |
 
@@ -70,7 +68,7 @@ wins over the variable.
 
 | Variable | Default | `prod.mtaext.example` | Description |
 |----------|---------|-----------|-------------|
-| `PRIMARY_TIMEOUT_MS` | `30000` | `8000` | Time limit of one call to Ogmios or Blockfrost, and of one HTTP request to Koios |
+| `PRIMARY_TIMEOUT_MS` | `30000` | `8000` | Time limit of one call to Ogmios, and of one HTTP request to Koios |
 | `FALLBACK_TIMEOUT_MS` | `60000` | `10000` | Time limit of one call to Koios or to another ODATANO |
 | `INDEX_TTL_MS` | `3600000` | `600000` | How long a stored temporal row, such as an address or an account, is served before a backend is asked again |
 
@@ -333,7 +331,7 @@ The state of crawler, worker and backends needs a login: `getStatus()`, `GetWork
 With `NETWORK=mainnet`:
 
 - Addresses have to start with `addr1` and stake addresses with `stake1`.
-- Koios is asked at `api.koios.rest`. A Blockfrost key needs the prefix `mainnet`.
+- Koios is asked at `api.koios.rest`.
 - Ogmios has to be connected to a mainnet node.
 - The `odatano` backend needs `ODATANO_URL`.
 
@@ -356,7 +354,6 @@ cf logs odatano-srv --recent            # BTP
 
 # are the providers reachable?
 curl -s https://api.koios.rest/api/v1/tip
-curl -s -H "project_id: $BLOCKFROST_API_KEY" https://cardano-mainnet.blockfrost.io/api/v0/health   # only with Blockfrost
 ```
 
 ### "SqlError: Could not find table or view"
@@ -375,7 +372,6 @@ No configured backend answered. Check each one:
 
 ```bash
 curl https://api.koios.rest/api/v1/tip
-curl -H "project_id: $BLOCKFROST_API_KEY" https://cardano-mainnet.blockfrost.io/api/v0/blocks/latest   # only with Blockfrost
 curl http://localhost:1337/health
 ```
 
@@ -384,10 +380,6 @@ Check outbound HTTPS from inside the container:
 ```bash
 docker exec odatano-service wget -q -O- https://api.koios.rest/api/v1/tip
 ```
-
-### Blockfrost 403 / "Invalid project"
-
-The prefix of the key does not match `NETWORK`: `mainnet` needs `mainnetXXX`, `preview` needs `previewXXX`.
 
 ### BTP: 503 for the Wallet App
 
@@ -418,7 +410,7 @@ builder:
 1. The first read of an entity asks a backend. Later reads come from the database.
 2. A slow backend delays the failover: lower `PRIMARY_TIMEOUT_MS`.
 3. A higher `INDEX_TTL_MS` asks the backends less often.
-4. Check the state of the providers, for Blockfrost at [status.blockfrost.io](https://status.blockfrost.io).
+4. Check the state of the providers, for Koios at `https://api.koios.rest/api/v1/tip`.
 
 ### Port 4004 Already in Use
 

@@ -223,8 +223,6 @@ export interface HttpErrorLike {
   message?: string;
   code?: string;
   status?: number;
-  /** Blockfrost SDK errors carry the HTTP status here. */
-  status_code?: number;
   response?: {
     status?: number;
     headers?: Record<string, unknown>;
@@ -249,7 +247,7 @@ export function isPostgrestServerErrorCode(code: unknown): boolean {
 /** HTTP status of an HttpErrorLike, default 500. */
 export function getErrorStatus(err: HttpErrorLike | unknown): number {
   const e = (err ?? {}) as HttpErrorLike;
-  return e.status ?? e.status_code ?? e.response?.status ?? 500;
+  return e.status ?? e.response?.status ?? 500;
 }
 
 /** Message of an HttpErrorLike: `response.data.error` (Koios), else `message`. */

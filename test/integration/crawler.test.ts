@@ -16,25 +16,33 @@ const { SELECT, UPDATE, DELETE } = cds.ql;
 vi.setConfig({ testTimeout: 120000, hookTimeout: 120000 });
 
 process.env.SKIP_AUTO_INIT = 'true';
-process.env.BACKENDS = 'ogmios,blockfrost';
+process.env.BACKENDS = 'ogmios,koios';
 process.env.OGMIOS_URL = process.env.OGMIOS_URL || 'ws://localhost:1337';
 
 const BLOCKS = 20;                       // enough to prove contiguity, fast over chain-sync
 const FORK = 3;                          // blocks to orphan in the recovery test
 const NETWORK = process.env.NETWORK || 'preview';
-const BF = `https://cardano-${NETWORK}.blockfrost.io/api/v0`;
+const KOIOS = NETWORK === 'mainnet' ? 'https://api.koios.rest/api/v1' : `https://${NETWORK}.koios.rest/api/v1`;
 
 type Ctx = { skip: () => void };
+type RefBlock = { hash: string; slot: number; height: number };
 
-async function blockfrost(path: string): Promise<Record<string, any>> {
-  const res = await fetch(`${BF}${path}`, { headers: { project_id: process.env.BLOCKFROST_API_KEY as string } });
-  if (!res.ok) throw new Error(`blockfrost ${path} → ${res.status}`);
-  return res.json() as Promise<Record<string, any>>;
+async function koios(path: string): Promise<Array<Record<string, any>>> {
+  const headers: Record<string, string> = process.env.KOIOS_API_KEY ? { Authorization: `Bearer ${process.env.KOIOS_API_KEY}` } : {};
+  const res = await fetch(`${KOIOS}${path}`, { headers });
+  if (!res.ok) throw new Error(`koios ${path} → ${res.status}`);
+  return res.json() as Promise<Array<Record<string, any>>>;
+}
+
+/** Reference block from Koios, independent of the crawler under test. */
+async function refBlock(height: number): Promise<RefBlock> {
+  const [b] = await koios(`/blocks?block_height=eq.${height}&select=hash,abs_slot,block_height`);
+  if (!b) throw new Error(`koios knows no block at height ${height}`);
+  return { hash: b.hash, slot: Number(b.abs_slot), height: Number(b.block_height) };
 }
 
 /** Ogmios must be connected AND at the tip — a syncing node cannot serve a recent point. */
 async function ogmiosReady(): Promise<boolean> {
-  if (!process.env.BLOCKFROST_API_KEY) return false;
   const url = (process.env.OGMIOS_URL as string).replace(/^ws/, 'http') + '/health';
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(5_000) });
@@ -55,17 +63,17 @@ describe('chain crawler (integration: real Ogmios + real SQLite)', () => {
   const expect = test.expect;
 
   let ready = false;
-  let start: Record<string, any>;
+  let start: RefBlock;
   let target = 0;
 
   beforeAll(async () => {
     ready = await ogmiosReady();
     if (!ready) return;
-    const ctx = await createTestContext(['ogmios', 'blockfrost']);
+    const ctx = await createTestContext(['ogmios', 'koios']);
     resetAppContext(ctx);
-    const tip = await blockfrost('/blocks/latest');
-    start = await blockfrost(`/blocks/${tip.height - BLOCKS}`);
-    target = tip.height;
+    const [tip] = await koios('/tip');
+    target = Number(tip.block_no);
+    start = await refBlock(target - BLOCKS);
   });
 
   afterEach(async () => {
@@ -136,7 +144,7 @@ describe('chain crawler (integration: real Ogmios + real SQLite)', () => {
 
     // And the data is right, not merely present.
     const sample = crawled[Math.floor(crawled.length / 2)];
-    const ref = await blockfrost(`/blocks/${sample.height}`);
+    const ref = await refBlock(Number(sample.height));
     expect(sample.hash).to.equal(ref.hash);
     expect(Number(sample.slot)).to.equal(Number(ref.slot));
   });

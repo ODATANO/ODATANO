@@ -6,8 +6,7 @@ const { shutdownAppContext } = require('../../srv/server') as typeof import('../
 
 export function createErrorBackendSuite(backendConfig: TestConfiguration) {
 	// Configure environment BEFORE cds.test() - server uses these via cds.on('served')
-	const originalBlockfrostKey = process.env.BLOCKFROST_API_KEY;
-	configureBackendForTest(backendConfig, originalBlockfrostKey);
+	configureBackendForTest(backendConfig);
 
 	describe(`Error Handling – Backend-Specific [${backendConfig.backendName.toUpperCase()}]`, () => {
 		// No vi.setConfig here: it is file-scoped and would override the sibling

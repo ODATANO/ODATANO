@@ -6,7 +6,7 @@ import nock from 'nock';
 const NETWORK: Network = 'preview';
 const TIMEOUT_MS = 5000;
 const KOIOS_BASE_URL = 'https://preview.koios.rest/api/v1';
-const BLOCKFROST_BASE_URL = 'https://cardano-preview.blockfrost.io';
+const ODATANO_BASE_URL = 'https://api.preview.odatano.dev/odata/v4/cardano-backend';
 
 /**
  * Create a CardanoClientConfig for testing
@@ -15,7 +15,6 @@ function createTestConfig(overrides: Partial<CardanoClientConfig> = {}): Cardano
   return {
     network: NETWORK,
     backends: ['koios'],
-    blockfrostApiKey: 'test-blockfrost-key',
     koiosApiKey: 'test-koios-key',
     ogmiosUrl: 'ws://localhost:1337',
       primaryTimeoutMs: TIMEOUT_MS,
@@ -41,14 +40,11 @@ function setupKoiosTipMock() {
     }]);
 }
 
-/**
- * Setup nock mocks for Blockfrost init endpoint — BlockfrostBackend.init() calls
- * api.blocksLatest(), which hits /api/v0/blocks/latest.
- */
-function setupBlockfrostHealthMock() {
-  nock(BLOCKFROST_BASE_URL)
-    .get('/api/v0/blocks/latest')
-    .reply(200, { hash: 'test-block-hash', height: 1000000 });
+/** OdatanoBackend.init() asks the remote service for the current slot. */
+function setupOdatanoInitMock() {
+  nock(ODATANO_BASE_URL)
+    .post('/GetCurrentSlot')
+    .reply(200, { value: 50000000 });
 }
 
 /**
@@ -104,8 +100,8 @@ describe('CardanoClient Configuration', () => {
       expect(client.max_age_ms).toBe(3_600_000);
     });
 
-    it('should accept blockfrost backend', () => {
-      const config = createTestConfig({ backends: ['blockfrost'] });
+    it('should accept odatano backend', () => {
+      const config = createTestConfig({ backends: ['odatano'] });
       expect(() => new CardanoClient(config)).not.toThrow();
     });
 
@@ -115,12 +111,12 @@ describe('CardanoClient Configuration', () => {
     });
 
     it('should accept multiple backends', () => {
-      const config = createTestConfig({ backends: ['koios', 'blockfrost'] });
+      const config = createTestConfig({ backends: ['koios', 'odatano'] });
       expect(() => new CardanoClient(config)).not.toThrow();
     });
 
     it('should accept all backends', () => {
-      const config = createTestConfig({ backends: ['ogmios', 'blockfrost', 'koios'] });
+      const config = createTestConfig({ backends: ['ogmios', 'koios', 'odatano'] });
       expect(() => new CardanoClient(config)).not.toThrow();
     });
 
@@ -164,13 +160,12 @@ describe('CardanoClient Configuration', () => {
       setupKoiosTipMock();
       setupNetworkInfoMocks();
 
-      // Blockfrost init fails — got retries 500s, so cover all attempts.
-      nock(BLOCKFROST_BASE_URL)
-        .get('/api/v0/blocks/latest')
-        .times(5)
-        .reply(500, { error: 'Server error' });
+      // the remote ODATANO fails to init
+      nock(ODATANO_BASE_URL)
+        .post('/GetCurrentSlot')
+        .reply(500, { error: { message: 'Server error' } });
 
-      const config = createTestConfig({ backends: ['blockfrost', 'koios'] });
+      const config = createTestConfig({ backends: ['koios', 'odatano'] });
       const client = new CardanoClient(config);
 
       // Should still work via koios fallback
@@ -220,19 +215,21 @@ describe('CardanoClient Configuration', () => {
   // Fallback Mechanism
   // ============================================================================
   describe('Fallback Mechanism', () => {
-    it('should fallback to koios when blockfrost fails', async () => {
-      // Blockfrost init succeeds but query fails. got retries on 500 — cover all attempts.
-      setupBlockfrostHealthMock();
-      nock(BLOCKFROST_BASE_URL)
-        .get('/api/v0/network')
-        .times(5)
+    it('should fall back to odatano when koios fails', async () => {
+      // Koios init succeeds but the query fails
+      setupKoiosTipMock();
+      nock(KOIOS_BASE_URL)
+        .get('/totals')
+        .query({ order: 'epoch_no.desc', limit: '1' })
         .reply(500, { error: 'Internal error' });
 
-      // Koios succeeds
-      setupKoiosTipMock();
-      setupNetworkInfoMocks();
+      // the remote ODATANO answers
+      setupOdatanoInitMock();
+      nock(ODATANO_BASE_URL)
+        .post('/GetNetworkInformation')
+        .reply(200, { value: JSON.stringify({ supply: { max: '45000000000000000' }, stake: { live: '1' } }) });
 
-      const config = createTestConfig({ backends: ['blockfrost', 'koios'] });
+      const config = createTestConfig({ backends: ['koios', 'odatano'] });
       const client = new CardanoClient(config);
 
       const result = await client.getNetworkInformation();
@@ -441,7 +438,6 @@ describe('CardanoClient Configuration', () => {
   // ============================================================================
   describe('getProtocolParameters', () => {
     // Note: Happy path for getProtocolParameters is tested in koios-backend.test.ts
-    // and blockfrost-backend.test.ts directly on the backend level
 
     it('should fallback to historical backend on primary failure', async () => {
       // First backend (koios) init succeeds
@@ -590,7 +586,7 @@ describe('CardanoClient Configuration', () => {
 
       // Inject two mock historical backends and mark as initialized
       const mockNetworkInfo = { supply: { max: '1', total: '1', circulating: '1', locked: '0', treasury: '0', reserves: '0' }, stake: { live: '0', active: '0' } };
-      const primaryBackend = { name: 'blockfrost', getNetworkInformation: vi.fn().mockResolvedValue(mockNetworkInfo) };
+      const primaryBackend = { name: 'odatano', getNetworkInformation: vi.fn().mockResolvedValue(mockNetworkInfo) };
       const fallbackBackend = { name: 'koios', getNetworkInformation: vi.fn().mockResolvedValue(mockNetworkInfo) };
       (client as any).historicalBackends = [primaryBackend, fallbackBackend];
       (client as any).initialized = true;
@@ -598,7 +594,7 @@ describe('CardanoClient Configuration', () => {
       // Force circuit open for primary backend
       const cb = (client as any).circuitBreaker;
       for (let i = 0; i < 6; i++) {
-        cb.recordFailure('blockfrost');
+        cb.recordFailure('odatano');
       }
 
       const result = await client.getNetworkInformation();
@@ -898,8 +894,8 @@ describe('CardanoClient Configuration', () => {
 
       const txMap = new Map([['a'.repeat(64), { hash: 'a'.repeat(64) } as any]]);
       const failing = {
-        name: 'blockfrost',
-        getTransactionsBatch: vi.fn().mockRejectedValue(new ProviderUnavailableError('down', 'blockfrost')),
+        name: 'odatano',
+        getTransactionsBatch: vi.fn().mockRejectedValue(new ProviderUnavailableError('down', 'odatano')),
       };
       const healthy = {
         name: 'koios',
@@ -914,8 +910,8 @@ describe('CardanoClient Configuration', () => {
 
       // the 5xx failure was recorded against the failing backend
       const cb = (client as any).circuitBreaker;
-      for (let i = 0; i < 5; i++) cb.recordFailure('blockfrost');
-      expect(cb.shouldAttempt('blockfrost')).toBe(false); // 1 (recorded) + 5 = threshold reached
+      for (let i = 0; i < 5; i++) cb.recordFailure('odatano');
+      expect(cb.shouldAttempt('odatano')).toBe(false); // 1 (recorded) + 5 = threshold reached
     });
   });
 
@@ -965,17 +961,6 @@ describe('CardanoClient Configuration', () => {
       (client as any).historicalBackends = [odatano];
       await client.getCredentialUtxos(CRED);
       expect(odatano.getCredentialUtxos).toHaveBeenCalledWith(CRED);
-    });
-
-    it('throws ProviderUnavailableError when only Blockfrost is configured', async () => {
-      const config = createTestConfig({ backends: ['blockfrost'] });
-      const client = new CardanoClient(config);
-
-      const blockfrostBackend = { name: 'blockfrost' /* no getCredentialUtxos */ };
-      (client as any).historicalBackends = [blockfrostBackend];
-
-      expect(() => client.getCredentialUtxos(CRED)).toThrow(ProviderUnavailableError);
-      expect(() => client.getCredentialUtxos(CRED)).toThrow(/requires a Koios or odatano backend/);
     });
 
     it('throws ProviderUnavailableError when only Ogmios is configured', async () => {
@@ -1103,7 +1088,7 @@ describe('CardanoClient Configuration', () => {
       const config = createTestConfig({ backends: ['koios'] });
       const client = new CardanoClient(config);
 
-      const liveCheck = vi.fn().mockRejectedValue(new ProviderUnavailableError('field missing', 'blockfrost'));
+      const liveCheck = vi.fn().mockRejectedValue(new ProviderUnavailableError('field missing', 'odatano'));
       const histCheck = vi.fn().mockResolvedValue(true);
       (client as any).liveBackend = { name: 'ogmios', isUtxoUnspent: liveCheck };
       (client as any).historicalBackends = [{ name: 'koios', isUtxoUnspent: histCheck }];
@@ -1122,7 +1107,7 @@ describe('CardanoClient Configuration', () => {
       Object.assign(client as unknown as Internals, {
         liveBackend: { name: 'ogmios', getAccount: live },
         historicalBackends: [
-          ...(hist ? [{ name: 'blockfrost', getAccount: hist }] : []),
+          ...(hist ? [{ name: 'odatano', getAccount: hist }] : []),
           ...(hist2 ? [{ name: 'koios', getAccount: hist2 }] : []),
         ],
         initialized: true,
@@ -1143,7 +1128,7 @@ describe('CardanoClient Configuration', () => {
 
       it('takes a provider\'s answer when the node reports no balance', async () => {
         const live = vi.fn().mockResolvedValue(partial);
-        const hist = vi.fn().mockRejectedValue(new ProviderUnavailableError('timeout', 'blockfrost'));
+        const hist = vi.fn().mockRejectedValue(new ProviderUnavailableError('timeout', 'odatano'));
         const hist2 = vi.fn().mockResolvedValue(full);
         expect(await clientWith(live, hist, hist2).getAccount(STAKE)).toEqual(full);
       });
@@ -1173,7 +1158,7 @@ describe('CardanoClient Configuration', () => {
 
     it('asks the next provider when the first knows no such account yet', async () => {
       const live = vi.fn().mockRejectedValue(new NotFoundError('Account', 'ogmios'));
-      const hist = vi.fn().mockRejectedValue(new NotFoundError('Account', 'blockfrost'));
+      const hist = vi.fn().mockRejectedValue(new NotFoundError('Account', 'odatano'));
       const hist2 = vi.fn().mockResolvedValue({ active: true });
       expect(await clientWith(live, hist, hist2).isRewardAccountRegistered(STAKE)).toBe(true);
       expect(hist2).toHaveBeenCalledWith(STAKE);
@@ -1181,7 +1166,7 @@ describe('CardanoClient Configuration', () => {
 
     it('a provider failure does not hide another provider\'s "no such account"', async () => {
       const live = vi.fn().mockRejectedValue(new NotFoundError('Account', 'ogmios'));
-      const hist = vi.fn().mockRejectedValue(new ProviderUnavailableError('timeout', 'blockfrost'));
+      const hist = vi.fn().mockRejectedValue(new ProviderUnavailableError('timeout', 'odatano'));
       const hist2 = vi.fn().mockRejectedValue(new NotFoundError('Account', 'koios'));
       expect(await clientWith(live, hist, hist2).isRewardAccountRegistered(STAKE)).toBe(false);
     });
@@ -1338,7 +1323,7 @@ describe('CardanoClient: timeouts, init retries and failover', () => {
     expect(await live.readLedger(refs)).toEqual({ live: true, tip: 900, unspent: [true, false] });
 
     const down = { name: 'koios', getCurrentSlot: vi.fn().mockRejectedValue(new ProviderUnavailableError('down', 'koios')), isUtxoUnspent: vi.fn() };
-    const indexer = { name: 'blockfrost', getCurrentSlot: vi.fn().mockResolvedValue(880), isUtxoUnspent: vi.fn().mockResolvedValue(false) };
+    const indexer = { name: 'odatano', getCurrentSlot: vi.fn().mockResolvedValue(880), isUtxoUnspent: vi.fn().mockResolvedValue(false) };
     const providers = clientWith([down, indexer]);
     expect(await providers.readLedger(refs)).toEqual({ live: false, tip: 880, unspent: [false, false] });
     // tip and outputs never come from two backends

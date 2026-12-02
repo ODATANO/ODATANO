@@ -154,26 +154,25 @@ jobs:
       - name: Cache Status Info
         run: |
           if [ -z "${{ steps.cache-cardano.outputs.cache-matched-key }}" ]; then
-            echo "⚠️ No Cardano Node cache found - running tests with Koios + Blockfrost only"
+            echo "⚠️ No Cardano Node cache found - running tests with Koios only"
             echo "💡 Run the 'Network Synchronization' workflow first to create a cache"
           elif [ "${{ steps.ogmios-ready.outputs.ready }}" == "true" ]; then
-            echo "✅ Ogmios ready - running all tests with Koios + Blockfrost + Ogmios"
+            echo "✅ Ogmios ready - running all tests with Koios + Ogmios"
           else
-            echo "⚠️ Ogmios not ready - running tests with Koios + Blockfrost only"
+            echo "⚠️ Ogmios not ready - running tests with Koios only"
           fi
 
       # ==========================================
       # Run Tests
       # ==========================================
-      - name: Run tests with coverage (Koios + Blockfrost only)
+      - name: Run tests with coverage (Koios only)
         if: steps.ogmios-ready.outputs.ready != 'true'
         env:
           NODE_ENV: test
           CDS_ENV: test
           LOG_LEVEL: 'error'
           NETWORK: 'preview'
-          BACKENDS: 'koios,blockfrost'  #Ogmios excluded here (tests will skip Ogmios tests)
-          BLOCKFROST_API_KEY: ${{ secrets.BLOCKFROST_API_KEY }}
+          BACKENDS: 'koios'  # Ogmios excluded here (tests will skip Ogmios tests)
           PRIMARY_TIMEOUT_MS: 15000
           FALLBACK_TIMEOUT_MS: 15000
           INDEX_TTL_MS: 60000
@@ -186,8 +185,7 @@ jobs:
           CDS_ENV: test
           LOG_LEVEL: 'error'
           NETWORK: 'preview'
-          BACKENDS: 'koios,blockfrost'
-          BLOCKFROST_API_KEY: ${{ secrets.BLOCKFROST_API_KEY }}
+          BACKENDS: 'koios'
           OGMIOS_URL: 'ws://localhost:1337'
           PRIMARY_TIMEOUT_MS: 15000
           FALLBACK_TIMEOUT_MS: 15000

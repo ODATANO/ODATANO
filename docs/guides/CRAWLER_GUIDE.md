@@ -36,15 +36,15 @@ and metadata. A query on that range is answered from the database.
     "enabled": true,
     "startSlot": 12345678,
     "startBlockHash": "abc...",
-    "source": "auto",            // "ogmios" = chain-sync, "pagination" = Blockfrost or Koios, "auto" = chain-sync when available
+    "source": "auto",            // "ogmios" = chain-sync, "pagination" = Koios or another ODATANO, "auto" = chain-sync when available
     "confirmationDepth": 3        // stay this many blocks behind the tip
   }
 }}}
 ```
 
 - The crawler starts with the server and resumes at its cursor after a restart.
-- Ogmios chain-sync is the preferred source: it reports rollbacks itself. Pagination over Blockfrost or
-  Koios is the fallback.
+- Ogmios chain-sync is the preferred source: it reports rollbacks itself. Pagination over Koios or another
+  ODATANO is the fallback.
 - With `source: auto`, a crawl on pagination retries chain-sync every 30 seconds and hands over when it
   is usable. That covers a start while Ogmios is not reachable, and a chain-sync stream that cannot be
   reopened during a run. With `source: ogmios` the crawler halts there instead.
@@ -98,7 +98,7 @@ The crawler also fills the tables an analysis needs:
   "assetEnrichRate": 2,        // units per second, "enrich" only
   "epochSnapshots": false,     // pool and DRep snapshots: Ogmios (node ledger) or Koios
   "accountSnapshots": false,   // reward accounts with the epoch snapshot: Ogmios, needs epochSnapshots
-  "certificates": false        // certificates and withdrawals: Ogmios chain-sync or Koios, not Blockfrost
+  "certificates": false        // certificates and withdrawals: Ogmios chain-sync or Koios
 }
 ```
 
@@ -151,7 +151,9 @@ the pool snapshot.
   stored.
 - `EpochStakeDistributions` with `EpochPoolStakes`: the stake per pool that epoch E+1 uses. The ledger
   takes this snapshot at the start of epoch E, so the rows are written under E+1.
-  - Pools without stake are left out.
+  - Pools without stake are left out. cardano-db-sync also lists a pool whose accounts in the snapshot
+    all hold 0 ada, with amount 0. Ogmios cannot tell such a pool from one without accounts, so these
+    rows are missing here. An imported epoch keeps them.
   - The deposit of an open governance proposal counts in the ledger toward the pool its return account
     delegates to. It is taken off that pool here; `liveStake` in `PoolEpochSnapshots` keeps the ledger
     figure.
@@ -233,8 +235,7 @@ The kinds include `stake_registration`, `stake_deregistration`, `pool_delegation
   `vote_delegation` row with the same `certIndex`. Ogmios and Koios therefore produce the same rows.
 - The knob costs no extra request. Ogmios chain-sync delivers certificates with the block, and Koios
   returns them in the `/tx_info` call the crawl makes anyway.
-- Blockfrost has no per-block variant. On a crawl over Blockfrost alone the tables stay empty and the
-  crawler logs a warning once.
+- On a crawl whose source reports neither, the tables stay empty and the crawler logs a warning once.
 - The current pool or DRep of a stake key is its newest `pool_delegation` or `vote_delegation` row:
 
 ```
@@ -256,7 +257,7 @@ These need no knob:
 - An output with `utxo_dataHash` and no inline datum is resolved through the datum the spending
   transaction supplied: `GET /TransactionDatums?$filter=dataHash eq '<hash>'`, or `$expand=datums` on
   `Transactions`.
-- Redeemers and datums come with Ogmios chain-sync. A crawl on Blockfrost or Koios leaves both tables
+- Redeemers and datums come with Ogmios chain-sync. A crawl on Koios leaves both tables
   empty. Koios reports datums as JSON, not as the bytes.
 
 Transaction rows hold the same ledger view whichever source the crawl used:
@@ -286,7 +287,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 |---|---|---|---|
 | `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates` and `TransactionWithdrawals` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
 | `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`; brings rows to the ledger view | Ogmios | `transactionBackfill` |
-| `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios, Blockfrost or another ODATANO | `datumBackfill` |
+| `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios or another ODATANO | `datumBackfill` |
 | `backfillPaymentCredentials()` | `paymentCredential` of rows that lack it | none | `credentialBackfill` |
 | `backfillAssetDecimals()` | `Assets.decimals` | none | `decimalsBackfill` |
 | `backfillAssetRegistry(source, path)` | the CIP-26 registry fields of `Assets` | Koios, or none with `source: "file"` | `registryBackfill` |
@@ -326,7 +327,7 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → transactionBackfill.
 - It fills empty input fields only: the outpoint, `utxoData`, a missing address with its assets.
 - It fills the empty datum and reference-script fields of stored outputs (`transactionBackfill.outputs`).
 - It writes `TransactionRedeemers` and `TransactionDatums` (`transactionBackfill.datums`).
-- It rewrites rows that an earlier Koios or Blockfrost crawl stored differently to the ledger view. Inputs
+- It rewrites rows that an earlier pagination crawl stored differently to the ledger view. Inputs
   are moved by their outpoint. The regular inputs of a failed script and outputs that were never produced
   are removed (`transactionBackfill.rewritten`).
 - A transaction whose stored inputs cannot be matched is left as it is and counted in
@@ -527,8 +528,8 @@ GET /odata/v4/cardano/LedgerAccounts('stake_test1…')?$expand=addresses
 
 - The set is as fresh as the crawl: `confirmationDepth` blocks behind the tip. A caller who needs the
   mempool view keeps using `GetUTxOsByAddress`.
-- All three sources report whether a script failed (phase 2): Ogmios through `spends`, Blockfrost and Koios
-  through `valid_contract` with their collateral inputs and output. A transaction with a failed script
+- Ogmios and Koios report whether a script failed (phase 2): Ogmios through `spends`, Koios through
+  `valid_contract` with its collateral inputs and output. A transaction with a failed script
   consumes its collateral and produces only the collateral return, on every path.
 
 ## Crawled data before the backend
@@ -656,7 +657,7 @@ for the range it reads. Older history can be pruned.
 
 With a crawl that started at or before the first Shelley slot and runs at the tip, the database
 holds every block and transaction since Shelley. `authoritative` (`CRAWLER_AUTHORITATIVE`, off)
-then answers a lookup the database misses with 404 and does not ask Blockfrost or Koios:
+then answers a lookup the database misses with 404 and does not ask Koios or another ODATANO:
 
 | Lookup | Answer from the crawled chain |
 |---|---|

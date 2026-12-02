@@ -43,7 +43,7 @@ describe('Error Classes', () => {
         'Custom error',
         400,
         ERROR_CODES.INVALID_INPUT,
-        'blockfrost',
+        'odatano',
         { original: 'error' },
         'field1'
       );
@@ -51,7 +51,7 @@ describe('Error Classes', () => {
       expect(error.message).toBe('Custom error');
       expect(error.statusCode).toBe(400);
       expect(error.code).toBe(ERROR_CODES.INVALID_INPUT);
-      expect(error.backendName).toBe('blockfrost');
+      expect(error.backendName).toBe('odatano');
       expect(error.originalError).toEqual({ original: 'error' });
       expect(error.target).toBe('field1');
     });
@@ -76,7 +76,7 @@ describe('Error Classes', () => {
 
     it('should store original error', () => {
       const originalError = new Error('Original');
-      const error = new NotFoundError('Block', 'blockfrost', originalError);
+      const error = new NotFoundError('Block', 'odatano', originalError);
 
       expect(error.originalError).toBe(originalError);
     });
@@ -100,7 +100,7 @@ describe('Error Classes', () => {
     });
 
     it('should include timeout duration in message', () => {
-      const error = new ProviderUnavailableError('Backend timeout', 'blockfrost', 5000);
+      const error = new ProviderUnavailableError('Backend timeout', 'odatano', 5000);
 
       expect(error.message).toBe('Backend timeout (timeout after 5000ms)');
       expect(error.statusCode).toBe(503);
@@ -125,9 +125,9 @@ describe('Error Classes', () => {
     });
 
     it('should include backend name', () => {
-      const error = new RateLimitError('Too many requests', 'blockfrost');
+      const error = new RateLimitError('Too many requests', 'odatano');
 
-      expect(error.backendName).toBe('blockfrost');
+      expect(error.backendName).toBe('odatano');
       expect(error.message).toBe('Too many requests');
     });
 
@@ -140,7 +140,7 @@ describe('Error Classes', () => {
 
     it('should store original error', () => {
       const originalError = new Error('Quota exceeded');
-      const error = new RateLimitError('Rate limited', 'blockfrost', undefined, originalError);
+      const error = new RateLimitError('Rate limited', 'odatano', undefined, originalError);
 
       expect(error.originalError).toBe(originalError);
     });
@@ -149,7 +149,7 @@ describe('Error Classes', () => {
   describe('AllBackendsFailedError', () => {
     it('should create error with multiple backend failures', () => {
       const errors = [
-        new BackendError('Error 1', 503, ERROR_CODES.PROVIDER_UNAVAILABLE, 'blockfrost'),
+        new BackendError('Error 1', 503, ERROR_CODES.PROVIDER_UNAVAILABLE, 'odatano'),
         new BackendError('Error 2', 500, ERROR_CODES.INTERNAL_ERROR, 'koios'),
       ];
 
@@ -201,9 +201,9 @@ describe('Error Classes', () => {
 
   describe('ConfigError', () => {
     it('should create config error', () => {
-      const error = new ConfigError('Missing BLOCKFROST_KEY');
+      const error = new ConfigError('Missing ODATANO_URL');
 
-      expect(error.message).toBe('Missing BLOCKFROST_KEY');
+      expect(error.message).toBe('Missing ODATANO_URL');
       expect(error.name).toBe('ConfigError');
       expect(error instanceof Error).toBe(true);
     });
@@ -231,14 +231,14 @@ describe('Error Classes', () => {
   describe('AllBackendsInitFailedError', () => {
     it('should create error with all init failures', () => {
       const errors = [
-        new BackendInitError('blockfrost', new Error('Auth failed')),
+        new BackendInitError('odatano', new Error('Auth failed')),
         new BackendInitError('koios', new Error('Connection timeout')),
       ];
 
       const error = new AllBackendsInitFailedError(errors);
 
       expect(error.message).toContain('CardanoClient startup failed');
-      expect(error.message).toContain('blockfrost: Auth failed');
+      expect(error.message).toContain('odatano: Auth failed');
       expect(error.message).toContain('koios: Connection timeout');
       expect(error.errors).toEqual(errors);
       expect(error.name).toBe('AllBackendsInitFailedError');
@@ -246,11 +246,11 @@ describe('Error Classes', () => {
 
     it('should handle init errors with non-string originals', () => {
       const errors = [
-        new BackendInitError('blockfrost', { code: 500 }),
+        new BackendInitError('odatano', { code: 500 }),
       ];
 
       const error = new AllBackendsInitFailedError(errors);
-      expect(error.message).toContain('blockfrost');
+      expect(error.message).toContain('odatano');
     });
   });
 
@@ -329,7 +329,7 @@ describe('Error Classes', () => {
 
     it('should convert 404 status to NotFoundError', () => {
       const error = { status: 404, message: 'Resource not found' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(404);
       expect(result.code).toBe(ERROR_CODES.NOT_FOUND);
@@ -338,17 +338,17 @@ describe('Error Classes', () => {
 
     it('should convert plain 404 status to NotFoundError (Priority 3 - exact 404 not caught earlier)', () => {
       const error = { status: 404, message: 'Error occurred' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(404);
       expect(result.code).toBe(ERROR_CODES.NOT_FOUND);
       expect(result).toBeInstanceOf(NotFoundError);
-      expect(result.backendName).toBe('blockfrost');
+      expect(result.backendName).toBe('odatano');
     });
 
     it('should convert 5xx error to 503 ProviderUnavailableError', () => {
       const error = { status: 500, message: 'Server error' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -357,7 +357,7 @@ describe('Error Classes', () => {
 
     it('should convert 429 status to RateLimitError', () => {
       const error = { status: 429, message: 'Too many requests' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(429);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_RATE_LIMITED);
@@ -381,7 +381,7 @@ describe('Error Classes', () => {
           headers: { 'retry-after': '60' }
         }
       };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.message).toContain('retry after 60s');
       expect(result).toBeInstanceOf(RateLimitError);
@@ -397,7 +397,7 @@ describe('Error Classes', () => {
 
     it('should check message for "not found" in 4xx range', () => {
       const error = { status: 400, message: 'Resource does not exist' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(404);
       expect(result).toBeInstanceOf(NotFoundError);
@@ -487,7 +487,7 @@ describe('Error Classes', () => {
     });
 
     it('should convert null error to ProviderUnavailable (Priority 6)', () => {
-      const result = normalizeBackendError(null, 'blockfrost');
+      const result = normalizeBackendError(null, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -506,7 +506,7 @@ describe('Error Classes', () => {
 
     it('should convert generic Error without HTTP properties to ProviderUnavailable (Priority 6)', () => {
       const error = new Error('Generic network failure');
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -526,7 +526,7 @@ describe('Error Classes', () => {
 
     it('should convert ETIMEDOUT error to ProviderUnavailable (Priority 6)', () => {
       const error = new Error('ETIMEDOUT - Connection timeout');
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -545,7 +545,7 @@ describe('Error Classes', () => {
 
     it('should convert status 200 with error message to ProviderUnavailable (Priority 6)', () => {
       const error = { status: 200, message: 'Unexpected success status with error' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -563,14 +563,14 @@ describe('Error Classes', () => {
 
     it('should preserve original error', () => {
       const originalError = { status: 503, message: 'Timeout' };
-      const result = normalizeBackendError(originalError, 'blockfrost');
+      const result = normalizeBackendError(originalError, 'odatano');
 
       expect(result.originalError).toBe(originalError);
     });
 
     it('should convert 400 error to TransactionValidationError when not "not found"', () => {
       const error = { status: 400, message: 'Invalid request format' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(400);
       expect(result.code).toBe(ERROR_CODES.TX_VALIDATION_FAILED);
@@ -587,17 +587,9 @@ describe('Error Classes', () => {
       }
     });
 
-    it('reads the HTTP status of a Blockfrost SDK error from status_code', () => {
-      const sdkError = (status_code: number, message: string) => Object.assign(new Error(message), { name: 'BlockfrostServerError', status_code, error: 'x' });
-      expect(normalizeBackendError(sdkError(400, 'ConwayUtxowFailure ValueNotConservedUTxO'), 'blockfrost')).toBeInstanceOf(TransactionValidationError);
-      expect(normalizeBackendError(sdkError(429, 'Usage is over limit.'), 'blockfrost')).toBeInstanceOf(RateLimitError);
-      expect(normalizeBackendError(sdkError(403, 'Invalid project token.'), 'blockfrost')).toBeInstanceOf(ProviderUnavailableError);
-      expect(normalizeBackendError(sdkError(404, 'The requested component has not been found.'), 'blockfrost').statusCode).toBe(404);
-    });
-
     it('should convert 405 error to ProviderUnavailable', () => {
       const error = { status: 405, message: 'Method Not Allowed' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -615,7 +607,7 @@ describe('Error Classes', () => {
 
     it('should convert 503 error to ProviderUnavailable', () => {
       const error = { status: 503, message: 'Service Unavailable' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(503);
       expect(result.code).toBe(ERROR_CODES.PROVIDER_UNAVAILABLE);
@@ -633,7 +625,7 @@ describe('Error Classes', () => {
 
     it('should prioritize message "not found" over 4xx status (400)', () => {
       const error = { status: 400, message: 'The resource does not exist' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(404);
       expect(result).toBeInstanceOf(NotFoundError);
@@ -665,14 +657,14 @@ describe('Error Classes', () => {
 
     it('should classify "malformed address" on a read as 404, not as tx validation', () => {
       // 'malformed address' must win over the 'malformed' validation hint
-      const result = normalizeBackendError({ status: 400, message: 'Malformed address provided' }, 'blockfrost');
+      const result = normalizeBackendError({ status: 400, message: 'Malformed address provided' }, 'odatano');
       expect(result.statusCode).toBe(404);
       expect(result).toBeInstanceOf(NotFoundError);
     });
 
     it('should detect "empty result" as not found', () => {
       const error = { status: 500, message: 'Empty result set' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(404);
       expect(result).toBeInstanceOf(NotFoundError);
@@ -680,7 +672,7 @@ describe('Error Classes', () => {
 
     it('should detect "invalid address" as not found', () => {
       const error = { status: 400, message: 'Invalid address for network' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result.statusCode).toBe(404);
       expect(result).toBeInstanceOf(NotFoundError);
@@ -698,10 +690,10 @@ describe('Error Classes', () => {
 
     it('should convert TypeError "Cannot read properties of undefined" to BackendInitError', () => {
       const error = new TypeError('Cannot read properties of undefined (reading "fetch")');
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result).toBeInstanceOf(BackendInitError);
-      expect(result.backendName).toBe('blockfrost');
+      expect(result.backendName).toBe('odatano');
     });
 
     it('should convert TypeError "null is not an object" to BackendInitError', () => {
@@ -730,7 +722,7 @@ describe('Error Classes', () => {
 
     it('should convert "already exists" message to TransactionAlreadySubmittedError', () => {
       const error = { status: 400, message: 'Transaction abc123def456 already exists in mempool' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result).toBeInstanceOf(TransactionAlreadySubmittedError);
       expect(result.statusCode).toBe(409);
@@ -754,7 +746,7 @@ describe('Error Classes', () => {
 
     it('should convert "duplicate" message to TransactionAlreadySubmittedError', () => {
       const error = { message: 'Duplicate transaction detected' };
-      const result = normalizeBackendError(error, 'blockfrost');
+      const result = normalizeBackendError(error, 'odatano');
 
       expect(result).toBeInstanceOf(TransactionAlreadySubmittedError);
     });
@@ -887,7 +879,7 @@ describe('error helpers', () => {
   it('submitRejection keeps the class of a known refusal and makes the rest a validation error', () => {
     expect(submitRejection('transaction already known', 'koios', null)).toBeInstanceOf(TransactionAlreadySubmittedError);
     expect(submitRejection('PlutusFailure in script', 'koios', null)).toBeInstanceOf(ScriptValidationError);
-    const refused = submitRejection('BadInputsUTxO', 'blockfrost', null);
+    const refused = submitRejection('BadInputsUTxO', 'odatano', null);
     expect(refused).toBeInstanceOf(TransactionValidationError);
     expect(refused.message).toBe('node rejected the transaction: BadInputsUTxO');
   });

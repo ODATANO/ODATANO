@@ -170,7 +170,7 @@ describe('isFinalRefusal', () => {
     expect(isFinalRefusal(new AllBackendsFailedError([ogmios(3117, 'x')]))).toBe(false);
   });
 
-  it('judges Blockfrost and Koios by the ledger failure names in their text', () => {
+  it('judges Koios by the ledger failure names in its text', () => {
     expect(isFinalRefusal(new TransactionValidationError('ConwayUtxowFailure (InvalidWitnessesUTXOW [...])', undefined))).toBe(true);
     expect(isFinalRefusal(new TransactionValidationError('BadInputsUTxO, ValueNotConservedUTxO, InvalidWitnessesUTXOW', undefined))).toBe(true);
     expect(isFinalRefusal(new TransactionValidationError('ConwayUtxowFailure BadInputsUTxO', undefined))).toBe(false);

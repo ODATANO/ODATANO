@@ -603,7 +603,7 @@ entity Assets : temporal {
         initialMintTxHash : Blake2b256;
 
         @title      : 'Initial Mint Time'
-        @description: 'Unix timestamp of the initial mint (null when unavailable from backend, e.g. Blockfrost)'
+        @description: 'Unix timestamp of the initial mint (null when the backend does not provide it)'
         initialMintTime   : Integer64;
 
         @title      : 'On-Chain Metadata'
@@ -665,7 +665,7 @@ entity AssetHistory {
         quantity    : String(40);
 
         @title      : 'Block Time'
-        @description: 'Unix timestamp of the containing block (null when backend does not provide, e.g. Blockfrost without extra tx fetch)'
+        @description: 'Unix timestamp of the containing block (null when the backend does not provide it)'
         blockTime   : Integer64;
 
         @title      : 'Block Height'

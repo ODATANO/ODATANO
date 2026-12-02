@@ -1,6 +1,6 @@
 _schema-version: 3.3.0
 ID: odatano
-version: 2.0.0-rc.57
+version: 2.0.0-rc.58
 description: "A SAP CAP service for interacting with Cardano blockchain data."
 parameters:
   enable-parallel-deployments: true
@@ -24,8 +24,8 @@ modules:
     properties:
       NETWORK: preview
       BACKENDS: koios
-      # Keys are not set here, since they would be committed. KOIOS_API_KEY is optional; with blockfrost
-      # in BACKENDS, set BLOCKFROST_API_KEY at deploy time via `cf set-env` or an mtaext file.
+      # Keys are not set here, since they would be committed. Set the optional KOIOS_API_KEY at
+      # deploy time via `cf set-env` or an mtaext file.
       HSM_ENABLED: false
     build-parameters:
       builder: custom

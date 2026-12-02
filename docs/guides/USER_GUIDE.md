@@ -520,15 +520,13 @@ None beyond the default. `BACKENDS=koios` works without an account on the Koios 
 - **Koios:** the default. An optional token (`KOIOS_API_KEY` or `koiosApiKey`, from https://koios.rest)
   raises the rate limit.
 - **Ogmios:** a local cardano-node with Ogmios, for live data, script evaluation and the chain crawler.
-- **Blockfrost:** needs `BLOCKFROST_API_KEY`, or a self-hosted Blockfrost-compatible node.
 - **odatano:** another ODATANO instance as backend (`ODATANO_URL`, `ODATANO_API_KEY`).
 
 The [Backend Configuration Guide](BACKEND_CONFIGURATION.md) says which backend answers which call.
 
 ### Can I query mainnet?
 
-Yes. Set `NETWORK=mainnet`. Koios needs no key there either. A Blockfrost key must belong to a mainnet
-project.
+Yes. Set `NETWORK=mainnet`. Koios needs no key there either.
 
 ### Why is a request slow?
 
@@ -1169,5 +1167,5 @@ Events do not appear in `$metadata`, because OData V4 has no events. HTTP client
 - [Concepts](../concepts%20&%20architecture/): indexing, error handling, data model
 - [Test documentation](../../test/README.md): unit and integration tests
 - [GitHub Issues](https://github.com/ODATANO/ODATANO/issues)
-- Backends: [Blockfrost](https://docs.blockfrost.io/), [Koios](https://koios.rest/)
+- Backends: [Koios](https://koios.rest/), [Ogmios](https://ogmios.dev/)
 - [Cardano documentation](https://docs.cardano.org/)

@@ -534,7 +534,7 @@ describe('CardanoIndexer.resolveInputs (via indexBlockFull)', () => {
     expect(inputRows[0].hasAddresses).toBe(false);
   });
 
-  it('reads no output data for inputs that already carry an address (Blockfrost/Koios path)', async () => {
+  it('reads no output data for inputs that already carry an address (Koios path)', async () => {
     const { indexer } = makeIndexer();
     const resolved = tx('t5'.padEnd(64, '0'), {
       inputs: [{ address: 'addrKnown', amount: [{ unit: 'lovelace', quantity: '1' }], txHash: 'x'.padEnd(64, '0'), outputIndex: 0 }],
@@ -682,7 +682,7 @@ describe('CardanoIndexer.applyCollateralFees (via indexBlockFull)', () => {
     expect(blockFees()).toBe('340000');
   });
 
-  it('leaves the Blockfrost/Koios path alone (no phase-2 information at all)', async () => {
+  it('leaves the Koios path alone (no phase-2 information at all)', async () => {
     const { indexer } = makeIndexer();
     const hash = 'f5'.padEnd(64, '0');
     const lazy = tx(hash, { inputs: [{ address: 'addrKnown', amount: [{ unit: 'lovelace', quantity: '7000000' }], txHash: 'x'.padEnd(64, '0'), outputIndex: 0, isCollateral: true }] });
@@ -760,7 +760,7 @@ describe('CardanoIndexer.indexBlockFull — mint/burn history', () => {
     ]);
   });
 
-  // The two exclusions below only bite on the delta path (Blockfrost), where
+  // The two exclusions below only bite on the delta path (no mint field), where
   // collateral/reference inputs arrive with these flags on the TxInputLine.
   it('ignores collateral declared by a transaction whose script phase succeeded', async () => {
     const { indexer } = makeIndexer();

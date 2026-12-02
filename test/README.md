@@ -1,6 +1,6 @@
 # ODATANO Test Suite
 
-136 test files run on vitest: 116 unit files with 2682 tests, and 20 integration files.
+133 test files run on vitest: 115 unit files and 18 integration files.
 
 - **Unit tests** need no network. Some run on an in-memory or temporary SQLite database.
 - **Integration tests** start the CAP server on SQLite. Some mock the backend over HTTP, some call the
@@ -14,7 +14,6 @@ npm run test:unit                     # unit tests only
 npm run test:integration              # integration tests only
 npm run test:coverage                 # everything, with a coverage report
 
-npm run test:integration:blockfrost   # needs BLOCKFROST_API_KEY
 npm run test:integration:koios
 npm run test:integration:ogmios       # needs Ogmios at OGMIOS_URL
 
@@ -27,10 +26,9 @@ new. Stop a running `cds watch` first: it holds the file.
 ## What the Tests Need
 
 - Node.js 22.5 or later.
-- `BLOCKFROST_API_KEY` for the Blockfrost suite. Without it the file defines no tests.
 - Nothing for Koios. The suite calls `https://preview.koios.rest/api/v1`; `KOIOS_API_URL` overrides it.
 - A synced Ogmios at `OGMIOS_URL` (default `ws://localhost:1337`) for `core-ogmios`, `crawler` and
-  `reward-accounts`. The last two skip their tests when Ogmios or the Blockfrost key is missing.
+  `reward-accounts`. The last two skip their tests when Ogmios is missing.
 
 ## Setup
 
@@ -49,12 +47,11 @@ calls `resetAppContext(await createTestContext([...]))`.
 | File | Covers | Backend |
 |---|---|---|
 | `core.koios.test.ts` | The shared read suite and backend error suite on Koios alone | Koios, live |
-| `core.blockfrost.test.ts` | The same two suites on Blockfrost alone | Blockfrost, live |
 | `core-ogmios.test.ts` | The read service on Ogmios alone | Ogmios, live |
 | `error-handling-service.test.ts` | 400 answers of the services for invalid and missing input | Koios, live |
 | `odata_features.test.ts` | `$filter`, `$select`, `$top`, `$skip`, `$count`, `$orderby`, `$expand` | Koios, live |
 | `reward-accounts.test.ts` | Reward account registration per backend, and a build with a withdrawal | Preview backends, live |
-| `crawler.test.ts` | Chain-sync ingest, recovery from a fork, the tables the crawler fills besides blocks | Ogmios and Blockfrost, live |
+| `crawler.test.ts` | Chain-sync ingest, recovery from a fork, the tables the crawler fills besides blocks | Ogmios and Koios, live |
 | `tx.buildooor.test.ts` | The shared transaction suite and transaction error suite | Koios, mocked |
 | `tx-handler-validation.test.ts` | Input checks and error paths of the transaction actions | Koios, mocked |
 | `tx-submission-mock.test.ts` | Submit with and without a build record | Koios, mocked |
@@ -64,7 +61,6 @@ calls `resetAppContext(await createTestContext([...]))`.
 | `provider-read-outside-tx.test.ts` | A read that misses holds no database connection while the backend answers | Koios, mocked |
 | `keyed-read-expand.test.ts` | A keyed read honours `$expand` and `$select` | Koios, mocked |
 | `address-first-read.test.ts` | The first read of an address returns what the same request indexed | Koios, mocked |
-| `blockfrost-custom-backend.test.ts` | A custom Blockfrost URL is the one that is called | Blockfrost, mocked |
 | `wallet-worker.test.ts` | Job uniqueness in the database, real transactions, row-level access | Not used |
 | `agent-grants.test.ts` | Tokens, administration, allow list, budget, closed worker service | Not used |
 | `transport-auth-contract.test.ts` | Basic login of the operator and the token header | Not used |
@@ -132,7 +128,6 @@ Each file is `<name>.test.ts`.
 | `concurrency` | Parallel requests and the start race |
 | `request-coalescer` | One backend call for concurrent equal requests |
 | `backend-lazy-load` | A provider SDK loads only when its backend is configured |
-| `blockfrost-backend` | Blockfrost backend with the SDK mocked |
 | `koios-backend` | Koios backend |
 | `ogmios-backend` | Ogmios backend: URL checks, value conversion, account, shutdown |
 | `ogmios-chain-sync` | Chain-sync messages to blocks and transactions |

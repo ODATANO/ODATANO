@@ -193,7 +193,7 @@ Compose reads `.env` only to fill in its own file. The `odatano` service receive
 | `NETWORK` | `preview`, fixed. The node configuration in `config/preview` belongs to it |
 | `BACKENDS` | from `.env`, default `ogmios,koios` |
 | `OGMIOS_URL` | `ws://ogmios:1337` |
-| `KOIOS_API_KEY`, `BLOCKFROST_API_KEY` | from `.env`, optional |
+| `KOIOS_API_KEY` | from `.env`, optional |
 | `PRIMARY_TIMEOUT_MS`, `FALLBACK_TIMEOUT_MS` | `15000` |
 | `INDEX_TTL_MS` | `600000` |
 | `ODATANO_HTTP_PASSWORD` | from `.env`, required |

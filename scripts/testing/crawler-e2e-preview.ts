@@ -5,6 +5,7 @@ import 'dotenv/config';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
+import { blockAt, tipHeight } from './koios-reference';
 
 const REPO_ROOT = resolve(__dirname, '../..');
 const PORT = Number(process.env.E2E_PORT ?? 4006);
@@ -25,16 +26,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (...p: unknown[]) => console.log(...p);
 
 const network = process.env.NETWORK ?? 'preview';
-const BF = `https://cardano-${network}.blockfrost.io/api/v0`;
-
-async function blockfrost(path: string): Promise<any> {
-  const key = process.env.BLOCKFROST_API_KEY;
-  if (!key) throw new Error('BLOCKFROST_API_KEY is required to pick a start block and verify');
-  const res = await fetch(`${BF}${path}`, { headers: { project_id: key } });
-  if (!res.ok) throw new Error(`blockfrost ${path} → ${res.status}`);
-  return res.json();
-}
-
 async function odata(path: string): Promise<any> {
   const res = await fetch(`${BASE}${path}`, { headers: { Authorization: AUTH } });
   const text = await res.text();
@@ -68,7 +59,7 @@ function resetCursor(): void {
 
 /** Chain-sync needs ogmios in BACKENDS, so it is added for the child when Ogmios answers. */
 async function resolveBackends(): Promise<{ backends: string; ogmiosUp: boolean }> {
-  const configured = (process.env.BACKENDS ?? 'blockfrost').split(',').map((b) => b.trim()).filter(Boolean);
+  const configured = (process.env.BACKENDS ?? 'koios').split(',').map((b) => b.trim()).filter(Boolean);
   const url = process.env.OGMIOS_URL ?? 'ws://localhost:1337';
   const health = url.replace(/^ws/, 'http') + '/health';
   let ogmiosUp = false;
@@ -83,9 +74,8 @@ async function resolveBackends(): Promise<{ backends: string; ogmiosUp: boolean 
 
 async function main() {
   // ---- 1. Pick a start point N blocks behind the tip -----------------------
-  const tip = await blockfrost('/blocks/latest');
-  const startHeight = tip.height - BLOCKS;
-  const start = await blockfrost(`/blocks/${startHeight}`);
+  const tip = await blockAt(network, await tipHeight(network));
+  const start = await blockAt(network, tip.height - BLOCKS);
 
   log('── target ─────────────────────────────────────────────────');
   log('network        :', network);
@@ -184,13 +174,13 @@ async function main() {
     // Sample three blocks and compare against the backend, plus their txs.
     const samples = [rows[0], rows[Math.floor(rows.length / 2)], rows[rows.length - 1]].filter(Boolean);
     for (const row of samples) {
-      const ref = await blockfrost(`/blocks/${row.height}`);
+      const ref = await blockAt(network, Number(row.height));
       const persistedTxs = query<{ c: number }>(
         'select count(*) c from odatano_cardano_Transactions where blockHash = ?', row.hash)[0].c;
-      const match = ref.hash === row.hash && Number(ref.slot) === Number(row.slot) && Number(ref.tx_count) === Number(persistedTxs);
+      const match = ref.hash === row.hash && Number(ref.slot) === Number(row.slot) && ref.txCount === Number(persistedTxs);
       log(`block ${row.height}: hash ${ref.hash === row.hash ? 'ok' : 'MISMATCH'}, ` +
         `slot ${Number(ref.slot) === Number(row.slot) ? 'ok' : 'MISMATCH'}, ` +
-        `txs ${persistedTxs}/${ref.tx_count} ${match ? 'ok' : 'MISMATCH'}`);
+        `txs ${persistedTxs}/${ref.txCount} ${match ? 'ok' : 'MISMATCH'}`);
       if (!match) throw new Error(`block ${row.height} does not match the backend`);
     }
 

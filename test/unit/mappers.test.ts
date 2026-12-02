@@ -624,7 +624,7 @@ describe('mappers', () => {
     });
 
     it('stores a hash-length scriptRef as-is but drops full-CBOR scriptRef (would truncate the hash column)', () => {
-      const hash = 'ab'.repeat(28); // 56 hex = a script hash (Blockfrost/Ogmios)
+      const hash = 'ab'.repeat(28); // 56 hex = a script hash (Ogmios)
       const fullCbor = '5876' + 'cd'.repeat(80); // full script CBOR from Koios (>64 chars)
       const result = mapAddressUtxos('addr_test1abc', '2024-01-01', '2025-01-01', [
         { txHash: 't1', outputIndex: 0, address: 'addr_test1abc', amount: [{ unit: 'lovelace', quantity: '1' }], blockHash: 'b', datumHash: null, scriptRef: hash } as any,
@@ -876,7 +876,7 @@ describe('ledgerView — the same transaction rows whichever source reported it'
   const out = (i: number, isCollateral: boolean) => ({ address: 'o', amount: [], txHash: H('9'), outputIndex: i, dataHash: null, inlineDatum: null, isCollateral });
   const base = { hash: H('9'), blockHash: H('8'), blockHeight: 1, slot: 1, index: 0, fee: '1', deposit: '0', size: null, blockTime: 0 };
 
-  it('gives chain-sync, Koios and Blockfrost shapes of one phase-2 failure identical inputs, outputs and mint', () => {
+  it('gives chain-sync, Koios and mixed-list shapes of one phase-2 failure identical inputs, outputs and mint', () => {
     // chain-sync: the ledger partition already applied
     const chainSync: Transaction = ledgerView({ ...base, spendsCollaterals: true, mint: undefined,
       inputs: [inp('c', 0, { isCollateral: true }), inp('e', 1, { isReference: true })], outputs: [out(2, true)] });
@@ -884,12 +884,12 @@ describe('ledgerView — the same transaction rows whichever source reported it'
     const koios: Transaction = ledgerView({ ...base, spendsCollaterals: true, mint: [{ unit: 'p'.repeat(56), quantity: '1' }],
       inputs: [inp('b', 1), inp('a', 0), inp('c', 0, { isCollateral: true }), inp('e', 1, { isReference: true })],
       outputs: [out(0, false), out(1, false), out(2, true)] });
-    // Blockfrost: one mixed list
-    const blockfrost: Transaction = ledgerView({ ...base, spendsCollaterals: true,
+    // a source with one mixed list
+    const mixed: Transaction = ledgerView({ ...base, spendsCollaterals: true,
       inputs: [inp('e', 1, { isReference: true }), inp('a', 0), inp('c', 0, { isCollateral: true })],
       outputs: [out(2, true), out(0, false)] });
 
-    for (const t of [koios, blockfrost]) {
+    for (const t of [koios, mixed]) {
       expect(t.inputs).toEqual(chainSync.inputs);
       expect(t.outputs).toEqual(chainSync.outputs);
       expect(t.mint).toBeUndefined();

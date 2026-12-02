@@ -245,7 +245,7 @@ service CardanoODataService @(impl: './cardano-service') {
                        drepId: String)                       returns Dreps;
 
     @title      : 'Get Asset Info'
-    @description: 'Retrieve native-asset information (supply, mint history, CIP-25 + CIP-26 metadata) by unit. Multi-backend (Blockfrost, Koios). Field availability differs slightly per backend; see entity description.'
+    @description: 'Retrieve native-asset information (supply, mint history, CIP-25 + CIP-26 metadata) by unit. Koios or a remote ODATANO.'
     @odatano.agent: 'read'
     action GetAssetInfo(
                         @title: 'Asset Unit'
@@ -253,7 +253,7 @@ service CardanoODataService @(impl: './cardano-service') {
                         unit: AssetUnit)                     returns Assets;
 
     @title      : 'Get Asset Mint/Burn History'
-    @description: 'Retrieve recent mint/burn events for a native asset, newest first. Koios is preferred (provides block timestamps); Blockfrost is the fallback (timestamps null). Always-fresh fetch, UPSERTs entries by (unit, txHash). skip + limit covers at most the newest 100 events; older events are read from the AssetHistory entity with $top/$skip.'
+    @description: 'Retrieve recent mint/burn events for a native asset, newest first. Koios is preferred, a remote ODATANO is the fallback. Always-fresh fetch, UPSERTs entries by (unit, txHash). skip + limit covers at most the newest 100 events; older events are read from the AssetHistory entity with $top/$skip.'
     @odatano.agent: 'read'
     action GetAssetHistory(
                            @title: 'Asset Unit'

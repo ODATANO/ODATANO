@@ -4,7 +4,6 @@ import { CardanoClient, type BackendName, type CardanoClientConfig } from '../..
 const config = (backends: BackendName[]): CardanoClientConfig => ({
   network: 'preview',
   backends,
-  blockfrostApiKey: 'preview_test',
   koiosApiKey: '',
   ogmiosUrl: 'ws://localhost:1337',
   primaryTimeoutMs: 1000,
@@ -12,7 +11,7 @@ const config = (backends: BackendName[]): CardanoClientConfig => ({
   indexTtlMs: 1000,
 });
 
-const SDKS = ['@blockfrost/blockfrost-js', '@cardano-ogmios/client'];
+const SDKS = ['@cardano-ogmios/client'];
 const loadedSdks = (): string[] => SDKS.filter((sdk) =>
   Object.keys(require.cache).some((file) => file.split(path.sep).join('/').includes(`node_modules/${sdk}/`)));
 
@@ -22,9 +21,6 @@ describe('provider SDKs', () => {
     expect(loadedSdks()).toEqual([]);
 
     new CardanoClient(config(['ogmios']));
-    expect(loadedSdks()).toEqual(['@cardano-ogmios/client']);
-
-    new CardanoClient(config(['blockfrost']));
     expect(loadedSdks()).toEqual(SDKS);
   });
 });

@@ -809,7 +809,7 @@ export class KoiosBackend implements CardanoBackend, PaginatingBackend, Enumerat
           throw new NotFoundError('Account', this.name);
         }
         // one row per stake address with all its addresses; their UTxOs are read separately.
-        // `_empty: true` lists addresses without UTxOs too, as Blockfrost does.
+        // `_empty: true` lists addresses without UTxOs too.
         const addressDataResponse = await this.api.post('/account_addresses', { ...body, _empty: true });
         const addresses: string[] = (addressDataResponse.data as Array<{ addresses?: string[] }>).flatMap(item => item.addresses ?? []);
 

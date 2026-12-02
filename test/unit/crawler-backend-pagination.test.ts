@@ -1,109 +1,9 @@
 /**
  * Chain crawler — PaginatingBackend forward-iteration + CardanoClient capability getters.
- * Blockfrost via SDK mock, Koios via nock; asserts the calls, BlockData mapping, block
+ * Koios via nock; asserts the calls, BlockData mapping, block
  * ordering and init-aware getter selection.
  */
-import type { Mock } from 'vitest';
 import nock from 'nock';
-
-vi.mock('@blockfrost/blockfrost-js', () => ({
-  BlockFrostAPI: vi.fn().mockImplementation(function () { return {
-    blocks: vi.fn(),
-    blocksNext: vi.fn(),
-    blocksTxsAll: vi.fn(),
-    txs: vi.fn(),
-    txsUtxos: vi.fn(),
-    txsMetadata: vi.fn(),
-    options: { requestTimeout: 0 },
-  }; }),
-}));
-
-import { BlockfrostBackend } from '../../srv/blockchain/backends/blockfrost-backend';
-
-const NETWORK = 'preview' as const;
-
-const blockSummary = (over: Partial<Record<string, unknown>> = {}) => ({
-  time: 1700000000, height: 100, hash: 'blockhash', slot: 5000, slot_leader: 'leader',
-  epoch: 3, epoch_slot: 200, size: 1234, tx_count: 2, fees: '170000', ...over,
-});
-
-describe('BlockfrostBackend.getBlockByHeight', () => {
-  let backend: BlockfrostBackend;
-  let api: { blocks: Mock };
-
-  beforeEach(() => {
-    backend = new BlockfrostBackend(NETWORK, 5000, 'test-key');
-    api = (backend as unknown as { api: { blocks: Mock } }).api;
-  });
-
-  it('queries the SDK by height and maps to BlockData', async () => {
-    api.blocks.mockResolvedValue(blockSummary());
-    const b = await backend.getBlockByHeight(100);
-    expect(api.blocks).toHaveBeenCalledWith(100);
-    expect(b).toMatchObject({
-      height: 100, hash: 'blockhash', slot: 5000, slotLeader: 'leader',
-      epoch: 3, epochSlot: 200, size: 1234, txCount: 2, fees: '170000',
-    });
-  });
-});
-
-describe('BlockfrostBackend.getNextBlocks', () => {
-  let backend: BlockfrostBackend;
-  let api: { blocksNext: Mock };
-
-  beforeEach(() => {
-    backend = new BlockfrostBackend(NETWORK, 5000, 'test-key');
-    api = (backend as unknown as { api: { blocksNext: Mock } }).api;
-  });
-
-  it('passes the count and maps each returned block in order', async () => {
-    api.blocksNext.mockResolvedValue([
-      blockSummary({ hash: 'b1', height: 101 }),
-      blockSummary({ hash: 'b2', height: 102 }),
-    ]);
-    const blocks = await backend.getNextBlocks('afterHash', 10);
-    expect(api.blocksNext).toHaveBeenCalledWith('afterHash', { count: 10 });
-    expect(blocks.map(b => b.hash)).toEqual(['b1', 'b2']);
-    expect(blocks[1].height).toBe(102);
-  });
-
-  it('returns an empty array when there are no further blocks', async () => {
-    api.blocksNext.mockResolvedValue([]);
-    expect(await backend.getNextBlocks('tipHash', 10)).toEqual([]);
-  });
-});
-
-describe('BlockfrostBackend.getBlockTransactions', () => {
-  let backend: BlockfrostBackend;
-  let api: { blocksTxsAll: Mock };
-
-  beforeEach(() => {
-    backend = new BlockfrostBackend(NETWORK, 5000, 'test-key');
-    api = (backend as unknown as { api: { blocksTxsAll: Mock } }).api;
-  });
-
-  it('resolves tx hashes to full transactions preserving block order', async () => {
-    api.blocksTxsAll.mockResolvedValue(['tx1', 'tx2']);
-    vi.spyOn(backend, 'getTransaction').mockImplementation(async (h: string) => ({ hash: h } as never));
-
-    const txs = await backend.getBlockTransactions('blk');
-    expect(api.blocksTxsAll).toHaveBeenCalledWith('blk');
-    expect(txs.map(t => t.hash)).toEqual(['tx1', 'tx2']);
-  });
-
-  it('refuses a block whose transactions the batch could not all resolve, so the crawler retries it', async () => {
-    api.blocksTxsAll.mockResolvedValue(['tx1', 'missing']);
-    vi.spyOn(backend, 'getTransactionsBatch').mockResolvedValue(
-      new Map([['tx1', { hash: 'tx1' } as never]]),
-    );
-    await expect(backend.getBlockTransactions('blk')).rejects.toMatchObject({ statusCode: 503 });
-  });
-
-  it('returns [] for an empty block', async () => {
-    api.blocksTxsAll.mockResolvedValue([]);
-    expect(await backend.getBlockTransactions('blk')).toEqual([]);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Koios PaginatingBackend — nock against the real REST shapes
@@ -258,11 +158,10 @@ describe('KoiosBackend pagination (forward iteration)', () => {
 import { CardanoClient } from '../../srv/blockchain/cardano-client';
 import type { CardanoBackend } from '../../srv/blockchain/backends/cardano-backend';
 
-function makeClient(backends: Array<'blockfrost' | 'koios' | 'ogmios'>) {
+function makeClient(backends: Array<'koios' | 'ogmios' | 'odatano'>) {
   return new CardanoClient({
     network: 'preview',
     backends,
-    blockfrostApiKey: 'test-key',
     koiosApiKey: '',
     ogmiosUrl: 'ws://localhost:1337',
     primaryTimeoutMs: 1000,
@@ -280,29 +179,29 @@ const historical = (client: CardanoClient) =>
 
 describe('CardanoClient.getChainSyncBackend / getPaginatingBackend', () => {
   it('returns the Ogmios backend for chain-sync when configured', () => {
-    const client = makeClient(['blockfrost', 'ogmios']);
+    const client = makeClient(['koios', 'ogmios']);
     expect(client.getChainSyncBackend()?.name).toBe('ogmios');
   });
 
   it('returns null for chain-sync when no Ogmios backend is configured', () => {
-    const client = makeClient(['blockfrost', 'koios']);
+    const client = makeClient(['koios', 'odatano']);
     expect(client.getChainSyncBackend()).toBeNull();
   });
 
   it('skips an Ogmios backend whose init failed (crawler must not get a dead stream source)', () => {
-    const client = makeClient(['blockfrost', 'ogmios']);
+    const client = makeClient(['koios', 'ogmios']);
     uninit(client).add(live(client)!);
     expect(client.getChainSyncBackend()).toBeNull();
   });
 
-  it('prefers Koios for pagination (batched /tx_info) over Blockfrost (N+1 per tx)', () => {
-    const client = makeClient(['blockfrost', 'koios']);
+  it('prefers Koios for pagination (batched /tx_info) over a remote ODATANO', () => {
+    const client = makeClient(['odatano', 'koios']);
     expect(client.getPaginatingBackend()?.name).toBe('koios');
 
-    uninit(client).add(historical(client)[1]); // koios init failed → fall back
-    expect(client.getPaginatingBackend()?.name).toBe('blockfrost');
+    uninit(client).add(historical(client).find(b => b.name === 'koios')!); // koios init failed → fall back
+    expect(client.getPaginatingBackend()?.name).toBe('odatano');
 
-    uninit(client).add(historical(client)[0]); // blockfrost too
+    uninit(client).add(historical(client).find(b => b.name === 'odatano')!); // odatano too
     expect(client.getPaginatingBackend()).toBeNull(); // ogmios not configured / not paginating
   });
 });
@@ -311,7 +210,7 @@ describe('CardanoClient.recoverChainSyncBackend', () => {
   // A box that restarts node and ODATANO together: the node replays for minutes, Ogmios
   // refuses the startup init, and the crawler must not stay on pagination for good.
   it('retries a failed startup init and hands the backend out once it succeeds', async () => {
-    const client = makeClient(['blockfrost', 'ogmios']);
+    const client = makeClient(['koios', 'ogmios']);
     const ogmios = live(client)!;
     uninit(client).add(ogmios);
     const init = vi.spyOn(ogmios, 'init').mockResolvedValue(true);
@@ -324,7 +223,7 @@ describe('CardanoClient.recoverChainSyncBackend', () => {
   });
 
   it('returns null and keeps the backend uninitialized while the init keeps failing', async () => {
-    const client = makeClient(['blockfrost', 'ogmios']);
+    const client = makeClient(['koios', 'ogmios']);
     const ogmios = live(client)!;
     uninit(client).add(ogmios);
     vi.spyOn(ogmios, 'init').mockRejectedValue(new Error('HealthFailedToConnect'));
@@ -335,7 +234,7 @@ describe('CardanoClient.recoverChainSyncBackend', () => {
   });
 
   it('is a no-op without a chain-sync capable backend', async () => {
-    const client = makeClient(['blockfrost', 'koios']);
+    const client = makeClient(['koios', 'odatano']);
     const inits = [...historical(client)].map(b => vi.spyOn(b, 'init'));
 
     expect(await client.recoverChainSyncBackend()).toBeNull();

@@ -1193,7 +1193,7 @@ describe('OgmiosBackend', () => {
     });
 
     // Historic / out-of-protocol queries: Ogmios bridges live node state only, so these
-    // reject (declared in unsupportedMethods → orchestrator falls back to Blockfrost/Koios)
+    // reject (declared in unsupportedMethods → orchestrator falls back to Koios)
     // instead of returning fabricated or empty data.
     it.each([
       ['getBlock', (b: any) => b.getBlock('a'.repeat(64))],

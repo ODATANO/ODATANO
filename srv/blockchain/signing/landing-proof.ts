@@ -40,7 +40,7 @@ export type LandingVerdict =
 // signatures, metadata, no inputs, wrong network, minted ada, boot address attributes, an input also
 // a reference, a pointer address in the collateral return.
 const FINAL_CODES = new Set([3100, 3101, 3105, 3106, 3107, 3108, 3121, 3124, 3126, 3127, 3164, 3169]);
-// The same failures as the ledger names them in the refusal text of Blockfrost and Koios.
+// The same failures as the ledger names them in the refusal text of Koios.
 const FINAL_TEXT = /InvalidWitnessesUTXOW|MissingVKeyWitnessesUTXOW|MissingTxBodyMetadataHash|MissingTxMetadata|ConflictingMetadataHash|InvalidMetadata|InputSetEmptyUTxO|WrongNetwork|TriesToForgeADA|OutputBootAddrAttrsTooBig|NonDisjointRefInputs/;
 
 /** The errors an error carries: itself, its originalError and the errors it collects. */

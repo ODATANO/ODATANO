@@ -292,7 +292,7 @@ export class CardanoIndexer {
   private crawlAssetCatalogue: 'off' | 'bare' | 'enrich' = 'bare';
   /** Certificates + withdrawals per block (ledger-state coverage). Opt-in. */
   private crawlCertificates = false;
-  /** Logged once per process: the active source reports no certificates (Blockfrost). */
+  /** Logged once per process: the active source reports no certificates. */
   private certificatesUnreportedWarned = false;
   /** Blocks after utxoAnchor are applied to the Ledger* tables. Without an anchor the mode is inactive. */
   private crawlUtxoSet = false;
@@ -1588,8 +1588,8 @@ export class CardanoIndexer {
     if (txs.some(t => t.certificates !== undefined)) return;
     this.certificatesUnreportedWarned = true;
     logger.warn(
-      'crawler.certificates is enabled but the active source reports no certificates/withdrawals ' +
-      '(Blockfrost pagination). TransactionCertificates/TransactionWithdrawals stay empty until ' +
+      'crawler.certificates is enabled but the active source reports no certificates/withdrawals. ' +
+      'TransactionCertificates/TransactionWithdrawals stay empty until ' +
       'the crawl runs on Ogmios chain-sync or Koios'
     );
   }
@@ -1613,7 +1613,7 @@ export class CardanoIndexer {
         const local = blockOutputs.get(key);
         // an output of this block is stored with it
         if (local) input.spentTxSeq = blockSeqs.get(input.txHash) ?? null;
-        if (input.address) continue; // already resolved by the backend (Blockfrost/Koios)
+        if (input.address) continue; // already resolved by the backend
         if (local) {
           input.address = local.address;
           input.amount = local.amount ?? [];

@@ -874,7 +874,7 @@ describe('BuildooorTxBuilder', () => {
       expect(buildInputRefScript(makeUtxo(null))).toBeUndefined();
     });
 
-    it('returns undefined for hash-only scriptRef (56 hex chars) — Blockfrost/Ogmios case', () => {
+    it('returns undefined for hash-only scriptRef (56 hex chars) — Ogmios case', () => {
       const hashOnly = 'a'.repeat(56);
       expect(buildInputRefScript(makeUtxo(hashOnly))).toBeUndefined();
     });

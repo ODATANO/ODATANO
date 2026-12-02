@@ -6,6 +6,7 @@ import 'dotenv/config';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
+import { blockAt, tipHeight } from './koios-reference';
 
 const REPO_ROOT = resolve(__dirname, '../..');
 const PORT = Number(process.env.E2E_PORT ?? 4007);
@@ -19,18 +20,9 @@ const BLOCKS = Number(argOf('blocks', '30'));
 const FORK = Number(argOf('fork', '5'));
 const SOURCE = argOf('source', 'pagination');   // pagination | ogmios
 const network = process.env.NETWORK ?? 'preview';
-const BF = `https://cardano-${network}.blockfrost.io/api/v0`;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (...p: unknown[]) => console.log(...p);
-
-async function blockfrost(path: string): Promise<any> {
-  const key = process.env.BLOCKFROST_API_KEY;
-  if (!key) throw new Error('BLOCKFROST_API_KEY required');
-  const res = await fetch(`${BF}${path}`, { headers: { project_id: key } });
-  if (!res.ok) throw new Error(`blockfrost ${path} → ${res.status}`);
-  return res.json();
-}
 
 async function odata(path: string): Promise<any> {
   const res = await fetch(`${BASE}${path}`, { headers: { Authorization: AUTH } });
@@ -97,14 +89,14 @@ async function waitReady(child: ChildProcess): Promise<void> {
 }
 
 async function main() {
-  const configured = (process.env.BACKENDS ?? 'blockfrost').split(',').map(b => b.trim()).filter(Boolean);
+  const configured = (process.env.BACKENDS ?? 'koios').split(',').map(b => b.trim()).filter(Boolean);
   if (SOURCE === 'ogmios' && !configured.includes('ogmios')) configured.unshift('ogmios');
   const BACKENDS = configured.join(',');
   log('source         :', SOURCE, '| backends:', BACKENDS);
 
   // ---- 1. Crawl a clean baseline ------------------------------------------
-  const tip = await blockfrost('/blocks/latest');
-  const start = await blockfrost(`/blocks/${tip.height - BLOCKS}`);
+  const tip = await blockAt(network, await tipHeight(network));
+  const start = await blockAt(network, tip.height - BLOCKS);
   mutate((db) => db.exec('delete from odatano_cardano_CardanoSyncState'));
 
   log('── baseline crawl ─────────────────────────────────────────');

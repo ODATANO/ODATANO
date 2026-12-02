@@ -7,6 +7,7 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SoftwareWorkerSigner } from '../../srv/blockchain/wallet-worker/signers';
+import { lovelaceAt } from './koios-reference';
 
 const REPO_ROOT = resolve(__dirname, '../..');
 const PORT = Number(process.env.E2E_PORT ?? 4005);
@@ -48,17 +49,13 @@ async function odata(path: string, init?: RequestInit): Promise<any> {
   return body;
 }
 
-/** Balance at the address the worker will actually spend from. */
+/** Balance at the address the worker will actually spend from; null when Koios does not answer. */
 async function fetchBalance(address: string, network: string): Promise<bigint | null> {
-  const key = process.env.BLOCKFROST_API_KEY;
-  if (!key) return null;
-  const res = await fetch(`https://cardano-${network}.blockfrost.io/api/v0/addresses/${address}/utxos`,
-    { headers: { project_id: key } });
-  if (res.status === 404) return 0n;
-  if (!res.ok) return null;
-  const utxos = await res.json() as Array<{ amount: Array<{ unit: string; quantity: string }> }>;
-  return utxos.reduce((sum, u) =>
-    sum + BigInt(u.amount.find((a) => a.unit === 'lovelace')?.quantity ?? '0'), 0n);
+  try {
+    return await lovelaceAt(network, address);
+  } catch {
+    return null;
+  }
 }
 
 async function waitForServer(child: ChildProcess): Promise<void> {

@@ -80,7 +80,7 @@ them. Data outside the crawled range is still fetched on demand. With `CRAWLER_A
 crawl that starts at Shelley and has reached the tip, a block or transaction that is not stored is a 404
 without a backend call.
 
-**Sources.** Ogmios chain-sync is the primary source. Pagination over Koios or Blockfrost is the fallback.
+**Sources.** Ogmios chain-sync is the primary source. Pagination over Koios or another ODATANO is the fallback.
 
 **Cursor.** `CardanoSyncState` is one row: last slot, hash and height, the tip, `syncStatus` and the error
 count. A database lease on that row makes sure one instance crawls per deployment.
@@ -93,7 +93,7 @@ parent hashes.
 
 | Table | Source | Setting |
 |---|---|---|
-| `AssetHistory` | The mint field of the block (Ogmios, Koios). On Blockfrost: outputs minus inputs per unit | `CRAWLER_ASSET_HISTORY`, on by default |
+| `AssetHistory` | The mint field of the block (Ogmios, Koios). From another ODATANO: outputs minus inputs per unit | `CRAWLER_ASSET_HISTORY`, on by default |
 | `Assets` | One row per new unit: policy id, asset name, CIP-14 fingerprint | `CRAWLER_ASSET_CATALOGUE=bare`, the default |
 | `PoolEpochSnapshots`, `DrepEpochSnapshots`, `EpochLedgerSnapshots` | Every pool, every DRep and the ada pots, once per epoch | `CRAWLER_EPOCH_SNAPSHOTS` |
 | `AccountEpochSnapshots` | Reward accounts with the epoch snapshot, Ogmios only | `CRAWLER_ACCOUNT_SNAPSHOTS` |
@@ -110,7 +110,7 @@ data. Its `validFrom` and `validTo` are both `1970-01-01T00:00:00.000Z`, so it i
 - The stamp is fixed, not the current time. `Assets` is keyed by `validFrom` and `unit`, so the crawler
   writes one row per unit however often it sees the unit, and never the key of a full row.
 
-**Mint and burn.** On Blockfrost the amount is the difference between outputs and inputs. When an input of
+**Mint and burn.** Without a mint field the amount is the difference between outputs and inputs. When an input of
 a transaction is not stored, because its output is older than the crawl start, the difference is unknown.
 The crawler then records no mint or burn for that transaction and logs it. A transaction whose script
 phase failed mints nothing. A reorg removes the mint rows with their transactions.
@@ -130,6 +130,6 @@ phase failed mints nothing. A reorg removes the mint rows with their transaction
 | -------------- | --------- | -------------------------------------------------------- |
 | `INDEX_TTL_MS` | `3600000` | How long a temporal row is valid, in milliseconds        |
 | `NETWORK`      | `preview` | `mainnet`, `preview` or `preprod`                        |
-| `BACKENDS`     | `koios`   | Any of `koios`, `ogmios`, `blockfrost`, `odatano`; the order does not matter |
+| `BACKENDS`     | `koios`   | Any of `koios`, `ogmios`, `odatano`; the order does not matter |
 
 The crawler settings are in the [Crawler Guide](../guides/CRAWLER_GUIDE.md).

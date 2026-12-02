@@ -45,7 +45,7 @@ cds serve
 curl -u alice: http://localhost:4004/odata/v4/cardano/NetworkInformation
 ```
 
-- **Backend.** Koios needs no account. Ogmios with a local node, Blockfrost and another ODATANO are the
+- **Backend.** Koios needs no account. Ogmios with a local node and another ODATANO are the
   alternatives: [Backend Configuration](docs/guides/BACKEND_CONFIGURATION.md).
 - **Login.** `alice` is a development user of CAP and the password is not checked, so never expose a
   development instance. In production your own authentication assigns the roles `Read`, `Transact`, `Sign` and `Admin`:
@@ -83,7 +83,7 @@ publish CAP events (`blockIndexed`, `jobConfirmed`), so a CAP application subscr
 | [User Guide](docs/guides/USER_GUIDE.md) | Entities, actions, signing, wallet worker, agent grants, events |
 | [Crawler Guide](docs/guides/CRAWLER_GUIDE.md) | Chain crawler, snapshots, backfills, UTxO set |
 | [Transaction Workflow](docs/guides/TRANSACTION_WORKFLOW.md) | Build, sign and submit, Plutus contracts |
-| [Backend Configuration](docs/guides/BACKEND_CONFIGURATION.md) | Koios, Ogmios, Blockfrost, another ODATANO |
+| [Backend Configuration](docs/guides/BACKEND_CONFIGURATION.md) | Koios, Ogmios, another ODATANO |
 | [Security Guide](docs/guides/SECURITY_GUIDE.md) | Authentication, roles, signing, HSM |
 | [Docker Deployment](docs/guides/DOCKER_DEPLOYMENT.md) | Image, compose stack, database, health probes |
 | [Production Deployment](docs/guides/PRODUCTION_DEPLOYMENT.md) | SAP BTP Cloud Foundry and HANA |

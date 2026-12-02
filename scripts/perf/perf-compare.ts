@@ -1,5 +1,5 @@
 // Starts the server once per backend config, runs the benchmark and prints a side-by-side comparison.
-// Needs BLOCKFROST_API_KEY and KOIOS_API_KEY in .env and a free port.
+// Needs KOIOS_API_KEY in .env and a free port.
 // Usage: npx tsx scripts/perf/perf-compare.ts [--rounds 5] [--port 4005]
 
 import { spawn, execSync, ChildProcess } from "child_process";
@@ -44,7 +44,6 @@ const BACKEND_CONFIGS: BackendConfig[] = [
     env: {
       BACKENDS: "koios",
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      BLOCKFROST_API_KEY: "", // clear to prevent fallback
       OGMIOS_URL: "", // clear to prevent fallback
       TX_BUILDERS: "buildooor",
     },
@@ -54,27 +53,6 @@ const BACKEND_CONFIGS: BackendConfig[] = [
     env: {
       BACKENDS: "koios",
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      BLOCKFROST_API_KEY: "", // clear to prevent fallback
-      OGMIOS_URL: "", // clear to prevent fallback
-      TX_BUILDERS: "csl",
-    },
-  },
-  {
-    name: "blockfrost_buildooor",
-    env: {
-      BACKENDS: "blockfrost",
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "", // clear to prevent fallback
-      OGMIOS_URL: "", // clear to prevent fallback
-      TX_BUILDERS: "buildooor",
-    },
-  },
-  {
-    name: "blockfrost_csl",
-    env: {
-      BACKENDS: "blockfrost",
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "", // clear to prevent fallback
       OGMIOS_URL: "", // clear to prevent fallback
       TX_BUILDERS: "csl",
     },
@@ -85,7 +63,6 @@ const BACKEND_CONFIGS: BackendConfig[] = [
       BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      BLOCKFROST_API_KEY: "", // clear to prevent fallback
       TX_BUILDERS: "buildooor",
     },
   },
@@ -95,27 +72,6 @@ const BACKEND_CONFIGS: BackendConfig[] = [
       BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      BLOCKFROST_API_KEY: "", // clear to prevent fallback
-      TX_BUILDERS: "csl",
-    },
-  },
-  {
-    name: "ogmios+blockfrost_buildooor",
-    env: {
-      BACKENDS: "ogmios,blockfrost",
-      OGMIOS_URL: OGMIOS_URL,
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "", // clear to prevent fallback
-      TX_BUILDERS: "buildooor",
-    },
-  },
-  {
-    name: "ogmios+blockfrost_csl",
-    env: {
-      BACKENDS: "ogmios,blockfrost",
-      OGMIOS_URL: OGMIOS_URL,
-      BLOCKFROST_API_KEY: process.env.BLOCKFROST_API_KEY || "",
-      KOIOS_API_KEY: "", // clear to prevent fallback
       TX_BUILDERS: "csl",
     },
   },
@@ -368,10 +324,6 @@ function printComparison(result: CompareResult) {
     for (const backend of backends) {
       if (backend === "ogmios" && !config.env.OGMIOS_URL) {
         console.error(`  ERROR: OGMIOS_URL not set in .env, cannot benchmark ${config.name}`);
-        process.exit(1);
-      }
-      if (backend === "blockfrost" && !config.env.BLOCKFROST_API_KEY) {
-        console.error(`  ERROR: BLOCKFROST_API_KEY not set in .env, cannot benchmark ${config.name}`);
         process.exit(1);
       }
       if (backend === "koios" && !config.env.KOIOS_API_KEY) {

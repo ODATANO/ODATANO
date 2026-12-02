@@ -415,7 +415,7 @@ export function mapAddressUtxos(addr: string, validFrom: string, validTo: string
       blockHash: utxo.blockHash,
       utxodata_dataHash: utxo.datumHash,
       utxodata_inlineDatum: utxo.inlineDatum || null,
-      // Hash column: Blockfrost/Ogmios give a 56-hex hash, Koios the full script CBOR, so only
+      // Hash column: Ogmios gives a 56-hex hash, Koios the full script CBOR, so only
       // hash-length values are persisted
       utxodata_referenceScriptHash: utxo.scriptRef && utxo.scriptRef.length <= 64 ? utxo.scriptRef : null,
       utxodata_referenceScriptSize: utxo.scriptRefSize ?? null,

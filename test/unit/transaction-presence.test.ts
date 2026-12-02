@@ -46,7 +46,7 @@ describe('findOnChain', () => {
 
   it('throws when the lookup fails, also when only one backend failed', async () => {
     const deps = makeDeps();
-    const mixed = new AllBackendsFailedError([new NotFoundError('Transaction', 'koios'), new ProviderUnavailableError('down', 'blockfrost')]);
+    const mixed = new AllBackendsFailedError([new NotFoundError('Transaction', 'koios'), new ProviderUnavailableError('down', 'odatano')]);
     deps.client.getTransaction.mockRejectedValue(mixed);
 
     await expect(lookup(deps)).rejects.toBe(mixed);

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.58] - Blockfrost backend removed
+
+No schema change.
+
+### Removed
+
+- The `blockfrost` backend and the `@blockfrost/blockfrost-js` dependency. `BACKENDS` with `blockfrost`
+  is refused at start; use `ogmios,koios` with your own node, `koios`, or `odatano`. Every operation is
+  served without it.
+- `BLOCKFROST_API_KEY`, `BLOCKFROST_CUSTOM_BACKEND` and the `blockfrostApiKey` / `blockfrostCustomBackend`
+  settings are no longer read.
+
+### Fixed
+
+- `cross-spawn` 7.1.2 in the lockfiles of the package and the wallet app (GHSA-ghv9-86vm-4v8m).
+- `ws` 7.5.14 for the Ogmios client and 8.23.1 in the app router (GHSA-37g9-w4hg-h9qr).
+
 ## [v2.0.0-rc.57] - epoch data and first activity
 
 Additive schema change: the tables `EpochParameters`, `EpochStakeDistributions` and `EpochPoolStakes`.

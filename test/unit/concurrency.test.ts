@@ -9,7 +9,6 @@ function createConfig(overrides: Partial<CardanoClientConfig> = {}): CardanoClie
   return {
     network: NETWORK,
     backends: ['koios'],
-    blockfrostApiKey: 'test-key',
     koiosApiKey: 'test-key',
     ogmiosUrl: 'ws://localhost:1337',
       primaryTimeoutMs: TIMEOUT_MS,

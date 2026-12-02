@@ -885,7 +885,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
   /** Not supported. Ogmios only queries live state. */
   async getAddressTransactions(_address: string): Promise<Transaction[]> {
     throw new NotFoundError(
-      'Address transactions not available via Ogmios - use historical backend (Blockfrost/Koios)',
+      'Address transactions not available via Ogmios - use a historical backend (Koios, odatano)',
       this.name
     );
   }
@@ -1548,7 +1548,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
       blockTime: slotToPosixSeconds(this.network, block.slot),
       inputs,
       outputs,
-      // undefined, not [], so hasMetadata stays false as on the Blockfrost path
+      // undefined, not [], so hasMetadata stays false
       metadata: metadataEntries.length ? metadataEntries : undefined,
       certificates: this.mapOgmiosCertificates(tx.certificates ?? []),
       withdrawals: Object.entries(tx.withdrawals ?? {}).map(([stakeAddress, value]) => ({

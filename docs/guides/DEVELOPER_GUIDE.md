@@ -95,7 +95,7 @@ CardanoIndexer, CardanoTransactionBuilder, crawler, wallet worker
     ↓
 CardanoClient (routing and failover across the backends)
     ↓
-Backends: Ogmios (node), Koios, Blockfrost, another ODATANO
+Backends: Ogmios (node), Koios, another ODATANO
 ```
 
 The transaction builder is Buildooor. The database is the cache of the lazy path and the store of the
@@ -177,7 +177,6 @@ srv/
       cardano-backend.ts        # Backend interfaces and capability guards
       ogmios-backend.ts         # Node over WebSocket: tip state, submit, evaluate, chain-sync
       koios-backend.ts
-      blockfrost-backend.ts
       odatano-backend.ts        # Another ODATANO as backend
     transaction-building/
       cardano-tx.ts             # Builder interface (CardanoTxBuilder)
@@ -471,8 +470,8 @@ provider error into one of these classes.
 
 ### 5. Client (`srv/blockchain/cardano-client.ts`)
 
-`CardanoClient` holds one node backend (Ogmios) and the provider backends in the fixed order Blockfrost,
-Koios, another ODATANO.
+`CardanoClient` holds one node backend (Ogmios) and the provider backends in the fixed order Koios,
+another ODATANO.
 `METHOD_ROUTING` says per method which side is asked first:
 
 - Node first: tip and state queries such as `getLatestBlock`, `getAddressUtxos`, `getPool`, `getAccount`,
@@ -715,10 +714,7 @@ kill -9 <PID>
 
 - Check the timeouts: `primaryTimeoutMs` and `fallbackTimeoutMs` in `cds.requires.odatano-core`, or
   `PRIMARY_TIMEOUT_MS` and `FALLBACK_TIMEOUT_MS`.
-- Check the status of the configured providers, for example https://koios.rest or
-  https://status.blockfrost.io.
-
-**Blockfrost tests are skipped or fail.** They need `BLOCKFROST_API_KEY`. The Koios tests need no key.
+- Check the status of the configured providers, for example https://koios.rest.
 
 ---
 

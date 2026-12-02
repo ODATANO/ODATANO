@@ -303,7 +303,6 @@ The repository sets no additional response headers. Set them at the AppRouter or
 | `ODATANO_HTTP_PASSWORD` | The operator login of the Docker image |
 | `ODATANO_DB_URL` | The database; the URL carries the password |
 | `ODATANO_API_KEY` | The gateway key of another ODATANO used as backend |
-| `BLOCKFROST_API_KEY` | The Blockfrost project and its quota |
 | `KOIOS_API_KEY` | The rate limit of the Koios token |
 
 Ogmios has no authentication. Keep its port (`OGMIOS_URL`) inside the host or a private network.
