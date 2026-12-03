@@ -1709,6 +1709,37 @@ describe('OgmiosBackend', () => {
       expect(read).not.toHaveBeenCalled();
       expect(terminate).toHaveBeenCalledTimes(1);
     });
+
+    it('reads the pool of each return account once, at the block', async () => {
+      const rewardAccountSummaries = vi.fn(async () => [
+        { from: 'verificationKey', credential: KEY_HEX, stakePool: { id: 'pool1x' }, rewards: { ada: { lovelace: 0 } } },
+      ]);
+      session(rewardAccountSummaries);
+      const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, OGMIOS_URL);
+      expect(await backend.poolDelegationsAt(point, [KEY, KEY])).toEqual([{ stakeAddress: KEY, poolId: 'pool1x' }]);
+      expect(vi.mocked(createLedgerStateQueryClient).mock.calls[0][1]).toEqual({ point: { slot: 100, id: 'a'.repeat(64) } });
+      expect(rewardAccountSummaries).toHaveBeenCalledWith({ keys: [KEY] });
+    });
+
+    it('opens no connection for delegations without accounts', async () => {
+      const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, OGMIOS_URL);
+      expect(await backend.poolDelegationsAt(point, [])).toEqual([]);
+      expect(createInteractionContext).not.toHaveBeenCalled();
+    });
+
+    it('reads the open governance proposals at the block', async () => {
+      const shutdown = vi.fn(async () => undefined);
+      const governanceProposals = vi.fn(async () => [
+        { deposit: { ada: { lovelace: 1000000000 } }, returnAccount: KEY, since: { epoch: 1499 } },
+        { deposit: { ada: { lovelace: 5 } }, since: { epoch: 1499 } }, // no return account
+      ]);
+      vi.mocked(createInteractionContext).mockResolvedValue({ socket: { terminate } } as never);
+      vi.mocked(createLedgerStateQueryClient).mockResolvedValue({ governanceProposals, shutdown } as never);
+      const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, OGMIOS_URL);
+      expect(await backend.governanceProposalsAt(point)).toEqual([{ deposit: '1000000000', returnAccount: KEY, sinceEpoch: 1499 }]);
+      expect(vi.mocked(createLedgerStateQueryClient).mock.calls[0][1]).toEqual({ point: { slot: 100, id: 'a'.repeat(64) } });
+      expect(shutdown).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

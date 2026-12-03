@@ -404,16 +404,22 @@ describe('epoch snapshots', () => {
   };
   // the return account of a proposal, delegated to POOL
   const RETURN = 'stake_test1uqrswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpcjx2auh';
-  const noProposals = () => ({ proposals: [] as Array<{ deposit: string; returnAccount: string; sinceEpoch: number }>, delegations: [] as Array<{ stakeAddress: string; poolId: string | null }> });
-  const withLedger = (proposalDepositsAt = vi.fn(async (_point: unknown) => noProposals())) => {
+  type Proposal = { deposit: string; returnAccount: string; sinceEpoch: number };
+  type Delegation = { stakeAddress: string; poolId: string | null };
+  const withLedger = (
+    governanceProposalsAt = vi.fn(async (_point: unknown): Promise<Proposal[]> => []),
+    poolDelegationsAt = vi.fn(async (_point: unknown, _accounts: string[]): Promise<Delegation[]> => []),
+  ) => {
     const { client, indexer } = makeIndexer();
     const epochStateAt = vi.fn(async () => ledgerState);
     Object.assign(client, {
       getEpochStateBackend: () => ({ epochStateAt }), getEnumeratingBackend: () => null,
-      getProposalDepositBackend: () => ({ proposalDepositsAt }),
+      getProposalDepositBackend: () => ({ governanceProposalsAt, poolDelegationsAt }),
     });
-    return { indexer, epochStateAt, proposalDepositsAt };
+    return { indexer, epochStateAt, governanceProposalsAt, poolDelegationsAt };
   };
+  const BOUNDARY = { slot: AT.slot - 20, hash: 'ef'.repeat(32) };
+  const delegatedTo = (pool: string) => vi.fn(async (_point: unknown, accounts: string[]) => accounts.map(stakeAddress => ({ stakeAddress, poolId: pool })));
 
   it('reads the node ledger at the block and writes dated rows plus the epoch marker', async () => {
     blocksByPool = [{ slotLeader: POOL, n: '812' }];
@@ -443,49 +449,69 @@ describe('epoch snapshots', () => {
   });
 
   it('stores the nonce and maximum transaction size of the epoch and the stake the next epoch uses', async () => {
-    boundaryBlock = { slot: AT.slot - 20, hash: 'ef'.repeat(32) };
-    const { indexer, proposalDepositsAt } = withLedger();
+    boundaryBlock = BOUNDARY;
+    const { indexer, governanceProposalsAt } = withLedger();
     await indexer.snapshotEpoch(1201, AT);
 
-    // proposals at the last block of the epoch before
-    expect(proposalDepositsAt).toHaveBeenCalledWith({ slot: AT.slot - 20, hash: 'ef'.repeat(32) });
+    expect(governanceProposalsAt).toHaveBeenCalledWith({ slot: AT.slot, hash: AT.hash });
     expect(upserted('EpochParameters')).toEqual({
       epoch: 1201, nonce: 'cd'.repeat(32), maxTxSize: 16384, source: 'ogmios', snapshotSlot: AT.slot, snapshotHash: AT.hash,
     });
     expect(upserted('EpochStakeDistributions')).toMatchObject({
-      epoch: 1202, poolCount: 1, totalStake: '300', proposalDeposits: '0', proposalsReadAt: 'boundary', source: 'ogmios', snapshotSlot: AT.slot,
+      epoch: 1202, poolCount: 1, totalStake: '300', proposalDeposits: '0', proposalsReadAt: 'snapshot', source: 'ogmios', snapshotSlot: AT.slot,
     });
     expect(upserted('EpochPoolStakes')).toEqual([{ epoch: 1202, poolHash: expect.stringMatching(/^[0-9a-f]{56}$/), poolId: POOL, amount: '300' }]);
   });
 
-  it('takes a proposal deposit off the pool its return account delegates to, read at the tip when the boundary block is out of reach', async () => {
-    boundaryBlock = { slot: AT.slot - 20, hash: 'ef'.repeat(32) };
-    const proposalDepositsAt = vi.fn(async (point: unknown) => {
-      if (point) throw new Error('acquire failed');
-      return {
-        proposals: [
-          { deposit: '100', returnAccount: RETURN, sinceEpoch: 1200 },
-          { deposit: '50', returnAccount: RETURN, sinceEpoch: 1201 }, // made after the snapshot
-        ],
-        delegations: [{ stakeAddress: RETURN, poolId: POOL }],
-      };
-    });
-    const { indexer } = withLedger(proposalDepositsAt);
+  it('takes off the deposits of proposals open at the snapshot block, from the pool of the return account at the boundary', async () => {
+    boundaryBlock = BOUNDARY;
+    // a proposal refunded at the boundary is gone at the snapshot block; its deposit is account balance there
+    const governanceProposalsAt = vi.fn(async () => [
+      { deposit: '100', returnAccount: RETURN, sinceEpoch: 1200 },
+      { deposit: '50', returnAccount: RETURN, sinceEpoch: 1201 }, // made after the snapshot
+    ]);
+    const poolDelegationsAt = vi.fn(async (point: unknown, accounts: string[]) =>
+      accounts.map(stakeAddress => ({ stakeAddress, poolId: (point as { slot: number }).slot === BOUNDARY.slot ? POOL : 'pool1other' })));
+    const { indexer } = withLedger(governanceProposalsAt, poolDelegationsAt);
     await indexer.snapshotEpoch(1201, AT);
 
-    expect(proposalDepositsAt).toHaveBeenLastCalledWith(null);
-    expect(upserted('EpochStakeDistributions')).toMatchObject({ totalStake: '200', proposalDeposits: '100', proposalsReadAt: 'tip' });
+    expect(poolDelegationsAt).toHaveBeenCalledWith(BOUNDARY, [RETURN]);
+    expect(upserted('EpochStakeDistributions')).toMatchObject({ totalStake: '200', proposalDeposits: '100', proposalsReadAt: 'snapshot' });
     expect(upserted('EpochPoolStakes')).toEqual([expect.objectContaining({ amount: '200' })]);
     // the pool snapshot keeps the ledger figure
     expect((upserted('PoolEpochSnapshots') as unknown as Record<string, unknown>[])[0]).toMatchObject({ liveStake: '300' });
   });
 
+  it('reads the proposals at the tip when the snapshot block is out of reach', async () => {
+    boundaryBlock = BOUNDARY;
+    const governanceProposalsAt = vi.fn(async (point: unknown) => {
+      if (point) throw new Error('acquire failed');
+      return [{ deposit: '100', returnAccount: RETURN, sinceEpoch: 1200 }, { deposit: '50', returnAccount: RETURN, sinceEpoch: 1202 }];
+    });
+    const { indexer } = withLedger(governanceProposalsAt, delegatedTo(POOL));
+    await indexer.snapshotEpoch(1201, AT);
+
+    expect(governanceProposalsAt).toHaveBeenLastCalledWith(null);
+    expect(upserted('EpochStakeDistributions')).toMatchObject({ totalStake: '200', proposalDeposits: '100', proposalsReadAt: 'tip' });
+  });
+
+  it('reads the delegations at the snapshot block without a crawled boundary block, and at the tip when that fails', async () => {
+    const governanceProposalsAt = vi.fn(async () => [{ deposit: '100', returnAccount: RETURN, sinceEpoch: 1200 }]);
+    const poolDelegationsAt = vi.fn(async (point: unknown, accounts: string[]) => {
+      if (point) throw new Error('acquire failed');
+      return accounts.map(stakeAddress => ({ stakeAddress, poolId: POOL }));
+    });
+    const { indexer } = withLedger(governanceProposalsAt, poolDelegationsAt);
+    await indexer.snapshotEpoch(1201, AT);
+
+    expect(poolDelegationsAt).toHaveBeenNthCalledWith(1, { slot: AT.slot, hash: AT.hash }, [RETURN]);
+    expect(poolDelegationsAt).toHaveBeenLastCalledWith(null, [RETURN]);
+    expect(upserted('EpochStakeDistributions')).toMatchObject({ totalStake: '200', proposalDeposits: '100' });
+  });
+
   it('stores the snapshot without a stake distribution when the deposits do not fit the pools', async () => {
-    const proposalDepositsAt = vi.fn(async () => ({
-      proposals: [{ deposit: '400', returnAccount: RETURN, sinceEpoch: 1200 }],
-      delegations: [{ stakeAddress: RETURN, poolId: POOL }],
-    }));
-    const { indexer } = withLedger(proposalDepositsAt);
+    const governanceProposalsAt = vi.fn(async () => [{ deposit: '400', returnAccount: RETURN, sinceEpoch: 1200 }]);
+    const { indexer } = withLedger(governanceProposalsAt, delegatedTo(POOL));
     await indexer.snapshotEpoch(1201, AT);
     expect(upserted('EpochLedgerSnapshots')).toMatchObject({ epoch: 1201 });
     expect(upserted('EpochParameters')).toMatchObject({ epoch: 1201 });

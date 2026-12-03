@@ -40,7 +40,7 @@ import {
   TxRedeemer
 } from '../../utils/types';
 
-import { EvaluatingBackend, ChainSyncBackend, ChainSyncCallbacks, ChainSyncHandle, ChainPoint, LedgerStateBackend, EpochStateBackend, EpochLedgerState, RewardAccountStateBackend, AskRewardAccounts, ProposalDepositBackend, ProposalDeposits } from './cardano-backend';
+import { EvaluatingBackend, ChainSyncBackend, ChainSyncCallbacks, ChainSyncHandle, ChainPoint, LedgerStateBackend, EpochStateBackend, EpochLedgerState, RewardAccountStateBackend, AskRewardAccounts, ProposalDepositBackend, GovernanceProposal, PoolDelegation } from './cardano-backend';
 
 import { BECH32_MAX_LENGTH, CARDANO_DEFAULTS, EPOCH_CONFIG_BY_NETWORK, OGMIOS_UNEXPECTED_MEMPOOL_ERROR, OGMIOS_UNKNOWN_OUTPUT_REFERENCES } from '../../utils/const';
 import { Network } from '../cardano-client';
@@ -845,41 +845,38 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
     );
   }
 
-  // Open governance proposals and the pool delegation of their return accounts, both from one
-  // ledger state: the block at `point`, or the tip when it is null.
-  async proposalDepositsAt(point: ChainPoint | null): Promise<ProposalDeposits> {
+  // Open governance proposals at the block at `point`, or at the tip when it is null.
+  async governanceProposalsAt(point: ChainPoint | null): Promise<GovernanceProposal[]> {
     return handleBackendRequest(async () => {
-      let at = point;
-      if (!at) {
-        await this.ensureConnected();
-        const tip = await this.stateQueryClient!.ledgerTip();
-        if (tip === 'origin') return { proposals: [], delegations: [] };
-        at = resolveOgmiosTip(tip);
-      }
+      const at = point ?? await this.tipPoint();
+      if (!at) return [];
       return this.withLedgerStateAt(at, 'governance proposals', async (client) => {
         const all = await client.governanceProposals() as Array<{
           deposit?: { ada?: { lovelace?: number | bigint } }; returnAccount?: string; since?: { epoch?: number };
         }>;
-        const proposals = (all ?? []).flatMap(p => (p.returnAccount ? [{
+        return (all ?? []).flatMap(p => (p.returnAccount ? [{
           deposit: ogmiosValueToLovelaceString(p.deposit),
           returnAccount: p.returnAccount,
           sinceEpoch: Number(p.since?.epoch ?? 0),
         }] : []));
-        const accounts = [...new Set(proposals.map(p => p.returnAccount))];
-        if (!accounts.length) return { proposals, delegations: [] };
-        // the node keeps key and script credentials apart and finds a script only under `scripts`
-        const scripts = accounts.filter(a => decodeShelleyAddress(a).isScript);
-        const keys = accounts.filter(a => !scripts.includes(a));
-        const raw = await client.rewardAccountSummaries(
-          { ...(keys.length ? { keys } : {}), ...(scripts.length ? { scripts } : {}) }) as unknown;
-        const summaries = (Array.isArray(raw) ? raw : Object.values(raw as Record<string, unknown>)) as OgmiosRewardAccountSummary[];
-        const delegations = summaries.flatMap((s) => (s.credential ? [{
-          stakeAddress: credentialToStakeAddress(s.credential, s.from === 'script', this.network),
-          poolId: s.stakePool?.id || null,
-        }] : []));
-        return { proposals, delegations };
       });
     }, this.name);
+  }
+
+  // The pool each reward account delegates to at the block at `point`, or at the tip when it is null.
+  async poolDelegationsAt(point: ChainPoint | null, stakeAddresses: string[]): Promise<PoolDelegation[]> {
+    const accounts = [...new Set(stakeAddresses)];
+    if (!accounts.length) return [];
+    const at = point ?? await handleBackendRequest(() => this.tipPoint(), this.name);
+    if (!at) return [];
+    const states = await this.rewardAccountsAt(at, (ask) => ask(accounts));
+    return states.map(s => ({ stakeAddress: s.stakeAddress, poolId: s.poolId }));
+  }
+
+  private async tipPoint(): Promise<ChainPoint | null> {
+    await this.ensureConnected();
+    const tip = await this.stateQueryClient!.ledgerTip();
+    return tip === 'origin' ? null : resolveOgmiosTip(tip);
   }
 
   /** Not supported. Ogmios only queries live state. */

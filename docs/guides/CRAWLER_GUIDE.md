@@ -160,8 +160,12 @@ the pool snapshot.
   - The deposit of an open governance proposal counts in the ledger toward the pool its return account
     delegates to. It is taken off that pool here; `liveStake` in `PoolEpochSnapshots` keeps the ledger
     figure.
-  - The proposals are read at the last crawled block of epoch E-1. When that block is out of reach, they
-    are read at the tip, and only proposals made before epoch E count. `proposalsReadAt` says which.
+  - The proposals are read at the snapshot block, and only proposals made before epoch E count. The
+    ledger refunds a proposal that ends at the boundary before it takes the snapshot, so its deposit is
+    already account balance there. When the snapshot block is out of reach, the proposals are read at
+    the tip. `proposalsReadAt` says which.
+  - The pool of each return account is read at the last crawled block of epoch E-1, as the snapshot saw
+    it. Without that block it is read at the snapshot block, and when that fails, at the tip.
   - When the deposits do not fit the pools, the epoch gets no distribution and an error is logged.
 - A pool snapshot stored without these rows gets them at the next crawler start, while its block is still
   inside the node's window.

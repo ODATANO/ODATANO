@@ -491,7 +491,7 @@ entity EpochStakeDistributions {
         proposalDeposits : Lovelace;
 
         @title      : 'Proposals Read At'
-        @description: 'boundary: the proposals were read at the last block of the epoch before the snapshot. tip: that block was out of reach, so they were read at the tip and only proposals made before the snapshot epoch count. Null for imported rows.'
+        @description: 'snapshot: the proposals were read at the snapshot block. tip: that block was out of reach, so they were read at the tip. Either way only proposals made before the snapshot epoch count. boundary: read at the last block of the epoch before; such a row also takes off the deposit of a proposal refunded at that boundary, which the snapshot already holds as account balance. Null for imported rows.'
         proposalsReadAt  : String(10);
 
         @title      : 'Source'

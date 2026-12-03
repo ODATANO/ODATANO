@@ -26,6 +26,8 @@
     { "id": "GHSA-ffhw-4r4q-5cwv", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-7c32-79xj-j3jp", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-72fp-85cc-g945", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
-    { "id": "GHSA-ph3c-p786-j4rp", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" }
+    { "id": "GHSA-ph3c-p786-j4rp", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
+    { "id": "GHSA-xm6h-2993-3ch9", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
+    { "id": "GHSA-9hmx-4f52-v64x", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" }
   ]
 }

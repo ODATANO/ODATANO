@@ -53,17 +53,12 @@ export function withoutProposalDeposits(
   return { pools, deposits: total };
 }
 
-/** Proposals the ledger held at the stake snapshot. Read at the tip, only those made before `epoch` count. */
-export function openAtSnapshot(deposits: ProposalDeposits, epoch: number, readAt: 'boundary' | 'tip'): ProposalDeposits {
-  return readAt === 'boundary' ? deposits : { ...deposits, proposals: deposits.proposals.filter(p => p.sinceEpoch < epoch) };
-}
-
 export interface StakeDistribution {
   epoch: number; // epoch the distribution is used in
   pools: PoolStake[];
   source: 'ogmios' | 'import';
   proposalDeposits?: bigint | null;
-  proposalsReadAt?: 'boundary' | 'tip' | null;
+  proposalsReadAt?: 'snapshot' | 'tip' | null;
   snapshotSlot?: number | null;
   snapshotHash?: string | null;
 }

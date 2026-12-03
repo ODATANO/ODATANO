@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.60] - proposal deposits in the stake distribution
+
+No schema change.
+
+### Fixed
+
+- Stake distribution of the crawler epoch snapshot: the open governance proposals are read at the
+  snapshot block, not at the last block of the epoch before. The ledger refunds a proposal that ends at
+  the boundary before it takes the snapshot, so its deposit is already account balance there and was
+  taken off its pool a second time. The pool of each return account is still read at the last block of
+  the epoch before. New rows carry `proposalsReadAt: snapshot`.
+
 ## [v2.0.0-rc.59] - open-job limits for the wallet worker
 
 No schema change.

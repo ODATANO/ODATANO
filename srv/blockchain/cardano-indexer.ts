@@ -127,7 +127,7 @@ import { fetchPoolMetadata, type PoolMetadata } from './pool-metadata';
 import { epochOfSlot, epochStartSlot, rollbackHorizonSlots, slotToPosixSeconds } from '../utils/epoch-slots';
 import { CARDANO_DEFAULTS, EPOCH_CONFIG_BY_NETWORK, GENESIS_INFOS_BY_NETWORK, PROTOCOL_PARAMS_TTL_MS } from '../utils/const';
 import type { EpochLedgerState, EpochStateBackend } from './backends/cardano-backend';
-import { openAtSnapshot, poolHashOf, withoutProposalDeposits, writeEpochParameters, writeStakeDistribution, type StakeDistribution } from './epoch-stake';
+import { poolHashOf, withoutProposalDeposits, writeEpochParameters, writeStakeDistribution, type StakeDistribution } from './epoch-stake';
 import { firstActivity, type FirstActivity } from './first-activity';
 import type { EpochParameter } from '#cds-models/odatano/cardano';
 import { applyBlockAssetSupply, assetSupplyHeight, readAssetSupply } from './asset-supply';
@@ -2030,25 +2030,36 @@ export class CardanoIndexer {
       logger.warn(`epoch ${epoch + 1}: no backend reads governance proposals (Ogmios), the stake distribution is not stored`);
       return { parameters, stake: null };
     }
-    // proposals as the ledger held them when it took the stake snapshot: at the last block of the epoch before
+    // The ledger refunds the proposals that end at the boundary before it takes the stake snapshot,
+    // so the open ones are read at the snapshot block. Proposals made in the snapshot's epoch came later.
+    const snapshot = { slot: at.slot, hash: at.hash };
+    let readAt: 'snapshot' | 'tip' = 'snapshot';
+    let proposals;
+    try {
+      proposals = await backend.governanceProposalsAt(snapshot);
+    } catch (err) {
+      logger.warn(`epoch ${epoch + 1}: proposals not readable at slot ${at.slot}, read at the tip: ${(err as Error)?.message ?? err}`);
+      readAt = 'tip';
+      proposals = await backend.governanceProposalsAt(null);
+    }
+    proposals = proposals.filter(p => p.sinceEpoch < epoch);
+    // delegations as the snapshot saw them: at the last block of the epoch before
     const boundary = await (cds.db as unknown as CapTransaction).run(
       SELECT.one.from(BlocksTable).columns('slot', 'hash')
         .where({ slot: { '<': epochStartSlot(this.client.network, epoch) } }).orderBy('slot desc')
     ) as { slot?: number | string; hash?: string } | undefined;
-    let readAt: 'boundary' | 'tip' = 'tip';
-    let deposits;
-    if (boundary?.hash) {
-      try {
-        deposits = await backend.proposalDepositsAt({ slot: Number(boundary.slot), hash: boundary.hash });
-        readAt = 'boundary';
-      } catch (err) {
-        logger.warn(`epoch ${epoch + 1}: proposals not readable at slot ${boundary.slot}, read at the tip: ${(err as Error)?.message ?? err}`);
-      }
+    const delegationPoint = boundary?.hash ? { slot: Number(boundary.slot), hash: boundary.hash } : snapshot;
+    const accounts = proposals.map(p => p.returnAccount);
+    let delegations;
+    try {
+      delegations = await backend.poolDelegationsAt(delegationPoint, accounts);
+    } catch (err) {
+      logger.warn(`epoch ${epoch + 1}: delegations not readable at slot ${delegationPoint.slot}, read at the tip: ${(err as Error)?.message ?? err}`);
+      delegations = await backend.poolDelegationsAt(null, accounts);
     }
-    deposits ??= await backend.proposalDepositsAt(null);
     const live = state.pools.map(p => ({ poolHash: poolHashOf(p.poolId), amount: BigInt(p.liveStake || '0') }));
     try {
-      const { pools, deposits: taken } = withoutProposalDeposits(live, openAtSnapshot(deposits, epoch, readAt));
+      const { pools, deposits: taken } = withoutProposalDeposits(live, { proposals, delegations });
       return {
         parameters,
         stake: { epoch: epoch + 1, pools, source: 'ogmios', proposalDeposits: taken, proposalsReadAt: readAt, snapshotSlot: at.slot, snapshotHash: at.hash },

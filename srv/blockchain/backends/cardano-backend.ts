@@ -217,21 +217,26 @@ export function isEpochStateBackend(backend: CardanoBackend): backend is EpochSt
   return typeof (backend as EpochStateBackend).epochStateAt === 'function';
 }
 
-/** Open governance proposals and the pool delegation of their return accounts at one block. */
-export interface ProposalDeposits {
-  proposals: Array<{ deposit: string; returnAccount: string; sinceEpoch: number }>;
-  delegations: Array<{ stakeAddress: string; poolId: string | null }>;
-}
+/** An open governance proposal. */
+export interface GovernanceProposal { deposit: string; returnAccount: string; sinceEpoch: number }
 
-// Backend that reads open governance proposals from the node's ledger (Ogmios).
+/** The pool a reward account delegates to; null = none. */
+export interface PoolDelegation { stakeAddress: string; poolId: string | null }
+
+/** Open governance proposals and the pool delegation of their return accounts. */
+export interface ProposalDeposits { proposals: GovernanceProposal[]; delegations: PoolDelegation[] }
+
+// Backend that reads governance proposals and delegations from the node's ledger (Ogmios).
 // A null point reads the tip.
 export interface ProposalDepositBackend extends CardanoBackend {
-  proposalDepositsAt(point: ChainPoint | null): Promise<ProposalDeposits>;
+  governanceProposalsAt(point: ChainPoint | null): Promise<GovernanceProposal[]>;
+  poolDelegationsAt(point: ChainPoint | null, stakeAddresses: string[]): Promise<PoolDelegation[]>;
 }
 
-/** Type guard: can this backend read governance proposals at a block? */
+/** Type guard: can this backend read governance proposals and delegations at a block? */
 export function isProposalDepositBackend(backend: CardanoBackend): backend is ProposalDepositBackend {
-  return typeof (backend as ProposalDepositBackend).proposalDepositsAt === 'function';
+  const b = backend as ProposalDepositBackend;
+  return typeof b.governanceProposalsAt === 'function' && typeof b.poolDelegationsAt === 'function';
 }
 
 /** A reward account as the node's ledger holds it at one block. */
