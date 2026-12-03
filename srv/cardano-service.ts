@@ -674,13 +674,15 @@ module.exports = (srv: cds.Service) => {
     // Every call lists the newest hashes; stored rows are reused, only new ones are fetched.
     return handleRequest(req, async (db) => {
       if (!waitMs) return pageRows(newer(await indexer().indexAddressTransactions(db, address, window)), page);
-      // the last read falls on the deadline, so a short waitMs waits as long as it says
-      for (let last = -Infinity; ;) {
+      // The last read falls on the deadline, so a short waitMs waits as long as it says.
+      // A timer may fire a millisecond early, so the read after the final wait is always the last.
+      for (let last = -Infinity, final = false; ;) {
         const read = watchRead(address, window, last);
         last = read.at;
         const rows = newer(await read.rows);
         const remaining = deadline - Date.now();
-        if (rows.length || remaining <= 0 || req.http?.res.destroyed === true) return pageRows(rows, page);
+        if (rows.length || final || remaining <= 0 || req.http?.res.destroyed === true) return pageRows(rows, page);
+        final = remaining <= ADDRESS_WAIT_POLL_MS;
         await new Promise((resolve) => setTimeout(resolve, Math.min(remaining, ADDRESS_WAIT_POLL_MS)));
       }
     });

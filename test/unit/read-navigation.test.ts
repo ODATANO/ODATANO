@@ -390,4 +390,17 @@ describe('address watch', () => {
     // one shared read at the start and one at the deadline
     expect(fake.indexAddressTransactions).toHaveBeenCalledTimes(2);
   });
+
+  it('reads no more after the final wait when the timer fires early', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    const early = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+      realSetTimeout(fn, Math.max(0, (ms ?? 0) - 20))) as typeof setTimeout);
+    try {
+      // an address of its own: reads stay shared for a poll interval, also across tests
+      await srv.send('GetLatestTransactionsByAddress', { address: 'addr_test1vqm5vyp8xztmxyl6mcr2xr5schajvsq8fjs8gn8g2zu0pgg8gckcp', sinceTime: 0, waitMs: 300 });
+    } finally {
+      early.mockRestore();
+    }
+    expect(fake.indexAddressTransactions).toHaveBeenCalledTimes(2);
+  });
 });

@@ -18,6 +18,8 @@ No schema change.
   the boundary before it takes the snapshot, so its deposit is already account balance there and was
   taken off its pool a second time. The pool of each return account is still read at the last block of
   the epoch before. New rows carry `proposalsReadAt: snapshot`.
+- `GetLatestTransactionsByAddress` with `waitMs`: the read after the final wait is the last one. A timer
+  that fired a millisecond early started another backend read.
 
 ## [v2.0.0-rc.59] - open-job limits for the wallet worker
 
