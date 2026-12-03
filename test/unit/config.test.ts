@@ -416,6 +416,22 @@ describe('config.ts', () => {
       expect(loadHsmConfigFromEnv()).toBeUndefined();
     });
 
+    it('a section with enabled false wins over HSM_ENABLED', () => {
+      env.HSM_ENABLED = 'true';
+      env.HSM_PKCS11_MODULE = '/usr/lib/pkcs11/yubihsm.so';
+      env.HSM_PIN = '1234';
+      env.HSM_REQUIRES_ROLE = 'HsmSigner';
+      const requires = ((cds.env as unknown as { requires?: Record<string, unknown> }).requires ??= {});
+      const previous = requires['odatano-core'];
+      requires['odatano-core'] = { hsm: { enabled: false } };
+      try {
+        expect(loadHsmConfigFromEnv()).toBeUndefined();
+      } finally {
+        if (previous === undefined) delete requires['odatano-core'];
+        else requires['odatano-core'] = previous;
+      }
+    });
+
     it('should return config when HSM is enabled with all required fields', () => {
       env.HSM_ENABLED = 'true';
       env.HSM_PKCS11_MODULE = '/usr/lib/pkcs11/yubihsm.so';

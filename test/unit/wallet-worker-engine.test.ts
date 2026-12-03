@@ -245,14 +245,29 @@ describe('engine: executeJob', () => {
     expect(deps.client.submitTransaction).toHaveBeenCalledWith('beef');
     // recorded as submitted, so CheckSubmissionStatus accepts it
     expect(deps.indexer.persistTransactionSubmission).toHaveBeenCalledWith(
-      expect.anything(), expect.objectContaining({ txHash: TX_HASH, status: 'submitted' }));
+      expect.anything(), expect.objectContaining({ txHash: MOCK_TX_HASH, status: 'submitted' }));
 
     const row = (await getJobById(db, job.ID))!;
     expect(row.status).toBe('submitted');
-    expect(row.txHash).toBe(TX_HASH);
+    expect(row.txHash).toBe(MOCK_TX_HASH);
     expect(row.signedTxCbor).toBe('beef');
     expect(row.attempt).toBe(1);
     expect(worker.getStatusSummary().awaitingConfirmation).toBe(1);
+  });
+
+  it('keeps the hash of the signed bytes when the backend answers something else', async () => {
+    const deps = makeDeps();
+    deps.client.submitTransaction.mockResolvedValue('accepted');
+    const worker = makeWorker(deps);
+    const job = await seedJob();
+
+    await (worker as unknown as { executeJob: (j: WalletJobRow, s: unknown) => Promise<void> }).executeJob(job, deps.signer);
+
+    const row = (await getJobById(db, job.ID))!;
+    expect(row.status).toBe('submitted');
+    expect(row.txHash).toBe(MOCK_TX_HASH);
+    expect(deps.indexer.persistTransactionSubmission).toHaveBeenCalledWith(
+      expect.anything(), expect.objectContaining({ txHash: MOCK_TX_HASH }));
   });
 
   it('sends the change to the wallet even when the request names another change address', async () => {

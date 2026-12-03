@@ -1,8 +1,8 @@
 # Simple Docker build for ODATANO - matches CI setup
 FROM node:22.23.5-alpine
 
-# Build arguments for versioning
-ARG VERSION=0.1.0
+# Build arguments for the image labels. The release build passes the tag version.
+ARG VERSION=dev
 ARG BUILD_DATE
 ARG VCS_REF
 
@@ -49,9 +49,6 @@ LABEL org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.description="SAP CAP OData service for Cardano blockchain" \
       org.opencontainers.image.vendor="ODATANO"
 
-# Set version as environment variable (accessible at runtime)
-ENV APP_VERSION=${VERSION}
-
 # The service runs in CAP's production profile. Set here, after the build, which needs the dev tools.
 ENV NODE_ENV=production
 
@@ -69,7 +66,7 @@ USER node
 # Expose port
 EXPOSE 4004
 
-# getLiveness() answers without credentials under every auth kind. The service document
+# getLiveness() answers without credentials under every auth kind. A path that needs a login
 # would return 401 to the probe and leave the container unhealthy for good.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD wget --quiet --tries=1 --spider "http://localhost:4004/odata/v4/cardano-indexer/getLiveness()" || exit 1

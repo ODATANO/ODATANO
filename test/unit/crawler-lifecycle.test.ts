@@ -185,6 +185,119 @@ describe('CardanoCrawler.start', () => {
     expect(openChainSync).toHaveBeenCalledTimes(1);
     await crawler.stop();
   });
+
+  it("writes 'syncing' with the start, before any block is stored", async () => {
+    cursorExists();
+    const openChainSync = vi.fn(async (): Promise<ChainSyncHandle> => ({ close: vi.fn() }));
+    const client = { getChainSyncBackend: () => ({ openChainSync }), getPaginatingBackend: vi.fn() };
+    const indexer = { configureCrawlCoverage: vi.fn(), stopAssetEnrichment: vi.fn(), setUtxoAnchor: vi.fn(), getUtxoAnchor: vi.fn(() => null) };
+
+    for (const leaseOwner of [undefined, 'owner-1']) {
+      dbRun.mockClear();
+      const crawler = new CardanoCrawler(client as never, indexer as never, 'preview', CONFIG, leaseOwner);
+      await crawler.start();
+
+      expect(updatesWith(s => s.syncStatus === 'syncing' && Object.keys(s).length === 1)).toHaveLength(1);
+      expect(updatesWith(s => 'lastSlot' in s)).toEqual([]);
+      await crawler.stop();
+    }
+  });
+
+  it('leaves the status alone when the lease is refused', async () => {
+    // pauseCrawler ran: the cluster is switched off
+    dbRun.mockImplementation(async (q) => (q._op === 'SELECT.one' ? { ...CURSOR_ROW, desiredRunning: false, syncStatus: 'stopped' } : undefined));
+    const client = { getChainSyncBackend: vi.fn(), getPaginatingBackend: vi.fn() };
+    const crawler = new CardanoCrawler(client as never, {} as never, 'preview', CONFIG, 'owner-1');
+
+    await crawler.start();
+
+    expect(crawler.isRunning()).toBe(false);
+    expect(opsFor('UPDATE')).toEqual([]);
+    expect(client.getChainSyncBackend).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// UTxO set total at the start
+// ---------------------------------------------------------------------------
+
+describe('CardanoCrawler UTxO set total', () => {
+  const ANCHOR = { slot: 100, hash: 'anchor'.padEnd(64, '0') };
+  const sql = () => dbRun.mock.calls.map(c => c[0] as unknown).filter((q): q is string => typeof q === 'string');
+  const overwrites = () => sql().filter(s => s.startsWith('UPDATE odatano_cardano_CardanoSyncState SET utxoSetLovelace'));
+  const additions = () => updatesWith(s => 'utxoSetLovelace' in s).map(q => (q.set as Record<string, unknown>).utxoSetLovelace);
+
+  /** A crawler on an active UTxO set whose stored total is `lovelace`. `drift` answers the check. */
+  function setup(lovelace: string | null, drift: () => Promise<unknown>) {
+    const state: Record<string, unknown> = {
+      ...CURSOR_ROW, utxoSetStatus: 'active', utxoAnchorSlot: ANCHOR.slot, utxoAnchorHash: ANCHOR.hash,
+      utxoAppliedSlot: CURSOR_ROW.lastSlot, utxoSetLovelace: lovelace,
+    };
+    dbRun.mockImplementation(async (q) => {
+      if (typeof (q as unknown) === 'string') return (q as unknown as string).startsWith('SELECT') ? drift() : undefined;
+      if (q._op === 'SELECT.one') return { ...state };
+      return undefined;
+    });
+    const openChainSync = vi.fn(async (): Promise<ChainSyncHandle> => ({ close: vi.fn() }));
+    const client = { getChainSyncBackend: () => ({ openChainSync }), getPaginatingBackend: vi.fn() };
+    const indexer = {
+      configureCrawlCoverage: vi.fn(), stopAssetEnrichment: vi.fn(), setUtxoAnchor: vi.fn(),
+      getUtxoAnchor: vi.fn(() => ANCHOR), paymentCredentialsReady: vi.fn(async () => true),
+    };
+    return { crawler: makeCrawler(client, { ...CONFIG, utxoSet: true }, indexer), openChainSync };
+  }
+
+  it('opens the stream while the check still runs, then corrects the total by the difference', async () => {
+    let answer: (rows: unknown) => void = () => undefined;
+    const { crawler, openChainSync } = setup('5000', () => new Promise((resolve) => { answer = resolve; }));
+
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+
+    expect(openChainSync).toHaveBeenCalledTimes(1);
+    expect(overwrites()).toEqual([]);
+    expect(additions()).toEqual([]);
+
+    answer([{ drift: '-7' }]);
+    await settle(() => additions().length > 0);
+
+    expect(additions()).toEqual([{ '+=': -7 }]);
+    expect(overwrites()).toEqual([]);
+    await crawler.stop();
+  });
+
+  it('writes nothing when the total matches the address sums', async () => {
+    const { crawler, openChainSync } = setup('5000', async () => [{ drift: '0' }]);
+
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+    await crawler.stop();
+
+    expect(sql().filter(s => s.startsWith('SELECT'))).toHaveLength(1);
+    expect(additions()).toEqual([]);
+  });
+
+  it('computes a missing total before the stream opens and skips the check', async () => {
+    const { crawler, openChainSync } = setup(null, async () => [{ drift: null }]);
+
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+    await crawler.stop();
+
+    expect(overwrites()).toHaveLength(1);
+    expect(sql().filter(s => s.startsWith('SELECT'))).toEqual([]);
+  });
+
+  it('keeps crawling when the check fails', async () => {
+    const { crawler, openChainSync } = setup('5000', async () => { throw new Error('statement timeout'); });
+
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+
+    expect(crawler.isRunning()).toBe(true);
+    expect(updatesWith(s => s.syncStatus === 'error')).toEqual([]);
+    await crawler.stop();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -259,6 +372,57 @@ describe('CardanoCrawler chain-sync path', () => {
 
     expect(opsFor('INSERT')).toHaveLength(0); // no spurious CardanoReorgLog row
     expect(opsFor('DELETE')).toHaveLength(0);
+    await crawler.stop();
+  });
+
+  it("writes 'synced' with the handshake when the node has no block beyond the cursor", async () => {
+    cursorExists();
+    const { client, openChainSync, cbs } = chainSyncClient();
+    const crawler = makeCrawler(client);
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+
+    await cbs().rollBackward({ slot: 4000, hash: CURSOR_ROW.lastBlockHash }, { slot: 4000, hash: CURSOR_ROW.lastBlockHash, height: 40 });
+
+    const synced = updatesWith(s => s.syncStatus === 'synced');
+    expect(synced).toHaveLength(1);
+    expect(synced[0].set).toEqual({ syncStatus: 'synced', tipSlot: 4000, tipHeight: 40 });
+    expect(updatesWith(s => 'lastSlot' in s)).toEqual([]);
+    await crawler.stop();
+  });
+
+  it("leaves 'syncing' with the handshake when the tip is further than confirmationDepth ahead", async () => {
+    cursorExists();
+    const { client, openChainSync, cbs } = chainSyncClient();
+    const crawler = makeCrawler(client);
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+
+    await cbs().rollBackward({ slot: 4000, hash: CURSOR_ROW.lastBlockHash }, { slot: 4400, hash: 't', height: 44 });
+
+    expect(updatesWith(s => s.syncStatus === 'synced')).toEqual([]);
+    await crawler.stop();
+  });
+
+  it('stops when the lease is gone at the handshake', async () => {
+    const state: Record<string, unknown> = { ...CURSOR_ROW };
+    dbRun.mockImplementation(async (q) => {
+      if (q._op === 'SELECT.one') return { ...state };
+      if (q._op === 'UPDATE') Object.assign(state, q.set as Record<string, unknown>);
+      return undefined;
+    });
+    const { client, openChainSync, cbs } = chainSyncClient();
+    const indexer = { configureCrawlCoverage: vi.fn(), stopAssetEnrichment: vi.fn(), setUtxoAnchor: vi.fn(), getUtxoAnchor: vi.fn(() => null) };
+    const crawler = new CardanoCrawler(client as never, indexer as never, 'preview', CONFIG, 'owner-1');
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+
+    // another instance took the lease: the renewal reads back a foreign owner
+    dbRun.mockImplementation(async (q) => (q._op === 'SELECT.one' ? { ...state, leaseOwner: 'owner-2' } : undefined));
+    await cbs().rollBackward({ slot: 4000, hash: CURSOR_ROW.lastBlockHash }, { slot: 4000, hash: CURSOR_ROW.lastBlockHash, height: 40 });
+
+    expect(crawler.isRunning()).toBe(false);
+    expect(updatesWith(s => s.syncStatus === 'synced')).toEqual([]);
     await crawler.stop();
   });
 

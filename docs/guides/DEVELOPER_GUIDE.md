@@ -29,9 +29,9 @@ Seven services. Each has a model file `srv/<name>.cds` and an implementation `sr
 
 | Service | File | Path | Purpose |
 |---|---|---|---|
-| CardanoODataService | `cardano-service` | `/odata/v4/cardano` | Read chain data: 33 entities, 22 actions |
-| CardanoTransactionService | `cardano-tx-service` | `/odata/v4/cardano-transaction` | Build and submit: 9 entities, 14 actions |
-| CardanoSignService | `cardano-sign-service` | `/odata/v4/cardano-sign` | Signing requests, verification, HSM: 5 entities, 9 actions |
+| CardanoODataService | `cardano-service` | `/odata/v4/cardano` | Read chain data: 36 entities, 24 actions |
+| CardanoTransactionService | `cardano-tx-service` | `/odata/v4/cardano-transaction` | Build and submit: 9 entities, 15 actions |
+| CardanoSignService | `cardano-sign-service` | `/odata/v4/cardano-sign` | Signing requests, verification, HSM: 5 entities, 10 actions |
 | CardanoIndexerService | `cardano-indexer-service` | `/odata/v4/cardano-indexer` | Crawler status and control, health probes |
 | CardanoWorkerService | `cardano-worker-service` | `/odata/v4/cardano-worker` | Wallet jobs |
 | CardanoAgentService | `cardano-agent-service` | `/odata/v4/cardano-agent` | Agent grants |
@@ -41,11 +41,11 @@ Seven services. Each has a model file `srv/<name>.cds` and an implementation `sr
 
 | Service | Operations |
 |---|---|
-| CardanoODataService | GetNetworkInformation, GetBlockByHash, GetEpochByNumber, GetPoolById, GetDrepById, GetAccountByStakeAddress, GetTransactionByHash, GetTransactionConfirmations, GetMetadataByTxHash, GetMetadataByLabel, GetAddressByBech32, GetUTxOsByAddress, GetUTxOsByCredential, GetAssetsByAddress, GetAssetInfo, GetAssetHistory, GetLatestTransactionsByAddress, GetLatestBlock, GetLatestEpoch, GetLedgerProtocolParameters, ParseTransactionCbor, DecodePlutusData |
-| CardanoTransactionService | BuildSimpleAdaTransaction, BuildTransactionWithMetadata, BuildMultiAssetTransaction, BuildMintTransaction, BuildPlutusSpendTransaction, BuildPlutusTransaction, SubmitTransaction, SubmitSignedTransaction, SetCollateral, DeriveScriptAddress, ExtractPaymentKeyHash, GetBuildDetails, CheckSubmissionStatus, GetTransactionBuildsByAddress |
-| CardanoSignService | CreateSigningRequest, GetSigningRequest, GetSigningRequestsByAddress, VerifySignature, VerifyDataSignature, SubmitVerifiedTransaction, SignWithHsm, SignAndSubmitWithHsm, GetHsmStatus |
-| CardanoIndexerService | Functions: getStatus, getLiveness, getReadiness. Actions, all Admin: pauseCrawler, resumeCrawler, importUtxoSet, backfillCertificates, backfillTransactions, backfillPaymentCredentials, backfillOutputDatums, backfillMetadataPositions, backfillEpochs, backfillAssetDecimals, backfillAssetRegistry, pruneInputAssetCopies, restoreInputAssetCopies |
-| CardanoWorkerService | Actions: SubmitWalletJob, CancelJob, and for Admin PauseWorker and ResumeWorker. Functions: GetJobStatus, GetWorkerStatus |
+| CardanoODataService | GetNetworkInformation, GetBlockByHash, GetEpochByNumber, GetPoolById, GetDrepById, GetAccountByStakeAddress, GetTransactionByHash, GetTransactionConfirmations, GetMetadataByTxHash, GetMetadataByLabel, GetAddressByBech32, GetUTxOsByAddress, GetUTxOsByCredential, GetAssetsByAddress, GetAssetInfo, GetAssetHistory, GetLatestTransactionsByAddress, GetLatestBlock, GetLatestEpoch, GetEpochDataGaps, GetFirstActivity, GetLedgerProtocolParameters, ParseTransactionCbor, DecodePlutusData |
+| CardanoTransactionService | BuildSimpleAdaTransaction, BuildTransactionWithMetadata, BuildMultiAssetTransaction, BuildMintTransaction, BuildPlutusSpendTransaction, BuildPlutusTransaction, SubmitTransaction, SubmitSignedTransaction, SetCollateral, DeriveScriptAddress, ExtractPaymentKeyHash, GetBuildDetails, CheckSubmissionStatus, GetTransactionBuildsByAddress, and for Admin ResolveSubmission |
+| CardanoSignService | CreateSigningRequest, GetSigningRequest, GetSigningRequestsByAddress, VerifySignature, VerifyDataSignature, SubmitVerifiedTransaction, SignWithHsm, SignAndSubmitWithHsm, GetHsmStatus, and for Admin ResolveSigningRequest |
+| CardanoIndexerService | Functions: getStatus, getLiveness, getReadiness. Actions, all Admin: pauseCrawler, resumeCrawler, importUtxoSet, importEpochData, backfillCertificates, backfillTransactions, backfillPaymentCredentials, backfillOutputDatums, backfillMetadataPositions, backfillAssetSlices, backfillEpochs, backfillAssetDecimals, backfillAssetRegistry, recheckFailedSubmits, pruneInputAssetCopies, restoreInputAssetCopies, cancelMaintenance |
+| CardanoWorkerService | Actions: SubmitWalletJob, CancelJob, and for Admin ResolveJob, PauseWorker and ResumeWorker. Functions: GetJobStatus, GetWorkerStatus |
 | CardanoAgentService | Actions, all Admin: CreateAgentGrant, UpdateAgentGrant, RotateAgentGrantToken, RevokeAgentGrant. Functions: GetGrantStatus, GetGrantUsage |
 | CardanoBackendService | One action per backend method; see `cardano-backend-service.cds` |
 
@@ -58,14 +58,15 @@ the caller. Events do not appear in `$metadata`.
 
 ### Entities
 
-`db/schema.cds` defines 52 entities in the namespace `odatano.cardano`.
+`db/schema.cds` defines 56 entities in the namespace `odatano.cardano`.
 
 | Group | Entities |
 |---|---|
-| Chain data | NetworkInformation, Blocks, Epochs, Pools, Dreps, Assets, AssetHistory, Accounts, Addresses, AddressAssets, AddressUTxOs, UTxOAssets, AddressTransactions, LedgerProtocolParameters |
+| Chain data | NetworkInformation, Blocks, Epochs, Pools, Dreps, Assets, AssetHistory, AssetSupply, Accounts, Addresses, AddressAssets, AddressUTxOs, UTxOAssets, AddressTransactions, LedgerProtocolParameters |
 | Transactions | Transactions, TransactionInputs, TransactionOutputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputAssets, TransactionMetadata, TransactionCertificates, TransactionWithdrawals, TransactionRedeemers, TransactionDatums |
 | UTxO set from the crawler | LedgerUTxOs, LedgerUTxOAssets, LedgerAddresses, LedgerAddressAssets, LedgerAccounts |
 | Epoch snapshots | PoolEpochSnapshots, DrepEpochSnapshots, EpochLedgerSnapshots, AccountEpochSnapshots |
+| Epoch parameters and stake | EpochParameters, EpochStakeDistributions, EpochPoolStakes |
 | Builds and submissions | TransactionBuilds, TransactionBuildInputs, TransactionBuildOutputs, TransactionBuildInputAssets, TransactionBuildOutputAssets, TransactionBuildRedeemers, TransactionSubmissions, TransactionSubmissionErrors, AddressTransactionBuilds |
 | Signing | SigningRequests, SignatureVerifications, AddressSigningRequests |
 | Crawler | CardanoSyncState, CardanoReorgLog |
@@ -128,13 +129,13 @@ npm run db:deploy        # deploys the schema to db.sqlite
 
 npm run cds:watch        # development: runs the TypeScript sources, reloads on change
 
-npm run build            # production: compile first
+npm run build:plugin     # production: compile in place first
 npm start                # runs cds-serve on the compiled files; it does not compile
 ```
 
-The compiled `.js` files sit next to their sources and are gitignored. `npm ci` and `npm run build` compile
-in place, and CAP then loads the `.js` files. Run `npm run clean` before `npm run cds:watch` to run the
-TypeScript sources.
+The compiled `.js` files sit next to their sources and are gitignored. `npm ci` and `npm run build:plugin`
+compile in place, and CAP then loads the `.js` files. `npm run build` writes to `dist/`, which `npm start`
+does not read. Run `npm run clean` before `npm run cds:watch` to run the TypeScript sources.
 
 The repository's own CAP configuration lives in `.cdsrc.json`: the database, the `[production]` profile
 (HANA and XSUAA), the build tasks, the cds-typer settings and the development users. It ships neither in
@@ -197,7 +198,7 @@ srv/
       utxo-set-import.ts        # Import of a UTxO set snapshot
       window-plan.ts            # Slot-window walks: one transaction per window, key lookups on PostgreSQL
       key-pages.ts              # Key-ordered page walks
-      *-backfill.ts             # One file per backfill action
+      *-backfill.ts             # One file per backfill action; backfillEpochs is in cardano-indexer.ts
     wallet-worker/
       wallet-worker.ts          # Dispatch loop: build, sign, submit
       job-store.ts              # Job state machine, idempotency, leases
@@ -219,7 +220,7 @@ srv/
     agent-grants.ts, agent-access.ts, agent-token-auth.ts   # Agent grants
     db-indexes.ts               # Secondary indexes created at start
     signing-helper.ts           # CIP-30 witness set handling
-db/schema.cds                   # 52 entities
+db/schema.cds                   # 56 entities
 scripts/migrate-schema.mjs      # Schema changes the additive deployment refuses
 scripts/deploy-schema.mjs       # Migration, then deploy with schema evolution; the upgrade command
 test/                           # vitest, see test/README.md
@@ -258,7 +259,7 @@ answers 404 in a consumer project. `test/unit/plugin.test.ts` checks both lists 
 ├── srv/                 # *.cds models, compiled *.js, blockchain/, utils/, cbor/
 ├── db/                  # schema.cds and its types
 ├── @cds-models/         # generated model types
-└── scripts/             # migrate-schema.mjs, migrate-slot-leader.mjs
+└── scripts/             # migrate-schema.mjs, deploy-schema.mjs, migrate-slot-leader.mjs
 ```
 
 `tsconfig.build.json` sets `outDir: "."`. The compiled `.js` files then sit next to the `.cds` files, where
@@ -279,15 +280,16 @@ temp folder and image, also when it fails.
 
 | Gate | Checks |
 |---|---|
-| 1 | The version is the same in `package.json`, both places of `package-lock.json` and `mta.yaml` |
+| 1 | The version is the same in `package.json`, both places of `package-lock.json` and `mta.yaml`. On a tag in CI the tag names it too |
 | 1b | The CHANGELOG has a `## [vX]` heading for the version, and no tag `vX` points at another commit |
-| 2 | No stale `**Version:**` header in the docs |
+| 2 | No stale `**Version:**` header in the docs. During a release candidate line the headers carry `vX.Y.Z-rc.x`; the final version accepts only `vX.Y.Z` |
 | 3 | typecheck, lint, `npm audit`, the audits of `app/router` and `app/wallet`, `npm pack --dry-run`, and `scripts/smoke-consumer.mjs` (the tarball in an empty CAP project, also under `NODE_ENV=production`) |
 | 3b | `scripts/check-login-package.mjs`: the range, the lockfile and the installed copy of `@odatano/cap-auth` read `trustProxy` |
 | 4 | `scripts/build/verify-btp-module.mjs`: the BTP module built as `mta.yaml` does, installed, every service implementation loaded as JavaScript, and audited |
 | 5 | Where docker runs: the image is built and passes `scripts/smoke-image.mjs` (logins, the one SQLite writer, a restart, development users refused) |
 
-`.github/workflows/release.yml` runs the same gates on a tag and pushes the image it tested. For the test suite it
+`.github/workflows/release.yml` runs the same gates on a tag, checks that the tag names the version, and pushes the
+image it tested. Typecheck and lint are part of the Tests run. For the test suite it
 uses the Tests run that the push to `main` started for the tagged commit and waits for it. It runs the suite itself
 only when that run is missing, cancelled or skipped; a failed run fails the release.
 
@@ -452,7 +454,8 @@ BackendError                            base class, 500
 ├── ChainSyncFrameError                 503
 ├── HsmError                            503
 ├── BackendInitError                    500
-└── AllBackendsFailedError              status of the last backend error, 503 when none was called
+└── AllBackendsFailedError              status of the last error that is not a 404; 404 when every backend
+                                        answered 404; 503 when none was called
 ConfigError                             not a BackendError
 AllBackendsInitFailedError              not a BackendError
 ```
@@ -584,6 +587,7 @@ getWitnessCount(txCbor): number
 | `submitted` | The transaction was accepted |
 | `expired` | Not signed within 30 minutes |
 | `failed` | Verification failed, or the node refused the transaction |
+| `unresolved` | The transaction can no longer land and nothing shows whether it did. An Admin settles it with `ResolveSigningRequest` |
 
 ### Wallet witness sets (`srv/utils/signing-helper.ts`)
 
@@ -678,9 +682,12 @@ PORT=4004
 ```
 
 ```bash
-npm run build
+npm run build:plugin
 NODE_ENV=production npm start
 ```
+
+In this repository `NODE_ENV=production` selects the `[production]` profile of `.cdsrc.json`: SAP HANA as
+the database and XSUAA as the login. The start needs both service bindings.
 
 **Request log.** In production CAP writes one JSON line per request, with the request headers as fields.
 Headers whose name contains `authorization`, `cookie`, `cert`, `ssl`, `token`, `key`, `secret` or

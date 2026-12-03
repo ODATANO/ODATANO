@@ -63,7 +63,7 @@ export const ERROR_CODES = {
   /** 500: HSM signing operation failed. */
   HSM_SIGNING_FAILED: 'ODATANO_HSM_SIGNING_FAILED',
 
-  /** 400: HSM signing requested but HSM not configured. */
+  /** 503: HSM signing requested but HSM not configured. */
   HSM_NOT_CONFIGURED: 'ODATANO_HSM_NOT_CONFIGURED',
 
   // 503: a detached transaction got no DB connection in time. Typical cause is an in-process caller

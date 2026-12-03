@@ -404,7 +404,7 @@ describe('KoiosBackend', () => {
       expect(await backend.getAccount(STAKE)).toEqual({
         stakeaddress: STAKE,
         active: true,
-        activeEpoch: 0,
+        activeEpoch: null,
         controlledAmount: '12000000',
         rewardsSum: '3000000',
         withdrawalsSum: '1000000',
@@ -453,7 +453,7 @@ describe('KoiosBackend', () => {
         hex: DREP_HEX,
         amount: '9653730',
         hasScript: false,
-        lastActiveEpoch: 0,
+        lastActiveEpoch: null,
         expired: false,
         retired: false,
       });
@@ -1539,8 +1539,8 @@ describe('KoiosBackend', () => {
 
       expect(ids).toEqual(['drep1a', 'drep1b']);
       expect(dreps).toEqual([
-        { drepId: 'drep1a', hex: 'aa', amount: '100', hasScript: false, lastActiveEpoch: 0, expired: false, retired: false, deposit: null, expiresEpoch: null, delegatorCount: null },
-        { drepId: 'drep1b', hex: 'bb', amount: '200', hasScript: true, lastActiveEpoch: 0, expired: false, retired: true, deposit: null, expiresEpoch: null, delegatorCount: 0 },
+        { drepId: 'drep1a', hex: 'aa', amount: '100', hasScript: false, lastActiveEpoch: null, expired: false, retired: false, deposit: null, expiresEpoch: null, delegatorCount: null },
+        { drepId: 'drep1b', hex: 'bb', amount: '200', hasScript: true, lastActiveEpoch: null, expired: false, retired: true, deposit: null, expiresEpoch: null, delegatorCount: 0 },
       ]);
     });
 

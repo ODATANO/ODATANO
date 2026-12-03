@@ -550,13 +550,29 @@ export function utxoSetTotalStatement(): string {
     `WHERE ID = '${SINGLETON_ID}'`;
 }
 
-// Sets the set total from the address sums: one scan of LedgerAddresses. Runs before the
-// crawler applies blocks, so it also repairs a total that drifted.
+// Sets the set total from the address sums: one scan of LedgerAddresses. It overwrites the total,
+// so it must not run while the crawler applies blocks.
 export async function computeUtxoSetLovelace(tx: CapTransaction): Promise<string | null> {
   await (tx as unknown as { run: (sql: string) => Promise<unknown> }).run(utxoSetTotalStatement());
   const row = await tx.run(SELECT.one.from(CardanoSyncState).columns('utxoSetLovelace').where({ ID: SINGLETON_ID })) as
     { utxoSetLovelace?: unknown } | undefined;
   return row?.utxoSetLovelace == null ? null : String(row.utxoSetLovelace);
+}
+
+/** Address sums minus the stored set total, read in one statement and returned as text. */
+export function utxoSetDriftStatement(): string {
+  return 'SELECT CAST((SELECT COALESCE(SUM(totalLovelace), 0) FROM odatano_cardano_LedgerAddresses) - utxoSetLovelace ' +
+    `AS VARCHAR(40)) AS drift FROM odatano_cardano_CardanoSyncState WHERE ID = '${SINGLETON_ID}'`;
+}
+
+// What the stored set total is off by, or null without a total. A block adds the same amount to
+// the address sums and to the total, so the difference stays right while blocks are applied.
+export async function utxoSetLovelaceDrift(tx: CapTransaction): Promise<bigint | null> {
+  const [row] = await tx.run(utxoSetDriftStatement()) as Array<{ drift?: unknown }>;
+  if (row?.drift == null) return null;
+  const text = String(row.drift);
+  // SQLite answers a sum above 2^63 as a float
+  return /^-?\d+$/.test(text) ? BigInt(text) : BigInt(Math.round(Number(text)));
 }
 
 /** Recount `LedgerAccounts` for the given stake keys from `LedgerAddresses`. */

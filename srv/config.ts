@@ -262,8 +262,9 @@ export function loadHsmConfigFromEnv(): HsmConfig | undefined {
   const cdsConfig = coreCdsConfig();
   const hsmCds: HsmCdsSection = cdsConfig.hsm ?? {};
 
-  const hsmEnabled = hsmCds.enabled === true || env.HSM_ENABLED === 'true';
-  if (!hsmEnabled) return undefined;
+  // A CDS value, including an explicit `false`, wins over the environment.
+  const enabledRaw = hsmCds.enabled !== undefined ? hsmCds.enabled : env.HSM_ENABLED;
+  if (enabledRaw !== true && enabledRaw !== 'true') return undefined;
 
   const pkcs11Module = hsmCds.pkcs11Module || env.HSM_PKCS11_MODULE || '';
   if (!pkcs11Module) {

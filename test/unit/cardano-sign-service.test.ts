@@ -146,8 +146,8 @@ describe('SignWithHsm', () => {
     expect(hsm.signTransaction).not.toHaveBeenCalled();
   });
 
-  it('refuses a build whose stored change output goes to another address, as rc.50 stored it', async () => {
-    // rc.50 wrote the sender as the build change address, but flagged the real change output
+  it('refuses a build whose stored change output goes to another address, as older builds stored it', async () => {
+    // Older builds wrote the sender as the build change address, but flagged the real change output
     rows.outputs[1] = { outputIndex: 1, address: 'addr_test1builder', isChange: true };
     rows.body[1] = { address: 'addr_test1builder' };
     await expect(boot().SignWithHsm(req({ buildId: BUILD_ID }))).rejects.toThrow(/change output 1 goes to 'addr_test1builder'/);

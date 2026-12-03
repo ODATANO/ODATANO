@@ -20,6 +20,7 @@ import {
 } from './blockchain/crawler/input-asset-copies';
 import type { EpochBackfillProgress } from './blockchain/cardano-indexer';
 import { isBlockHash } from './utils/validators';
+import { providerSnapshotSource, type SnapshotOrigin } from './utils/mappers';
 import { getCardanoClient, getCardanoIndexer, readinessParts } from './server';
 import { loadCrawlerConfigFromEnv } from './config';
 import { buildLiveness } from './utils/liveness';
@@ -100,12 +101,13 @@ function crawlerOption(name: 'utxoSet' | 'epochSnapshots' | 'accountSnapshots'):
   }
 }
 
-/** Source the next epoch snapshot would use: the node's ledger first, Koios second. */
-function epochSnapshotSource(): 'ogmios' | 'koios' | null {
+/** Source the next epoch snapshot would use: the node's ledger first, a provider second. */
+function epochSnapshotSource(): SnapshotOrigin['source'] | null {
   try {
     const client = getCardanoClient();
     if (client.getEpochStateBackend()) return 'ogmios';
-    return client.getEnumeratingBackend() ? 'koios' : null;
+    const provider = client.getEnumeratingBackend();
+    return provider ? providerSnapshotSource(provider) : null;
   } catch {
     return null;
   }

@@ -1,6 +1,6 @@
 {
   "name": "@odatano/core",
-  "version": "2.0.0-rc.60",
+  "version": "2.0.0-rc.61",
   "description": "SAP CAP plugin for Cardano blockchain OData V4 integration",
   "imports": {
     "#cds-models/*": "./@cds-models/*/index.js"
@@ -122,15 +122,11 @@
     "test:integration:ogmios": "vitest run test/integration/core-ogmios.test.ts",
     "pretest:unit": "npm run cds:types",
     "test:unit": "vitest run --project unit",
-    "watch-odatano": "cds watch --open odatano/index.html?sap-ui-xx-viewCache=false --livereload false",
     "watch-wallet": "cds watch --open wallet/webapp/index.html",
     "release:check": "node scripts/release-check.mjs",
     "smoke:consumer": "node scripts/smoke-consumer.mjs",
     "prepublishOnly": "node scripts/publish-guard.mjs"
   },
-  "sapux": [
-    "app/odatano"
-  ],
   "directories": {
     "doc": "docs",
     "test": "test"

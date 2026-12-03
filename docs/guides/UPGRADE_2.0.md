@@ -98,7 +98,7 @@ final is read from the backend again.
 **Agent grants.** Allow lists name `Service.operation`, for example
 `CardanoTransactionService.SubmitTransaction`. A new name without a service means the transaction or
 sign service, never `CardanoBackendService`. The upgrade rewrites stored lists with the meaning they had
-in rc.50: a stored `SubmitTransaction` becomes the transaction and the backend service. `allowedActions`
+before: a stored `SubmitTransaction` becomes the transaction and the backend service. `allowedActions`
 and `GetGrantStatus()` answer qualified names.
 
 **Submitting.** `SubmitTransaction`, `SubmitSignedTransaction`, `SubmitVerifiedTransaction` and
@@ -167,16 +167,17 @@ move a slot range from one to the other.
   required; the user is `ODATANO_HTTP_USER` (default `odatano`) and holds every role. A deployment that
   sets `ODATANO_HTTP_ROLES` itself lists the roles it needs (`Read,Transact,Sign,Admin`).
   `ODATANO_AUTH=dummy` starts only with `ODATANO_ALLOW_UNAUTHENTICATED=yes-anyone-who-reaches-the-port-is-admin`.
-- Without credentials only `VerifyDataSignature`, `getLiveness()`, `getReadiness()` and the `$metadata`
-  of the sign and indexer services answer.
+- Without credentials only `VerifyDataSignature`, `getLiveness()`, `getReadiness()`, and the service
+  document and `$metadata` of the sign and indexer services answer.
 - With `HSM_ENABLED=true`, `HSM_REQUIRES_ROLE` must be set. Without it the service does not initialize and
   answers 503.
 
 ## Configuration
 
-- The `blockfrost` backend is gone. `BACKENDS` with `blockfrost` stops the start with an error; use
-  `ogmios,koios` with your own node, `koios`, or `odatano`. `BLOCKFROST_API_KEY` and
-  `BLOCKFROST_CUSTOM_BACKEND` are no longer read.
+- The `blockfrost` backend is gone. `BACKENDS` with `blockfrost` is refused: the service does not
+  initialize, the process keeps running and its requests answer 503. `getReadiness()` answers 503 too, and
+  the error in the log names the cause. Use `ogmios,koios` with your own node, `koios`, or `odatano`.
+  `BLOCKFROST_API_KEY` and `BLOCKFROST_CUSTOM_BACKEND` are no longer read.
 - `TX_BUILDERS` and `txBuilders` are gone; a value that is still set has no effect. Buildooor is the only
   transaction builder. `CardanoClientConfig` has no `transactionBuilders`.
 - New, all off by default: `CRAWLER_*`, `WALLET_WORKER_*`, `AGENT_GRANTS_ENABLED`,

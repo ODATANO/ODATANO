@@ -536,6 +536,22 @@ describe('enforceAgentGrant', () => {
       expect(current().jobsUsedToday).toBe(1);
     });
 
+    it('refunds the unit when another handler refuses the request while the unit is being charged', async () => {
+      const store = new FakeStore();
+      store.seed(grant({ maxJobsPerDay: 5, budgetWindow: today(), jobsUsedToday: 0 }));
+      const current = () => store.rows.get(GRANT_ID) as unknown as AgentGrantRow;
+
+      const refused = makeReq('BuildSimpleAdaTransaction', {}, current());
+      const enforced = enforceAgentGrant(refused as never, store, undefined, TX_SERVICE);
+      // the request fails before the charge has settled
+      refused._failed.forEach((fn) => fn({ status: 400 }));
+      await enforced;
+      await new Promise((r) => setImmediate(() => setTimeout(r, 0)));
+
+      expect(current().jobsUsedToday).toBe(0);
+      expect(store.usageRows()).toEqual([{ grant_ID: GRANT_ID, day: today(), service: TX_SERVICE, action: 'BuildSimpleAdaTransaction', calls: 1, refunded: 1 }]);
+    });
+
     it('never lets two racing requests overspend (conditional increment)', async () => {
       const store = new FakeStore();
       store.seed(grant({ maxJobsPerDay: 1, budgetWindow: today(), jobsUsedToday: 0 }));
@@ -1226,7 +1242,7 @@ describe('agent access declared in the service models', () => {
     'pauseCrawler', 'resumeCrawler', 'importUtxoSet', 'backfillCertificates', 'backfillTransactions', 'backfillPaymentCredentials',
     'backfillAssetDecimals', 'backfillAssetRegistry', 'backfillOutputDatums', 'backfillMetadataPositions', 'importEpochData',
     'pruneInputAssetCopies', 'restoreInputAssetCopies', 'backfillEpochs', 'cancelMaintenance', 'backfillAssetSlices', 'recheckFailedSubmits',
-    'SignWithHsm', 'SignAndSubmitWithHsm', 'PauseWorker', 'ResumeWorker',
+    'SignWithHsm', 'SignAndSubmitWithHsm', 'GetHsmStatus', 'PauseWorker', 'ResumeWorker',
     'SubmitWalletJob', 'CancelJob', 'GetJobStatus', 'GetWorkerStatus', 'ResolveJob', 'ResolveSigningRequest', 'ResolveSubmission',
   ];
 

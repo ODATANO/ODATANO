@@ -452,16 +452,18 @@ export class CardanoWalletWorker {
     job: WalletJobRow,
     tx: { txHash: string; signedTxCbor: string; buildId: string | null; attempt: number },
   ): Promise<void> {
-    let submittedHash: string;
+    let answered: string;
     try {
-      submittedHash = await this.submitWithAlreadyKnownTolerance(tx.signedTxCbor);
+      answered = await this.submitWithAlreadyKnownTolerance(tx.signedTxCbor);
     } catch (err) {
       logger.error(`Job ${job.ID}: submit failed for tx ${tx.txHash}, job stays submitting for chain reconciliation:`, err);
       return;
     }
+    // The hash of the stored bytes names the transaction. A backend's answer never replaces it.
+    if (answered !== tx.txHash) logger.warn(`Job ${job.ID}: the backend answered ${JSON.stringify(String(answered).slice(0, 80))} for tx ${tx.txHash}`);
 
-    await this.adoptSubmitted(job, submittedHash, tx.signedTxCbor, tx.buildId);
-    logger.info(`Job ${job.ID} (wallet ${job.walletId}, kind ${job.kind}): submitted as ${submittedHash} (attempt ${tx.attempt})`);
+    await this.adoptSubmitted(job, tx.txHash, tx.signedTxCbor, tx.buildId);
+    logger.info(`Job ${job.ID} (wallet ${job.walletId}, kind ${job.kind}): submitted as ${tx.txHash} (attempt ${tx.attempt})`);
   }
 
   /** submitting → submitted + hand to the confirmation tracker. */

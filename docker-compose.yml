@@ -62,10 +62,10 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: ${VERSION:-0.1.0}
+        VERSION: ${VERSION:-dev}
         BUILD_DATE: ${BUILD_DATE}
         VCS_REF: ${VCS_REF}
-    image: odatano:${VERSION:-0.1.0}
+    image: odatano:${VERSION:-dev}
     container_name: odatano-service
     ports:
       - "127.0.0.1:4004:4004"

@@ -56,6 +56,18 @@ ODATANO serves Cardano chain data and transaction building as **OData V4** servi
 | `CardanoIndexerService` | `/odata/v4/cardano-indexer` | `Read` for the status, `Admin` for the actions |
 | `CardanoWorkerService` | `/odata/v4/cardano-worker` | `Transact`, `Admin` to pause and resume |
 | `CardanoAgentService` | `/odata/v4/cardano-agent` | `Admin` for the administration calls |
+| `CardanoBackendService` | `/odata/v4/cardano-backend` | `Read`, and `Transact` to evaluate and submit |
+
+`CardanoBackendService` serves another ODATANO instance that uses this one as its `odatano` backend, see
+[Backend Configuration](BACKEND_CONFIGURATION.md). Every operation is an action, called with POST. It
+answers in the shape of a provider, as a JSON string in `value`.
+
+| Group | Actions | Role |
+|---|---|---|
+| Blocks and transactions | `GetTransaction`, `GetTransactionsBatch`, `GetTransactionMetadata`, `GetBlock`, `GetBlockByHeight`, `GetNextBlocks`, `GetBlockTransactions`, `GetLatestBlock`, `GetCurrentSlot`, `GetEpoch`, `GetLatestEpoch` | `Read` |
+| Addresses and UTxOs | `GetAddress`, `GetAddressUtxos`, `GetAddressTransactions`, `GetAddressTransactionHashes`, `GetCredentialUtxos`, `IsUtxoUnspent`, `GetUnspentOutputs` | `Read` |
+| Stake, governance, assets, network | `GetAccount`, `IsRewardAccountRegistered`, `GetPool`, `GetPoolIds`, `GetPools`, `GetDrep`, `GetDrepIds`, `GetDreps`, `GetAssetInfo`, `GetAssetHistory`, `GetNetworkInformation`, `GetProtocolParameters` | `Read` |
+| Transactions in flight | `EvaluateTransaction`, `SubmitTransaction` | `Read` and `Transact` |
 
 ### Base URL
 
@@ -84,7 +96,12 @@ The paths in this section are relative to `/odata/v4/cardano`. An entity set is 
 called with POST and a JSON body.
 
 A read by key, such as `Blocks('<hash>')`, fetches the row from a backend when the database does not hold
-it. A read without a key returns the stored rows.
+it. A read without a key returns the stored rows, with these exceptions:
+
+- `NetworkInformation` fetches its row when it is missing or expired.
+- `LedgerProtocolParameters` fetches the current parameters when its row is missing or older than 5 minutes.
+- `AddressUTxOs`, `AddressAssets` and `AddressTransactions` fetch an address that the read names, see
+  [Addresses & Assets](#addresses--assets).
 
 ### Network Information
 
@@ -267,9 +284,10 @@ or the [crawler-fed UTxO set](CRAWLER_GUIDE.md#crawler-fed-utxo-set-balances-wit
 - With Ogmios as the only backend and no crawled UTxO set, the UTxOs are fetched without an address row. An
   address that holds no UTxO is then asked at the node on every read.
 
-**Datum filter.** `contains(utxodata_inlineDatum, '<hex>')` matches a byte string only up to 64 bytes.
-Plutus data CBOR splits a longer byte string into chunks of 64 bytes, so its hex is not contiguous. The same
-holds for `utxo_inlineDatum` on `LedgerUTxOs`.
+**Datum filter.** On `AddressUTxOs`, `contains(utxodata_inlineDatum, '<hex>')` matches a byte string only
+up to 64 bytes. Plutus data CBOR splits a longer byte string into chunks of 64 bytes, so its hex is not
+contiguous. `LedgerUTxOs` takes no `contains`: it is one of the large entity sets, and a function in
+`$filter` is refused there with 400 `ODATANO_QUERY_NOT_INDEXED`, also next to an `eq` filter.
 
 **Payment credential.** Every UTxO row carries `paymentCredential`: the payment key hash or script hash of
 its address, 28 bytes as hex. The rows are `TransactionOutputs.utxo`, `TransactionInputs.utxoData`,
@@ -637,9 +655,10 @@ curl -X POST http://localhost:4004/odata/v4/cardano-transaction/SubmitTransactio
 | `GetTransactionBuildsByAddress` | List the builds of an address |
 | `SubmitTransaction` | Submit a transaction built here |
 | `SubmitSignedTransaction` | Submit a transaction built elsewhere |
-| `CheckSubmissionStatus` | Read the state of a submission (bound to `TransactionSubmissions`) |
+| `CheckSubmissionStatus` | Mark a `submitted` submission `confirmed` once its transaction is 3 blocks deep. A submission in any other status answers 409 (bound to `TransactionSubmissions`) |
+| `ResolveSubmission` | Decide an `unresolved` submission as `confirmed` or `failed`. Needs `Admin` |
 | `DeriveScriptAddress` | Apply optional parameters to a validator script; returns its address and script hash |
-| `ExtractPaymentKeyHash` | Return the payment credential of an address |
+| `ExtractPaymentKeyHash` | Return the payment key hash of an address. An address with a script payment credential is a 400 |
 
 The [Transaction Workflow Guide](TRANSACTION_WORKFLOW.md) describes the parameters.
 
@@ -717,9 +736,10 @@ Two ways to avoid it:
 
 - Pass `deferSubmit: true`. The signature is verified and the signing request is claimed on your
   transaction, so a bad signature still fails your request. The action answers at once with the
-  transaction hash and status `pending`. The transaction is sent after your commit; if your request
-  rolls back, nothing is sent. Read the outcome from the signing request (`GetSigningRequest`) or the
-  submission (`CheckSubmissionStatus`).
+  transaction hash and status `pending`, without a submission `id`. The transaction is sent after your
+  commit; if your request rolls back, nothing is sent. Read the outcome from the signing request
+  (`GetSigningRequest`), or read the `TransactionSubmissions` row of the transaction hash. That row is
+  written once the node or the chain has the transaction.
 - Or call the action while your handler holds no database connection: before its first database
   statement, or after reading in a transaction of its own (`cds.tx(…)`) that has committed.
 
@@ -735,6 +755,7 @@ Two ways to avoid it:
 | `VerifyDataSignature` | Verify a CIP-30 `signData` message signature, for a wallet login; no transaction |
 | `SignWithHsm` | Sign with the HSM; returns the signing request |
 | `SignAndSubmitWithHsm` | Sign with the HSM and submit in one step |
+| `ResolveSigningRequest` | Decide an `unresolved` signing request as `confirmed` or `failed`. Needs `Admin` |
 | `GetHsmStatus` | HSM connection and key information |
 
 ### Signing Methods Supported
@@ -873,6 +894,7 @@ The [Security Guide](SECURITY_GUIDE.md#hsm-pkcs11-integration) describes the HSM
 | `submitted` | Transaction submitted to the network |
 | `expired` | Still `pending` 30 minutes after it was created |
 | `failed` | The signature did not verify, or the node refused the transaction |
+| `unresolved` | The transaction can no longer land and nothing shows whether it did. An Admin decides it with `ResolveSigningRequest` |
 
 The [Transaction Workflow Guide](TRANSACTION_WORKFLOW.md) has the complete flow.
 
@@ -893,6 +915,10 @@ and metadata. A query on that range is answered from the database.
 The crawler is off until `CRAWLER_ENABLED=true` and a start block are set. The
 [Crawler Guide](CRAWLER_GUIDE.md) has the settings, what the crawl stores, the backfills and the operation
 of a crawled database.
+
+`CardanoIndexerService` also answers two probes, with or without the crawler. `getLiveness()` and
+`getReadiness()` are functions, called with GET, and need no login. `getLiveness()` answers 200 while the
+process runs. `getReadiness()` answers 200 when the instance can serve requests and 503 otherwise.
 
 ---
 
@@ -940,9 +966,15 @@ Content-Type: application/json
 ```
 
 `requestJson` is a JSON object with the payload of the matching `Build*` action of the transaction
-service, for example `assetsJson`, `mintActionsJson`, `metadataJson` or the Plutus spend fields. It is
-checked like the `Build*` action, and a wrong field is a 400 at once. `senderAddress` and `changeAddress`
-are always replaced by the wallet's address. The answer carries the `jobId` at once.
+service, for example `assetsJson`, `mintActionsJson`, `metadataJson` or the Plutus spend fields.
+`senderAddress` and `changeAddress` are always replaced by the wallet's address. The answer carries the
+`jobId` at once.
+
+- The call checks that `requestJson` is a JSON object within the size and nesting limits of a JSON
+  parameter, that `notBefore` is a timestamp and that `idempotencyKey` has at most 100 characters. For a
+  `submitSigned` job it also checks the signed bytes. A fault there is a 400 at once.
+- The build fields are checked when the worker builds, the way the `Build*` action checks them. A wrong
+  build field ends the job as `failed`, with the reason in `errorCode` and `errorMessage`.
 
 A `submitSigned` job takes `signedTxCbor`. The transaction must carry an expiry (TTL) at most 24 hours
 ahead; without one the job is refused with 400.
@@ -963,15 +995,19 @@ array in the form `BuildPlutusTransaction` uses, with at most 150 entries:
 
 ```http
 GET  /odata/v4/cardano-worker/GetJobStatus(jobId=<uuid>)   # function: GET, parameter in the URL
-GET  /odata/v4/cardano-worker/GetJobStatus(jobId=<uuid>,waitMs=25000)   # answers when the job is confirmed, failed or cancelled
+GET  /odata/v4/cardano-worker/GetJobStatus(jobId=<uuid>,waitMs=25000)   # answers when the job is confirmed, failed, cancelled or unresolved, or when the time is up
 POST /odata/v4/cardano-worker/CancelJob        # pending jobs only
 GET  /odata/v4/cardano-worker/GetWorkerStatus()            # running, wallets, executing, awaitingConfirmation, pendingJobs
 POST /odata/v4/cardano-worker/PauseWorker      # Admin
 POST /odata/v4/cardano-worker/ResumeWorker     # Admin
 ```
 
+`PauseWorker` stops the worker of the instance that answers the call; queued jobs stay `pending`. Another
+instance with the worker enabled keeps executing them, and a restart of the process starts the worker again.
+
 **Job states:** `pending → building → submitting → submitted → confirmed`. A job can also end as `failed`,
-with `errorCode` set, or as `cancelled`.
+with `errorCode` set, or as `cancelled`. A job whose outcome the chain no longer shows is `unresolved`
+until an Admin decides it with `ResolveJob`.
 
 - A failure that may pass, such as a provider outage, a rate limit or an HSM hiccup, is retried with
   growing delays up to `maxAttempts`.
@@ -1090,8 +1126,8 @@ the roles `agent-grant`, `Read`, `Transact` and `Sign`, never `Admin`, so every 
 | `GetGrantStatus()` | the token | What the grant allows and how much of today's budget is left |
 | `GetGrantUsage(grantId, since, until)` | Admin, or the token for its own grant | Admitted calls per service and action, over at most 366 days |
 
-The four Admin calls share the hourly limit. `UpdateAgentGrant` and `RotateAgentGrantToken` answer 409
-`GRANT_REVOKED` for a revoked grant.
+The four Admin calls share the hourly limit. `UpdateAgentGrant` answers 409 `GRANT_REVOKED` for a revoked
+grant and 404 for an unknown one. `RotateAgentGrantToken` answers 404 in both cases.
 
 **What a token may call.** Reads and compute-only actions are always allowed. An action on the allow list
 costs one unit of the budget per UTC day. Everything else is a 403.
@@ -1099,7 +1135,7 @@ costs one unit of the budget per UTC day. Everything else is a 403.
 - Allow-list entries name `Service.operation`, for example `CardanoTransactionService.SubmitTransaction`.
   A name without a service in a new grant means the transaction or sign service, never
   `CardanoBackendService`. Answers list the qualified names.
-- Grants stored by rc.50 keep their meaning: the upgrade qualifies their lists, and a stored
+- Grants stored with names without a service keep their meaning: the upgrade qualifies their lists, and a stored
   `SubmitTransaction` covers the transaction and the backend service.
 - A grant can allow: the `Build*` actions, `SetCollateral`, `CreateSigningRequest`, `VerifySignature`,
   `SubmitTransaction`, `SubmitSignedTransaction`, `SubmitVerifiedTransaction`, `CheckSubmissionStatus`,

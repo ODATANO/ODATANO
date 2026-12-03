@@ -47,7 +47,6 @@ const CONFIGS: BackendConfig[] = [
       BACKENDS: "koios",
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       OGMIOS_URL: "",
-      TX_BUILDERS: "buildooor",
     },
   },
   {
@@ -56,7 +55,6 @@ const CONFIGS: BackendConfig[] = [
       BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      TX_BUILDERS: "buildooor",
     },
   },
 ];

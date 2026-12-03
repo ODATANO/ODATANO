@@ -1,6 +1,7 @@
 /**
  * Stored sums on the real model in an in-memory SQLite: supply per unit (srv/blockchain/asset-supply.ts)
- * with its first computation, counting and rollback, and the first computation of the UTxO set total.
+ * with its first computation, counting and rollback, and the first computation and the check of the
+ * UTxO set total.
  */
 import cds from '@sap/cds';
 import type { Transaction as CapTransaction } from '@sap/cds';
@@ -8,7 +9,8 @@ import path from 'path';
 import {
   applyBlockAssetSupply, assetSupplyHeight, computeAssetSupply, lowerAssetSupplyHeight, readAssetSupply, undoAssetSupply,
 } from '../../srv/blockchain/asset-supply';
-import { computeUtxoSetLovelace } from '../../srv/blockchain/ledger-state';
+import { computeUtxoSetLovelace, utxoSetLovelaceDrift } from '../../srv/blockchain/ledger-state';
+import { addUtxoSetLovelace } from '../../srv/blockchain/crawler/sync-state';
 
 const { SELECT, INSERT, DELETE, UPSERT } = cds.ql;
 const HISTORY = 'odatano.cardano.AssetHistory';
@@ -149,5 +151,44 @@ describe('computeUtxoSetLovelace', () => {
 
   it('writes 0 for an empty set', async () => {
     expect(await computeUtxoSetLovelace(db())).toBe('0');
+  });
+});
+
+describe('utxoSetLovelaceDrift', () => {
+  const setTotal = (value: string | null) => cds.run(cds.ql.UPDATE.entity(STATE).set({ utxoSetLovelace: value }).where({ ID: 'SINGLETON' }));
+  const total = async () => String((await cds.run(SELECT.one.from(STATE).columns('utxoSetLovelace')) as { utxoSetLovelace: unknown }).utxoSetLovelace);
+
+  beforeEach(async () => {
+    await cds.run(INSERT.into(ADDRESSES).entries([
+      { address: 'addr_test1a', totalLovelace: '5000000', utxoCount: 1 },
+      { address: 'addr_test1b', totalLovelace: '700', utxoCount: 1 },
+    ]));
+  });
+
+  it('is the address sums minus the stored total, in both directions', async () => {
+    await setTotal('5000700');
+    expect(await utxoSetLovelaceDrift(db())).toBe(0n);
+    await setTotal('5000699');
+    expect(await utxoSetLovelaceDrift(db())).toBe(1n);
+    await setTotal('6000700');
+    expect(await utxoSetLovelaceDrift(db())).toBe(-1000000n);
+  });
+
+  it('is null without a stored total', async () => {
+    await setTotal(null);
+    expect(await utxoSetLovelaceDrift(db())).toBeNull();
+  });
+
+  it('still corrects the total after a block changed both sides', async () => {
+    await setTotal('5000000');
+    const drift = await utxoSetLovelaceDrift(db());
+
+    // a block that commits after the check read its values
+    await cds.run(UPSERT.into(ADDRESSES).entries({ address: 'addr_test1c', totalLovelace: '40', utxoCount: 1 }));
+    await addUtxoSetLovelace(db(), 40n);
+    await addUtxoSetLovelace(db(), drift!);
+
+    expect(await total()).toBe('5000740');
+    expect(await utxoSetLovelaceDrift(db())).toBe(0n);
   });
 });

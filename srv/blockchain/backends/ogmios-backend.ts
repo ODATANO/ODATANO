@@ -219,7 +219,7 @@ export function mapOgmiosEpochState(raw: OgmiosEpochStateRaw): EpochLedgerState 
       hex: d.id,
       amount: ogmiosValueToLovelaceString(d.stake),
       hasScript: d.from === 'script',
-      lastActiveEpoch: 0,
+      lastActiveEpoch: null,
       expired: typeof mandate === 'number' && mandate < raw.epoch,
       retired: false,
       deposit: d.deposit ? ogmiosValueToLovelaceString(d.deposit) : null,
@@ -612,7 +612,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
         amount: ogmiosValueToLovelaceString(drep.stake),
         hasScript: isScript || drep.from === 'script',
         // Ogmios reports the mandate expiry epoch, not the last activity.
-        lastActiveEpoch: 0,
+        lastActiveEpoch: null,
         expired: typeof mandateEpoch === 'number' && mandateEpoch < Number(currentEpoch),
         retired: false,
       };
@@ -626,7 +626,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
     }, this.name);
   }
 
-  /** Total supply is max supply minus reserves. Circulating, locked and stake totals stay '0'. */
+  /** Total supply is max supply minus reserves. Circulating, locked and stake totals stay null. */
   async getNetworkInformation(): Promise<NetworkInformation> {
     return handleBackendRequest(async () => {
       await this.ensureConnected();

@@ -239,7 +239,7 @@ entity Pools : temporal {
 }
 
 @title      : 'Pool Epoch Snapshot Entity'
-@description: 'Stake-pool state as observed once per epoch by the chain crawler. Non-temporal: each row is a dated observation, not a cached slice, so the crawled range is a true time series. Written only when the crawler runs with epochSnapshots enabled, an enumerating backend (Koios) is configured, and the crawl is at the chain tip. The provider reports the pool set as it is now, so an epoch passed during a backfill is skipped rather than filled with current figures.'
+@description: 'Stake-pool state as observed once per epoch by the chain crawler. Non-temporal: each row is a dated observation, not a cached slice, so the crawled range is a true time series. Written only when the crawler runs with epochSnapshots enabled. With Ogmios a row is the ledger state at the first crawled block of the epoch that lies within the last k blocks of the node. Koios or another ODATANO reports the pool set as it is now, so a row is written only while the crawl is in the epoch of the chain tip, and an epoch passed during a backfill is skipped.'
 entity PoolEpochSnapshots {
 
         @title      : 'Pool Id (Key)'
@@ -263,7 +263,7 @@ entity PoolEpochSnapshots {
         snapshotHash   : Blake2b256;
 
         @title      : 'Source'
-        @description: 'Where the observation came from: ogmios (node ledger state at the snapshot block) or koios (provider, current state)'
+        @description: 'Where the observation came from: ogmios (node ledger state at the snapshot block), koios or odatano (provider, current state)'
         source         : String(10);
 
         @title      : 'Blocks Minted'
@@ -312,7 +312,7 @@ entity PoolEpochSnapshots {
 }
 
 @title      : 'Drep Epoch Snapshot Entity'
-@description: 'DRep state as observed once per epoch by the chain crawler. Non-temporal, tip-only, same reasoning as PoolEpochSnapshots.'
+@description: 'DRep state as observed once per epoch by the chain crawler. Non-temporal, written when PoolEpochSnapshots is.'
 entity DrepEpochSnapshots {
 
         @title      : 'Drep Id (Key)'
@@ -336,7 +336,7 @@ entity DrepEpochSnapshots {
         snapshotHash    : Blake2b256;
 
         @title      : 'Source'
-        @description: 'ogmios | koios, as on PoolEpochSnapshots'
+        @description: 'ogmios | koios | odatano, as on PoolEpochSnapshots'
         source          : String(10);
 
         @title      : 'Deposit'
@@ -360,7 +360,7 @@ entity DrepEpochSnapshots {
         hasScript       : Boolean;
 
         @title      : 'Last Active Epoch'
-        @description: 'Epoch number of last activity'
+        @description: 'Epoch number of last activity; empty where the backend reports none'
         lastActiveEpoch : Integer;
 
         @title      : 'Retired'
@@ -393,7 +393,7 @@ entity EpochLedgerSnapshots {
         snapshotHash          : Blake2b256;
 
         @title      : 'Source'
-        @description: 'ogmios | koios'
+        @description: 'ogmios | koios | odatano'
         source                : String(10);
 
         @title      : 'Treasury'
@@ -711,7 +711,7 @@ entity Dreps : temporal {
         hasScript       : Boolean;
 
         @title      : 'Last Active Epoch'
-        @description: 'Epoch number of last activity'
+        @description: 'Epoch number of last activity; empty where the backend reports none'
         lastActiveEpoch : Integer;
 
         @title      : 'Retired'
@@ -865,7 +865,7 @@ entity Accounts : temporal {
         active             : Boolean;
 
         @title      : 'Last Active Epoch'
-        @description: 'Epoch number of last activity'
+        @description: 'Epoch number of last activity; empty where the backend reports none'
         activeEpoch        : Integer;
 
         @title      : 'Controlled Amount'
@@ -2310,7 +2310,7 @@ entity CardanoReorgLog {
 }
 
 // -----------------------------------------------------
-// Wallet Worker / Job Engine (v2.1)
+// Wallet Worker / Job Engine
 // -----------------------------------------------------
 
 @title      : 'Cardano Worker Wallets'

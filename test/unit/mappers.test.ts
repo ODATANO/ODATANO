@@ -935,4 +935,12 @@ describe('mapError', () => {
       status: 404, code: 'ODATANO_NOT_FOUND', message: '[ODATANO_NOT_FOUND] SubmitTransaction: no such build', target: 'buildId',
     });
   });
+
+  it('answers any other error as 500 ODATANO_INTERNAL_ERROR without its text', () => {
+    const reject = vi.fn();
+    mapError({ reject } as never, new Error('relation "blocks" does not exist'), 'GetBlockByHash');
+    expect(reject).toHaveBeenCalledWith({
+      status: 500, code: 'ODATANO_INTERNAL_ERROR', message: '[ODATANO_INTERNAL_ERROR] GetBlockByHash: An internal error occurred',
+    });
+  });
 });

@@ -40,12 +40,30 @@ Run the crawler on PostgreSQL. It has not been tested on SAP HANA, and SQLite is
     "startSlot": 12345678,
     "startBlockHash": "abc...",
     "source": "auto",            // "ogmios" = chain-sync, "pagination" = Koios or another ODATANO, "auto" = chain-sync when available
-    "confirmationDepth": 3        // stay this many blocks behind the tip
+    "confirmationDepth": 3        // pagination stays this many blocks behind the tip
   }
 }}}
 ```
 
-- The crawler starts with the server and resumes at its cursor after a restart.
+| Key | Environment variable | Default | Meaning |
+|---|---|---|---|
+| `enabled` | `CRAWLER_ENABLED` | `false` | Run the crawler |
+| `startSlot` | `CRAWLER_START_SLOT` | none | Slot of the start block. Required when enabled |
+| `startBlockHash` | `CRAWLER_START_HASH` | none | Hash of the start block, 64 hex characters. Required when enabled |
+| `startHeight` | `CRAWLER_START_HEIGHT` | none | Height of the start block. Optional. With it, progress and rollback depth are known from the first block on |
+| `source` | `CRAWLER_SOURCE` | `auto` | `ogmios`, `pagination` or `auto` |
+| `confirmationDepth` | `CRAWLER_CONFIRMATION_DEPTH` | `3` | Blocks a crawl on pagination stays behind the tip, 0 to 2160. Chain-sync follows the tip and rolls back on a fork |
+| `batchSize` | `CRAWLER_BATCH_SIZE` | `20` | Blocks a crawl on pagination asks for per round, 1 to 100 |
+| `pollIntervalMs` | `CRAWLER_POLL_INTERVAL_MS` | `20000` | Wait of a crawl on pagination at the tip and after a failed round, 1000 to 3600000 |
+
+A key in the plugin configuration wins over its environment variable. The settings of the sections below
+are named with theirs.
+
+- The crawler starts with the server and resumes at its cursor after a restart. The start block is used
+  only while the database holds no cursor.
+- A crawler that starts sets `syncStatus` to `syncing`. On chain-sync it turns `synced` as soon as the
+  stream is open and the node has no block beyond the cursor. Otherwise it turns `synced` once the crawl
+  is at the tip again. A status of `error` stays until a block is stored.
 - Ogmios chain-sync is the preferred source: it reports rollbacks itself. Pagination over Koios or another
   ODATANO is the fallback.
 - With `source: auto`, a crawl on pagination retries chain-sync every 30 seconds and hands over when it
@@ -78,7 +96,22 @@ POST /odata/v4/cardano-indexer/pauseCrawler     # Admin
 POST /odata/v4/cardano-indexer/resumeCrawler    # Admin
 ```
 
-`getStatus()` is a function: call it with GET.
+`getStatus()` is a function: call it with GET. Numbers come back as text.
+
+| Field | Meaning |
+|---|---|
+| `running` | A crawler holds the lease, in this process or another instance |
+| `syncStatus` | `stopped`, `syncing`, `synced` or `error` |
+| `source` | `chain-sync` or `pagination` for the crawler of this process, `null` when it does not crawl |
+| `lastSlot`, `lastHeight` | The cursor: the last block stored |
+| `tipHeight`, `syncProgress` | The chain tip the crawler last saw, and the cursor height as a percentage of it |
+| `consecutiveErrors` | Failed rounds in a row. The crawler halts at 10 |
+| `lastIndexedAt` | When the last block was stored |
+| `stalled` | `true` when the crawler holds the lease and has stored no block for 10 minutes |
+| `nodeBehindSince` | Since when chain-sync waits for a node behind the cursor, else `null` |
+| `utxoSet` | `enabled`, `status`, `anchorSlot`, `anchorHash`, `importedAt`, `error` |
+| `epochSnapshots` | `enabled`, `source`, `lastEpoch`, `lastSource`, `lastSlot`, `accounts`, `lastAccountEpoch`, `lastAccountCount` |
+| one entry per backfill | See [Backfills](#backfills) |
 
 ## What the crawl fills beyond blocks and transactions
 
@@ -99,11 +132,15 @@ The crawler also fills the tables an analysis needs:
   "assetHistory": true,        // mint and burn rows, derived from the block, no backend call
   "assetCatalogue": "bare",    // "off", "bare" (no backend call) or "enrich" (adds registry name, ticker, decimals)
   "assetEnrichRate": 2,        // units per second, "enrich" only
-  "epochSnapshots": false,     // pool and DRep snapshots: Ogmios (node ledger) or Koios
+  "epochSnapshots": false,     // pool and DRep snapshots: Ogmios (node ledger), Koios or another ODATANO
   "accountSnapshots": false,   // reward accounts with the epoch snapshot: Ogmios, needs epochSnapshots
   "certificates": false        // certificates and withdrawals: Ogmios chain-sync or Koios
 }
 ```
+
+The environment variables are `CRAWLER_ASSET_HISTORY`, `CRAWLER_ASSET_CATALOGUE`,
+`CRAWLER_ASSET_ENRICH_RATE` (1 to 20), `CRAWLER_EPOCH_SNAPSHOTS`, `CRAWLER_ACCOUNT_SNAPSHOTS` and
+`CRAWLER_CERTIFICATES`.
 
 - The two defaults cost no backend call. Both are derived from data the crawler already holds.
 - `"enrich"` and `epochSnapshots` ask a backend and are therefore off by default.
@@ -113,8 +150,8 @@ The crawler also fills the tables an analysis needs:
 
 ## Epoch snapshots
 
-`epochSnapshots` (`CRAWLER_EPOCH_SNAPSHOTS`, off) needs Ogmios or Koios, the backends that can list every
-pool and DRep.
+`epochSnapshots` (`CRAWLER_EPOCH_SNAPSHOTS`, off) needs a backend that can list every pool and DRep:
+Ogmios, Koios or another ODATANO. Ogmios is used when it is configured.
 
 With Ogmios:
 
@@ -132,11 +169,12 @@ With Ogmios:
 - The node's live view has no active stake. `activeStake` of epoch E is the live stake that the snapshot of
   epoch E-1 recorded at its first block. The first Ogmios snapshot therefore leaves it empty.
 
-With Koios alone:
+With Koios or another ODATANO, and no Ogmios:
 
-- Koios reports the pool and DRep set as it is now. An epoch is recorded only while the crawl is at the
-  chain tip.
+- The provider reports the pool and DRep set as it is now. An epoch is recorded only while the crawl is in
+  the epoch of the chain tip.
 - An epoch the crawler passes while it catches up is skipped. It is not filled with today's numbers.
+- Rows carry `source` `koios` or `odatano`.
 
 On both:
 
@@ -243,10 +281,12 @@ The kinds include `stake_registration`, `stake_deregistration`, `pool_delegation
 - The knob costs no extra request. Ogmios chain-sync delivers certificates with the block, and Koios
   returns them in the `/tx_info` call the crawl makes anyway.
 - On a crawl whose source reports neither, the tables stay empty and the crawler logs a warning once.
-- The current pool or DRep of a stake key is its newest `pool_delegation` or `vote_delegation` row:
+- The current pool or DRep of a stake key is its newest `pool_delegation` or `vote_delegation` row. The
+  filter names the stake key alone, because `kind` is not indexed. A stake key has few rows; take the
+  first one of the wanted kind:
 
 ```
-GET /odata/v4/cardano/TransactionCertificates?$filter=stakeAddress eq 'stake_test1…' and kind eq 'pool_delegation'&$orderby=tx/slot desc&$top=1
+GET /odata/v4/cardano/TransactionCertificates?$filter=stakeAddress eq 'stake_test1…'&$orderby=tx/slot desc
 ```
 
 ## Inputs, redeemers and datums
@@ -301,7 +341,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 | `backfillMetadataPositions(fromSlot, toSlot)` | `txSeq` of `TransactionMetadata` rows whose position is empty or differs | none | `metadataBackfill` |
 | `backfillEpochs()` | block count, transaction count, fees, block times and `final` of crawled epochs | none | `epochBackfill` |
 | `backfillAssetSlices()` | policy id, hex name, decoded name and fingerprint of every stored asset row | none | `sliceBackfill` |
-| `recheckFailedSubmits()` | `submitted` again for a failed submission or signing request whose transaction is on chain with passing scripts, with a `resolution` note | the crawled chain, then a transaction lookup | `failedRecheck` |
+| `recheckFailedSubmits()` | `submitted` again for a failed submission, signing request or wallet job whose transaction is on chain with passing scripts, with a `resolution` note. Of the wallet jobs it reads those failed as `TX_DROPPED` or `SUBMIT_REJECTED` | the crawled chain, then a transaction lookup | `failedRecheck` |
 
 **`backfillCertificates`.** Turn `certificates` on first, so new blocks carry the rows. Then run the
 backfill once for the range crawled before:
@@ -468,10 +508,11 @@ start.
 # 1. crawl to the tip, then pause
 POST /odata/v4/cardano-indexer/pauseCrawler
 
-# 2a. preview / preprod — acquire the set at the crawler cursor from the box's own node
+# 2a. a small chain, such as a local test network: acquire the set at the crawler cursor from the node
 POST /odata/v4/cardano-indexer/importUtxoSet   { "source": "ogmios" }
 
-# 2b. mainnet — dump with cardano-cli (the whole-set Ogmios query is memory-heavy there)
+# 2b. preview, preprod and mainnet: dump with cardano-cli, because the whole-set Ogmios query needs
+#     too much memory there. On a test network pass --testnet-magic <n> in place of --mainnet.
 cardano-cli query tip --mainnet                        # note slot + hash
 cardano-cli query utxo --mainnet --whole-utxo --out-file utxo.json
 cardano-cli query tip --mainnet                        # same hash? then the anchor is valid
@@ -533,8 +574,8 @@ GET /odata/v4/cardano/LedgerUTxOs?$filter=address eq 'addr_test1…' and spentTx
 GET /odata/v4/cardano/LedgerAccounts('stake_test1…')?$expand=addresses
 ```
 
-- The set is as fresh as the crawl: `confirmationDepth` blocks behind the tip. A caller who needs the
-  mempool view keeps using `GetUTxOsByAddress`.
+- The set is as fresh as the crawl: at the tip on chain-sync, `confirmationDepth` blocks behind it on
+  pagination. A caller who needs the mempool view keeps using `GetUTxOsByAddress`.
 - Ogmios and Koios report whether a script failed (phase 2): Ogmios through `spends`, Koios through
   `valid_contract` with its collateral inputs and output. A transaction with a failed script
   consumes its collateral and produces only the collateral return, on every path.
@@ -552,7 +593,7 @@ stays.
 | `Pools.blocksMinted` | all crawled `Blocks` of the pool | crawler at the tip, crawl started at or before the first Shelley slot |
 | `Accounts.controlledAmount` | `LedgerAccounts.controlledAmount` + the reward balance | crawler at the tip, UTxO set `active` |
 | `Accounts` → `Address` | `LedgerAddresses` of the stake key with their unspent `LedgerUTxOs`. Also on Ogmios alone, whose account has no address list | crawler at the tip, UTxO set `active` |
-| `NetworkInformation.circulatingSupply` | `SyncState.utxoSetLovelace`: the lovelace over the unspent `LedgerUTxOs`, set by the import, moved by every applied or rolled-back block and recomputed at every crawler start before the first block | crawler at the tip, UTxO set `active`, `utxoSetLovelace` not null |
+| `NetworkInformation.circulatingSupply` | `SyncState.utxoSetLovelace`: the lovelace over the unspent `LedgerUTxOs`, set by the import and moved by every applied or rolled-back block. Every crawler start compares it with the address sums while the crawl runs and corrects a difference | crawler at the tip, UTxO set `active`, `utxoSetLovelace` not null |
 | `GetUTxOsByCredential` | addresses from `LedgerAddresses.paymentCredential`, their unspent `LedgerUTxOs` checked at the node by output reference | crawler at the tip, UTxO set `active`, credential column filled |
 | `Addresses`, `GetAddressByBech32`, `GetAssetsByAddress`, `GetUTxOsByAddress` | the unspent `LedgerUTxOs` of the address checked at the node by output reference, balance summed over them, type and stake address decoded from the address | crawler at the tip, UTxO set `active` |
 | `GetLatestTransactionsByAddress`, `AddressTransactions` | outputs the address received and spent since the anchor, net amounts per transaction | crawler at the tip, UTxO set `active`; addresses older than the anchor ask a provider when fewer than `limit` crawled transactions exist |
@@ -677,7 +718,8 @@ then answers a lookup the database misses with 404 and does not ask Koios or ano
 - The same answers apply without the knob when no configured backend can serve the lookup at all, as on a
   deployment with Ogmios alone. A miss is then a 404 and not a 503.
 - Two gaps remain. Blocks and transactions of the Byron era, on mainnet and preprod before Shelley, are not
-  in the database. Neither are those of the last `confirmationDepth` blocks. Both answer 404.
+  in the database. Neither are those of the last `confirmationDepth` blocks of a crawl on pagination. Both
+  answer 404.
 
 **Notes.** Ogmios needs a synced cardano-node; a
 [Mithril](https://docs.cardano.org/developer-resources/scalability-solutions/mithril) bootstrap shortens

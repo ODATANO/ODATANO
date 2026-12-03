@@ -172,6 +172,27 @@ export async function tryAcquireCrawlerLease(
   return tryAcquireLease(db, crawlerLease(), owner, { now, ttlMs });
 }
 
+// A crawler that starts has stored no block yet, so 'stopped' or 'synced' on the cursor belongs to
+// the crawler before it. 'error' stays until a block is stored.
+export async function markCrawlerStarted(db: CapTransaction, leaseOwner?: string): Promise<void> {
+  await db.run(UPDATE.entity(CardanoSyncState).set({ syncStatus: 'syncing' })
+    .where({ ID: SINGLETON_ID, syncStatus: { '!=': 'error' }, ...(leaseOwner ? { leaseOwner } : {}) }));
+}
+
+// The stream opened at the cursor and the node has no block beyond it. Only 'syncing' turns
+// 'synced': 'error' and a node behind the cursor wait for a stored block. False means lease lost.
+export async function markSyncedAtTip(
+  db: CapTransaction,
+  tip: { slot: number; height?: number },
+  leaseOwner?: string,
+): Promise<boolean> {
+  if (leaseOwner && !(await renewCrawlerLease(db, leaseOwner))) return false;
+  await db.run(UPDATE.entity(CardanoSyncState)
+    .set({ syncStatus: 'synced', tipSlot: tip.slot, ...(tip.height !== undefined ? { tipHeight: tip.height } : {}) })
+    .where({ ID: SINGLETON_ID, syncStatus: 'syncing', nodeBehindSince: null }));
+  return true;
+}
+
 /** Renew the lease inside every crawler write transaction, so a former leader cannot write after a takeover. */
 export async function renewCrawlerLease(
   db: CapTransaction,

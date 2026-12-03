@@ -9,7 +9,7 @@ import { chunk, IN_CHUNK } from '../../utils/collections';
 import { EPOCH_CONFIG_BY_NETWORK } from '../../utils/const';
 import { epochOfSlot } from '../../utils/epoch-slots';
 import { emitBlockIndexed, emitReorg } from './hooks';
-import { computeUtxoSetLovelace, undoLedgerForTransactions } from '../ledger-state';
+import { computeUtxoSetLovelace, undoLedgerForTransactions, utxoSetLovelaceDrift } from '../ledger-state';
 import { assetSupplyHeight, computeAssetSupply, lowerAssetSupplyHeight, undoAssetSupply } from '../asset-supply';
 import { deleteTransactionRows, type TxKey } from '../transaction-rows';
 import {
@@ -41,6 +41,9 @@ import {
   setSyncStatus,
   recordError,
   tryAcquireCrawlerLease,
+  markCrawlerStarted,
+  markSyncedAtTip,
+  addUtxoSetLovelace,
   renewCrawlerLease,
   type SyncCursor,
   releaseCrawlerLease,
@@ -155,6 +158,8 @@ export class CardanoCrawler {
   private chainSyncRecovered = false;
   /** The detached ingest pipeline. stop() awaits it so teardown never races it. */
   private pipeline: Promise<void> | null = null;
+  /** The check of the UTxO set total that runs next to the crawl. It never rejects. */
+  private totalCheck: Promise<void> | null = null;
   /** Resolver that cancels a pending poll sleep (set while sleeping). */
   private wake: (() => void) | null = null;
   /** Cancellers for backend waits, so shutdown is not held hostage by their timeout. */
@@ -242,11 +247,18 @@ export class CardanoCrawler {
 
     if (this.leaseOwner) {
       const leaseOwner = this.leaseOwner;
-      this.leaseHeld = await cds.tx((tx) => tryAcquireCrawlerLease(tx, leaseOwner));
+      // One transaction, so a status left as 'synced' is never read together with the new lease.
+      this.leaseHeld = await cds.tx(async (tx) => {
+        if (!(await tryAcquireCrawlerLease(tx, leaseOwner))) return false;
+        await markCrawlerStarted(tx, leaseOwner);
+        return true;
+      });
       if (!this.leaseHeld) {
         logger.info('Crawler start skipped: another instance owns the DB lease or the cluster is paused.');
         return;
       }
+    } else {
+      await cds.tx((tx) => markCrawlerStarted(tx));
     }
 
     this.running = true;
@@ -289,7 +301,10 @@ export class CardanoCrawler {
 
     // A pipeline crash must show on the cursor, or the crawler looks healthy while idle.
     // The sums run inside the pipeline, so a long first computation never delays the server start.
-    this.pipeline = this.computeMissingSums(cursor).then(() => this.runIngestPipeline()).catch(async (err) => {
+    this.pipeline = this.computeMissingSums(cursor).then(() => {
+      this.totalCheck = this.verifyUtxoSetTotal(cursor);
+      return this.runIngestPipeline();
+    }).catch(async (err) => {
       if (err instanceof CrawlerStoppedError || err instanceof CrawlerLeaseLostError) {
         await this.halt('stopped');
         return;
@@ -300,24 +315,42 @@ export class CardanoCrawler {
     });
   }
 
-  // Sums the crawler keeps per block. The UTxO set total is recomputed at every start, the asset
-  // sums only when missing. Runs before the first block and commits only while the lease is held.
-  private async computeMissingSums(cursor: SyncCursor): Promise<void> {
-    const underLease = (work: (tx: CapTransaction) => Promise<void>) => cds.tx(async (tx) => {
+  /** Runs `work` in a transaction that commits only while the lease is held. */
+  private async underLease(work: (tx: CapTransaction) => Promise<void>): Promise<void> {
+    await cds.tx(async (tx) => {
       await work(tx);
       if (this.leaseOwner && !(await renewCrawlerLease(tx, this.leaseOwner))) throw new CrawlerLeaseLostError();
     });
-    if (this.indexer.getUtxoAnchor()) {
+  }
+
+  // Sums the crawler keeps per block, computed here only when missing. Runs before the first
+  // block, because these statements overwrite what a block would add to.
+  private async computeMissingSums(cursor: SyncCursor): Promise<void> {
+    if (this.indexer.getUtxoAnchor() && cursor.utxoSet.lovelace == null) {
       let total: string | null = null;
-      await underLease(async (tx) => { total = await computeUtxoSetLovelace(tx); });
-      const before = cursor.utxoSet.lovelace;
-      if (before != null && before !== total) logger.warn(`UTxO set total corrected from ${before} to ${total} lovelace`);
-      else logger.info(`UTxO set total computed: ${total} lovelace`);
+      await this.underLease(async (tx) => { total = await computeUtxoSetLovelace(tx); });
+      logger.info(`UTxO set total computed: ${total} lovelace`);
     }
     if (this.config.assetHistory && (await cds.tx((tx) => assetSupplyHeight(tx))) == null) {
       const started = Date.now();
-      await underLease((tx) => computeAssetSupply(tx, cursor.lastHeight));
+      await this.underLease((tx) => computeAssetSupply(tx, cursor.lastHeight));
       logger.info(`Asset supply sums computed up to height ${cursor.lastHeight} in ${Date.now() - started} ms`);
+    }
+  }
+
+  // Checks the stored UTxO set total against the address sums while blocks are applied, and
+  // corrects it by the difference. A failure is logged and never stops the crawl.
+  private async verifyUtxoSetTotal(cursor: SyncCursor): Promise<void> {
+    if (!this.indexer.getUtxoAnchor() || cursor.utxoSet.lovelace == null) return;
+    const started = Date.now();
+    try {
+      const drift = await cds.tx((tx) => utxoSetLovelaceDrift(tx));
+      if (!this.running || drift == null) return;
+      if (drift !== 0n) await this.underLease((tx) => addUtxoSetLovelace(tx, drift));
+      if (drift === 0n) logger.info(`UTxO set total verified in ${Date.now() - started} ms`);
+      else logger.warn(`UTxO set total corrected by ${drift} lovelace`);
+    } catch (err) {
+      if (!(err instanceof CrawlerLeaseLostError)) logger.warn('UTxO set total could not be verified:', err);
     }
   }
 
@@ -367,6 +400,8 @@ export class CardanoCrawler {
       }
       if (this.leaseHeartbeat) await this.leaseHeartbeat.catch(() => undefined);
       if (this.chainSyncProbe) await this.chainSyncProbe.catch(() => undefined);
+      if (this.totalCheck) await this.totalCheck;
+      this.totalCheck = null;
 
       try {
         if (this.leaseOwner && this.leaseHeld) {
@@ -531,6 +566,11 @@ export class CardanoCrawler {
         const current = await cds.tx((tx) => readCursor(tx));
         if (point !== 'origin' && current?.lastBlockHash === point.hash) {
           logger.debug(`chain-sync intersection acknowledged at slot ${point.slot}, no reorg`);
+          // No block follows a cursor at the tip, so the handshake is where 'synced' is written.
+          if (this.atTip({ slot: current.lastSlot, height: current.lastHeight > 0 ? current.lastHeight : null }, tip)) {
+            const leaseHeld = await cds.tx((tx) => markSyncedAtTip(tx, tip, this.leaseOwner));
+            if (!leaseHeld) { await this.halt('stopped'); return; }
+          }
         } else {
           const refusal = await this.rollbackRefusal(point, tip, current);
           if (refusal?.nodeBehind) {
@@ -933,6 +973,14 @@ export class CardanoCrawler {
   // Persist + reorg (shared)
   // ---------------------------------------------------------------------------
 
+  // Pagination stays confirmationDepth behind the tip on purpose, so that distance counts as at
+  // the tip. Without heights the slot decides.
+  private atTip(point: { slot?: number | null; height?: number | null }, tip: ChainPoint | undefined): tip is ChainPoint {
+    if (!tip) return false;
+    if (tip.height != null && point.height != null) return tip.height - point.height <= this.config.confirmationDepth;
+    return point.slot != null && point.slot >= tip.slot;
+  }
+
   /** Persist one block atomically and advance the cursor. Returns false when the crawler stopped. */
   private async persistBlock(block: BlockData, txs: Transaction[], tip?: ChainPoint, fromChainSync = false): Promise<boolean> {
     if (txs.length !== block.txCount) {
@@ -941,10 +989,7 @@ export class CardanoCrawler {
         'crawler',
       );
     }
-    // Pagination stays confirmationDepth behind the tip on purpose, so that distance counts as synced.
-    const isAtTip = tip != null && (tip.height != null && block.height != null
-      ? tip.height - block.height <= this.config.confirmationDepth
-      : block.slot != null && block.slot >= tip.slot);
+    const isAtTip = this.atTip(block, tip);
 
     // Fetch epoch data before the write transaction, so no DB lock is held across network I/O.
     if (block.epoch != null) {

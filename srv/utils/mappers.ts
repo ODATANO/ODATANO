@@ -76,6 +76,7 @@ import type {
 
 import type { Request } from '@sap/cds';
 import { BackendError } from './errors';
+import { ERROR_CODES } from './error-codes';
 import { queryTimeoutError } from './read-limits';
 import { ASSET_UNIT_REGEX, BECH32_MAX_LENGTH } from './const';
 
@@ -569,9 +570,17 @@ export function metadataIdFor(label: string | number): number | string | null {
   return safe ? Number(wrapped) : wrapped.toString();
 }
 
+/** A provider that lists every pool and DRep as they are now. */
+export type ProviderSnapshotSource = 'koios' | 'odatano';
+
+/** The source name stored with a snapshot taken from `backend`. */
+export function providerSnapshotSource(backend: { name?: string }): ProviderSnapshotSource {
+  return backend.name === 'odatano' ? 'odatano' : 'koios';
+}
+
 /** Where an epoch snapshot came from; `hash` is the block the ledger state was read at (Ogmios only). */
 export interface SnapshotOrigin {
-  source: 'ogmios' | 'koios';
+  source: 'ogmios' | ProviderSnapshotSource;
   hash?: string | null;
 }
 
@@ -795,7 +804,8 @@ export function mapError(req: Request, err: unknown, ctx: string): never {
     if (timeout) return req.reject({ status: timeout.statusCode, code: timeout.code, message: fmt(timeout.code, ctx, timeout.message) });
     const internalMsg = err instanceof Error ? err.message : String(err);
     logger.error({ error: internalMsg }, `Unexpected error in ${ctx}`);
-    return req.reject(500, fmt('INTERNAL_ERROR', ctx, 'An internal error occurred'));
+    const code = ERROR_CODES.INTERNAL_ERROR;
+    return req.reject({ status: 500, code, message: fmt(code, ctx, 'An internal error occurred') });
 }
 
 /** Build result to a temporal TransactionBuildRow with a fresh build id. */

@@ -28,16 +28,20 @@ if (!tags.includes(tag)) {
 // besides the package checks, the image audit and the image smoke.
 const REQUIRED_WORKFLOWS = ['Release'];
 const sha = git('rev-parse HEAD');
-let runs;
-try {
-  runs = JSON.parse(execSync(`gh run list --commit ${sha} --limit 50 --json workflowName,status,conclusion`,
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-} catch (err) {
-  const detail = String(err?.stderr || err?.message || err).trim();
-  fail(`cannot read the CI runs of HEAD with the GitHub CLI (gh): ${detail}`);
-}
+// The runs are listed per workflow and matched on headSha here. GitHub's own filter by commit
+// can answer an empty list for a commit whose runs exist.
+const runsOf = (workflow) => {
+  try {
+    return JSON.parse(execSync(`gh run list --workflow "${workflow}" --limit 30 --json headSha,status,conclusion`,
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch (err) {
+    const detail = String(err?.stderr || err?.message || err).trim();
+    return fail(`cannot read the "${workflow}" runs with the GitHub CLI (gh): ${detail}`);
+  }
+};
 for (const workflow of REQUIRED_WORKFLOWS) {
-  const latest = runs.find((r) => r.workflowName === workflow);
+  // newest first, so this is the last run on the commit
+  const latest = runsOf(workflow).find((r) => r.headSha === sha);
   if (!latest) fail(`no "${workflow}" run for ${sha.slice(0, 7)}. Push the commit and the tag, then wait for CI`);
   if (latest.status !== 'completed') fail(`"${workflow}" is still ${latest.status} for ${sha.slice(0, 7)}`);
   if (latest.conclusion !== 'success') fail(`"${workflow}" ended with ${latest.conclusion} for ${sha.slice(0, 7)}`);

@@ -40,39 +40,19 @@ const OGMIOS_URL = process.env.OGMIOS_URL || "ws://localhost:1337";
 
 const BACKEND_CONFIGS: BackendConfig[] = [
   {
-    name: "koios_buildooor",
+    name: "koios",
     env: {
       BACKENDS: "koios",
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       OGMIOS_URL: "", // clear to prevent fallback
-      TX_BUILDERS: "buildooor",
     },
   },
   {
-    name: "koios_csl",
-    env: {
-      BACKENDS: "koios",
-      KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      OGMIOS_URL: "", // clear to prevent fallback
-      TX_BUILDERS: "csl",
-    },
-  },
-  {
-    name: "ogmios+koios_buildooor",
+    name: "ogmios+koios",
     env: {
       BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      TX_BUILDERS: "buildooor",
-    },
-  },
-  {
-    name: "ogmios+koios_csl",
-    env: {
-      BACKENDS: "ogmios,koios",
-      OGMIOS_URL: OGMIOS_URL,
-      KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      TX_BUILDERS: "csl",
     },
   },
 ];

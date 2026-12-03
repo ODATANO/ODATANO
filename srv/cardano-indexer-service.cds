@@ -58,7 +58,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         sliceBackfill : AssetSliceBackfillStatus;
         // rebuild of epoch rows from the crawled blocks (this process)
         epochBackfill : EpochBackfillStatus;
-        // re-check of failed submissions and signing requests against the chain (this process)
+        // re-check of failed submissions, signing requests and wallet jobs against the chain (this process)
         failedRecheck : FailedRecheckStatus;
         // walk that moves inputs from asset copies to their output (this process)
         copyPrune : InputCopyPruneStatus;
@@ -72,7 +72,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @description: 'Latest epoch snapshot and the source this process would use for the next one'
     type EpochSnapshotStatus {
         enabled   : Boolean;   // crawler.epochSnapshots configured
-        source    : String;    // ogmios | koios | null (no usable backend)
+        source    : String;    // ogmios | koios | odatano | null (no usable backend)
         lastEpoch : Integer;   // newest snapshotted epoch; null before the first
         lastSource: String;    // source of that snapshot
         lastSlot  : String;    // block it was taken at
@@ -302,8 +302,6 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         message    : String;
     }
 
-    @title      : 'Get Crawler Status'
-    @description: 'Return the current crawler run state and sync progress'
     /** Emitted after each block is committed. In plugin mode subscribing needs no messaging service. */
     event blockIndexed {
         hash     : String(64);
@@ -321,6 +319,8 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         blocksRolledBack : Integer;
     }
 
+    @title      : 'Get Crawler Status'
+    @description: 'Return the current crawler run state and sync progress'
     @requires   : 'Read'
     @odatano.agent: 'read'
     function getStatus() returns CrawlerStatus;

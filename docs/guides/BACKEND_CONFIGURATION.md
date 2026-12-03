@@ -105,9 +105,10 @@ For current state and transaction submit. The providers (Koios, another ODATANO)
 - `getProtocolParameters()`: current protocol parameters
 - `submitTransaction(cbor)`: transaction submit. A refusal by the node is final
 - `getLatestBlock()`, `getLatestEpoch()`, `getCurrentSlot()`, `isUtxoUnspent()`: state at the tip
-- `getAccount(stakeAddress)`: reward balance, pool and DRep delegation, and the account's addresses
-  without their UTxOs. Ogmios reports no controlled amount, no withdrawal, reserve or treasury totals and no
-  lifetime rewards; those fields are null; [Crawled data before the backend](CRAWLER_GUIDE.md#crawled-data-before-the-backend) in the Crawler Guide describes
+- `getAccount(stakeAddress)`: reward balance, pool and DRep delegation. Ogmios reports no addresses of the
+  account, so the address list is empty. It reports no controlled amount, no withdrawal, reserve or
+  treasury totals and no lifetime rewards; those fields are null;
+  [Crawled data before the backend](CRAWLER_GUIDE.md#crawled-data-before-the-backend) in the Crawler Guide describes
   the crawled replacement. For an account without a pool delegation Ogmios reports no balance, and the
   providers are asked.
 - `getPool(poolId)`: pool parameters and live stake. Ogmios reports no block counts, no saturation and no
@@ -115,8 +116,8 @@ For current state and transaction submit. The providers (Koios, another ODATANO)
 - `getAddress(address)`: UTxOs and balance from the ledger at the tip. Type, script flag and stake address
   are decoded from the address. `type` is `base`, `enterprise`, `pointer`, `reward` or `byron`. An address without UTxOs is an empty address, not a 404.
 - `getAddressUtxos(address)`: UTxOs from the ledger at the tip
-- `getDrep(drepId)`: stake, deposit and mandate from `delegateRepresentatives`. Ogmios has no last
-  activity (`lastActiveEpoch` is 0) and derives `expired` from the mandate epoch. A DRep the ledger no
+- `getDrep(drepId)`: stake and script flag from `delegateRepresentatives`. Ogmios has no last
+  activity (`lastActiveEpoch` is empty) and derives `expired` from the mandate epoch. A DRep the ledger no
   longer lists (retired) is looked up at the providers.
 
 Transactions the crawler reads over Ogmios chain-sync:
@@ -137,7 +138,7 @@ For indexed and historical data. Ogmios answers only where noted.
 - `getEpoch(epoch)`: Ogmios answers the current epoch only
 - `getNetworkInformation()`: the providers come first because they report circulation. Ogmios answers
   from `queryLedgerState/treasuryAndReserves`: treasury, reserves and total supply (max − reserves).
-  Circulating, locked and stake totals stay `'0'` there.
+  Circulating, locked and stake totals are null there.
 
 Several historical backends are tried in a fixed order: Koios, then another ODATANO. The order
 in `BACKENDS` does not matter.
@@ -162,7 +163,9 @@ so with Ogmios as the backend that answers `Pools` the fields stay empty unless 
 POOL_METADATA_FETCH=true          # or "poolMetadataFetch": true in cds.requires.odatano-core
 ```
 
-- The file is loaded when a pool is read and its cached row has expired, at most once per hash and process.
+- The file is loaded when a pool is read and its cached row has expired. A file that passed the checks is
+  kept by its hash while the process runs and is not loaded again. A file that failed them is requested
+  again at the next such read.
 - It is used only when its bytes hash (blake2b-256) to the registered hash, it has at most 512 bytes and
   its fields keep the limits: name up to 50 characters, description up to 255, ticker 3 to 5.
 - The request goes to a host the pool operator chose. ODATANO sends it over http or https only, follows at
@@ -172,17 +175,18 @@ POOL_METADATA_FETCH=true          # or "poolMetadataFetch": true in cds.requires
 
 ### Capabilities Only One Backend Has
 
-Some operations have no failover, because only certain backends can serve them. They fail with
-`ProviderUnavailableError` when such a backend is not configured, unless the row says otherwise.
+Some operations have no failover, because only certain backends can serve them. Without such a backend an
+API read fails with `ProviderUnavailableError` and a backfill action answers 400 `ODATANO_INVALID_INPUT`,
+unless the row says otherwise.
 
 | Operation | Backend | Why |
 |---|---|---|
 | `GetUTxOsByCredential` | Koios, another ODATANO, or the crawled UTxO set | Koios has `POST /credential_utxos`. A lookup by address would miss other bech32 addresses of the same payment credential. With an active, synced crawler UTxO set (`CRAWLER_UTXO_SET`) Koios is not needed: the addresses of the credential come from `LedgerAddresses`, their outputs from Ogmios at the tip, or from the crawled set without Ogmios. |
 | Script evaluation for Plutus builds | Ogmios or another ODATANO | The node's `evaluateTransaction` gives the execution units. Without one of the two the build does not fail: the builder evaluates the scripts itself and adds a buffer. |
-| Crawler epoch snapshots (`CRAWLER_EPOCH_SNAPSHOTS`) | Ogmios or Koios | Needs the full set of pools and DReps. Ogmios, preferred, reads it from the node's ledger at the crawled block (`stakePools`, `stakePoolsPerformances`, `delegateRepresentatives`, `treasuryAndReserves`). That works while the block is within the node's last k blocks. Koios uses `/pool_list` and batched `POST /pool_info` plus the DRep equivalents, about 100 requests on mainnet. It answers with the set as it is now, so the crawl must be at the chain tip. Without Ogmios or Koios the snapshots log a warning and stay off. |
+| Crawler epoch snapshots (`CRAWLER_EPOCH_SNAPSHOTS`) | Ogmios, Koios or another ODATANO | Needs the full set of pools and DReps. Ogmios, preferred, reads it from the node's ledger at the crawled block (`stakePools`, `stakePoolsPerformances`, `delegateRepresentatives`, `treasuryAndReserves`). That works while the block is within the node's last k blocks. Koios uses `/pool_list` and batched `POST /pool_info` plus the DRep equivalents, about 100 requests on mainnet. Another ODATANO serves the same lists from the remote instance (`GetPoolIds`, `GetPools`, `GetDrepIds`, `GetDreps`). Koios and another ODATANO answer with the set as it is now, so the crawl must be in the epoch of the chain tip. Each snapshot row carries its `source`: `ogmios`, `koios` or `odatano`. Without one of the three the snapshots log a warning and stay off. |
 | Token registry fill, `backfillAssetRegistry` | Koios, or no backend with `source: file` | The CIP-26 registry is off-chain. Koios lists it whole (`asset_token_registry`). With `source: file` the entries come from a checkout of the registry repository on the server. |
-| Crawler account snapshots (`CRAWLER_ACCOUNT_SNAPSHOTS`) | Ogmios | Reads the reward accounts from the node's ledger at the snapshot block (`rewardAccountSummaries`, 2000 accounts per request, one acquired ledger state). The node lists an account delegated to a pool or a DRep, and Ogmios 7.0 reports the balance only with a pool delegation. No provider serves accounts as of a block. |
-| Crawler UTxO set import, `importUtxoSet` with `source: ogmios` | Ogmios | Acquires the node's ledger state at the crawler cursor (`acquireLedgerState` and a whole-set `queryLedgerState/utxo`). The point must be within the node's volatile window, so the crawl has to be at the tip. No provider offers a whole-set dump. On mainnet use `source: file` with a `cardano-cli query utxo --whole-utxo` dump. The per-block maintenance works on every source. |
+| Crawler account snapshots (`CRAWLER_ACCOUNT_SNAPSHOTS`) | Ogmios | Reads the reward accounts from the node's ledger at the snapshot block (`rewardAccountSummaries`, 2000 accounts per request, one acquired ledger state). The node lists an account delegated to a pool or a DRep, and Ogmios 7.0 reports the balance only with a pool delegation. No provider serves accounts as of a block. Without Ogmios a warning is logged once and no account snapshot is taken. |
+| Crawler UTxO set import, `importUtxoSet` with `source: ogmios` | Ogmios | Acquires the node's ledger state at the crawler cursor (`acquireLedgerState` and a whole-set `queryLedgerState/utxo`). The point must be within the node's volatile window, so the crawl has to be at the tip. No provider offers a whole-set dump. On preview, preprod and mainnet the set is too large for that query: use `source: file` with a `cardano-cli query utxo --whole-utxo` dump. The per-block maintenance works on every source. Without Ogmios the action is accepted and the import fails: `getStatus().utxoSet` shows the status `invalid` and the error. |
 | Transaction backfill, `backfillTransactions` | Ogmios | Replays the crawled range over a second chain-sync stream. It fills empty input fields (outpoint, datum, address) and empty datum and reference-script fields of stored outputs, and writes `TransactionRedeemers` and `TransactionDatums`. |
 | Output datum repair, `backfillOutputDatums` | Koios or a remote ODATANO | Reads again, in batches, the transactions whose stored outputs hold a datum hash and no inline datum. Ogmios serves no transaction by hash; with Ogmios only, `backfillTransactions` fills the same fields from the node. |
 | Certificate backfill, `backfillCertificates` | Ogmios | Replays the crawled range over a second chain-sync stream and writes only `TransactionCertificates` and `TransactionWithdrawals`. The pagination backends would need a request per block for the same range. |
@@ -195,13 +199,16 @@ Some operations have no failover, because only certain backends can serve them. 
 - The timeout belongs to the backend: Ogmios gets `PRIMARY_TIMEOUT_MS` (30 s), Koios and
   another ODATANO `FALLBACK_TIMEOUT_MS` (60 s). A call that times out is aborted.
 - A refused key (401, 402, 403) and a rate limit (429) count as an outage: the next backend is asked, and
-  the circuit breaker counts the failure. Any other 4xx is a verdict and ends the call; it is not a failure.
+  the circuit breaker counts the failure. Any other 4xx is a verdict about the request. It is not a failure
+  for the circuit breaker, and the next backend is still asked.
 - `submitTransaction` stops at the first verdict. All backends submit to the same ledger.
+- `GetUTxOsByCredential` and the asset history stop at a verdict other than 404.
 - A block whose transaction list comes back shorter than its `txCount` is refused (503), and the crawler
   reads it again.
 - Whether a reward account is registered: a node answer decides. Otherwise the providers are asked; a
   404 there means not registered. When no source can tell, the build continues and the node decides.
-- A figure a backend does not report is null, not 0.
+- A figure a backend does not report is null, not 0. Examples are `Dreps.lastActiveEpoch` from Ogmios and
+  Koios, and `Accounts.activeEpoch` from Koios.
 
 ## Choosing a Setup
 

@@ -38,21 +38,19 @@ interface BackendConfig {
 
 const CONFIGS: BackendConfig[] = [
   {
-    name: "koios_buildooor",
+    name: "koios",
     env: {
       BACKENDS: "koios",
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
       OGMIOS_URL: "",
-      TX_BUILDERS: "buildooor",
     },
   },
   {
-    name: "ogmios+koios_buildooor",
+    name: "ogmios+koios",
     env: {
       BACKENDS: "ogmios,koios",
       OGMIOS_URL: OGMIOS_URL,
       KOIOS_API_KEY: process.env.KOIOS_API_KEY || "",
-      TX_BUILDERS: "buildooor",
     },
   },
 ];
@@ -188,7 +186,7 @@ async function runTxBenchmark(base: string, rounds: number): Promise<BenchmarkRe
   for (const config of CONFIGS) {
     console.log(`\n${"━".repeat(80)}`);
     console.log(`  ${config.name.toUpperCase()}`);
-    console.log(`  Backends: ${config.env.BACKENDS} | Builder: ${config.env.TX_BUILDERS}`);
+    console.log(`  Backends: ${config.env.BACKENDS}`);
     console.log(`  Ogmios evaluation: ${config.env.OGMIOS_URL ? "ENABLED" : "DISABLED (default ExUnits)"}`);
     console.log("━".repeat(80));
 

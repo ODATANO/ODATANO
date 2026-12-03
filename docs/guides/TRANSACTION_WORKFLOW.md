@@ -291,7 +291,7 @@ transaction.
 |-----------|------|----------|-------------|
 | senderAddress | bech32 | Yes | Source address |
 | recipientAddress | bech32 | Yes | Recipient address |
-| lovelaceAmount | Integer | Yes | Amount in lovelace (1 ADA = 1,000,000) |
+| lovelaceAmount | Decimal(20,0) | Yes | Amount in lovelace (1 ADA = 1,000,000), as a JSON number or a string of digits |
 | changeAddress | bech32 | No | Change address (defaults to sender) |
 | outputDatumJson | String | No | Inline datum for recipient output (PlutusData JSON) |
 | outputDatumCbor | String | No | Inline datum as PlutusData CBOR hex, written byte for byte; excludes `outputDatumJson` |
@@ -313,7 +313,7 @@ Returns `scriptHash` and `scriptAddress` with `lockOnScript`.
 |-----------|------|----------|-------------|
 | senderAddress | bech32 | Yes | Source address |
 | recipientAddress | bech32 | Yes | Recipient address |
-| lovelaceAmount | Integer | Yes | Amount in lovelace |
+| lovelaceAmount | Decimal(20,0) | Yes | Amount in lovelace |
 | metadataJson | String | Yes | Transaction metadata (JSON) |
 | changeAddress | bech32 | No | Change address |
 
@@ -323,7 +323,7 @@ Returns `scriptHash` and `scriptAddress` with `lockOnScript`.
 |-----------|------|----------|-------------|
 | senderAddress | bech32 | Yes | Source address |
 | recipientAddress | bech32 | Yes | Recipient address |
-| lovelaceAmount | Integer | Yes | Amount in lovelace |
+| lovelaceAmount | Decimal(20,0) | Yes | Amount in lovelace |
 | assetsJson | String | Yes | Assets: `[{"unit":"policyId+name","quantity":"amt"}]` |
 | changeAddress | bech32 | No | Change address |
 | outputDatumJson | String | No | Inline datum for recipient output |
@@ -338,7 +338,7 @@ Returns `scriptHash` and `scriptAddress` with `lockOnScript`.
 |-----------|------|----------|-------------|
 | senderAddress | bech32 | Yes | Sender (pays fees) |
 | recipientAddress | bech32 | Yes | Recipient (overridden when `lockOnScript=true`) |
-| lovelaceAmount | Integer | Yes | Lovelace with minted assets |
+| lovelaceAmount | Decimal(20,0) | Yes | Lovelace with minted assets |
 | mintActionsJson | String | Yes | Mint actions: `[{"assetUnit":"policyId+name","quantity":"amt"}]`. An action may carry its own `mintingPolicyScript` and `redeemerJson` |
 | mintingPolicyScript | String | Yes | Minting policy CBOR hex, for the actions without their own |
 | changeAddress | bech32 | No | Change address |
@@ -372,7 +372,7 @@ An asset name longer than 28 bytes cannot be told from a full unit by its length
 |-----------|------|----------|-------------|
 | senderAddress | bech32 | Yes | Sender (pays fees) |
 | recipientAddress | bech32 | Yes | Recipient (overridden when `lockOnScript=true`) |
-| lovelaceAmount | Integer | Yes | Lovelace to send |
+| lovelaceAmount | Decimal(20,0) | Yes | Lovelace to send |
 | validatorScript | String | Yes | Plutus validator CBOR hex |
 | scriptTxHash | String | Yes | UTxO tx hash at script address (64-char hex) |
 | scriptOutputIndex | Integer | Yes | UTxO output index |
@@ -550,8 +550,9 @@ Past the horizon with every input spent and nothing showing whether by this tran
 `unresolved`. The server stops reading it, and an Admin decides it with `ResolveSigningRequest` or
 `ResolveSubmission` (outcome `confirmed` or `failed`, an optional `txHash` check and a note kept in
 `resolution`). `failed` is refused with 409 `ODATANO_OUTCOME_STILL_OPEN` while the bytes have not expired
-and every input of them is unspent; one spent input already rules a landing out. A second resolve of the same record answers 409
-`ODATANO_RESOLVED_CONCURRENTLY`.
+and every input of them is unspent; one spent input already rules a landing out. A resolve of a record that
+is not `unresolved` answers 400 `ODATANO_INVALID_INPUT`, so a second resolve is refused. Two resolves that
+run at the same time end with one 409 `ODATANO_RESOLVED_CONCURRENTLY`.
 
 A record stored by an earlier version may hold bytes without an expiry. Such bytes can land as long as
 every input is unspent, so the server never decides them by time: after 24 hours plus the horizon it reads

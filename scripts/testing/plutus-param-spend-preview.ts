@@ -4,34 +4,44 @@ import { writeFileSync, readFileSync, unlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-// Parameterized PlutusV3 mint on preview with an inline datum, signed with cardano-cli in Docker.
-// Needs a running server, payment.skey in the project root and a funded wallet.
-// Usage: npx tsx scripts/testing/test-csl-plutus-mint-preview.ts
+// Parameterized PlutusV3 spend on preview. Moves the minted NFT to an output with an updated datum.
+// Needs a running server, payment.skey and an NFT from plutus-param-mint-preview.ts (set MINT_TX_HASH below).
+// Usage: npx tsx scripts/testing/plutus-param-spend-preview.ts
 
 const ODATA_URL = 'http://localhost:4004/odata/v4/cardano-transaction';
+const ODATA_READ_URL = 'http://localhost:4004/odata/v4/cardano';
 const AUTH_HEADER = 'Basic ' + Buffer.from('alice:').toString('base64');
 const axiosConfig = { headers: { 'Authorization': AUTH_HEADER } };
 
 // ---------------------------------------------------------------------------
-// Configuration, adjust to your wallet
+// Configuration, adjust to your wallet and mint transaction
 // ---------------------------------------------------------------------------
 
-// Wallet address on preview (change to your own)
+// Wallet address on preview (same as minting wallet)
 const SENDER_ADDRESS = "addr_test1vqm5vyp8xztmxyl6mcr2xr5schajvsq8fjs8gn8g2zu0pgg8gckcp";
 
-// Manufacturer VKH (28 bytes hex) = key hash of the signing wallet. Obtain via:
-// cardano-cli conway address key-hash --payment-verification-key-file payment.vkey
+// Manufacturer verification key hash (28 bytes hex)
 const MANUFACTURER_VKH = "374610273097b313fade06a30e90c5fb2640074ca0744ce850b8f0a1";
+
+// === UPDATE THESE after running the mint script ===
+// Transaction hash where the NFT was minted (from mint script output)
+const MINT_TX_HASH = "a63d4f8615b8bc99cce2a1a65914ef941dec00ec62873dca0e2a890156f29a87";
+// Output index of the UTxO at the script address (usually 0 or 1)
+const MINT_OUTPUT_INDEX = 0;
+
+// For this test, we transfer custody to ourselves (same VKH).
+// In production, this would be a different holder's VKH.
+const NEXT_HOLDER_VKH = MANUFACTURER_VKH;
 
 // ---------------------------------------------------------------------------
 // Pharma Trace PlutusV3 Validator (Aiken v1.1.21, odatano/nft-lock)
 // ---------------------------------------------------------------------------
 
-// Unapplied compiled code from plutus.json, pharma_trace.pharma_trace.mint
-// This is a parameterized script: manufacturer VKH is applied via scriptParamsJson
+// Unapplied compiled code from plutus.json, pharma_trace.pharma_trace.spend
+// (combined mint+spend validator, so the same hex as the mint script).
 const UNAPPLIED_VALIDATOR_HEX = "5902be010100229800aba2aba1aab9faab9eaab9dab9a9bae00248888889660033001300437540112300730083008300830083008300830083008001911919800800801912cc00400629422b30013371e6eb8c02800400e2946266004004601600280310094dc3a4000911119194c004c024dd5000cc03001a60180049112cc004c01800e264b30013300837586012601c6ea800c02e26644b30010018014566002602600313370e6eb4c040c0480052002801202240442940c8c8cc004004dd59809180998099809980998081baa0052259800800c00e2646644b30013372200e00515980099b8f0070028800c01901244cc014014c05c0110121bae3011001375660240026026002809052f5bded8c114a08060dd7180798069baa0048acc004cdc3a4004007132332259800980498079baa004899192cc004c05400a2b3001300b3011375400719800980a18091baa0039bae30143012375400d2301530160014889660026601e6eb0c040c054dd50051bae300130153754007132323300100137586004602e6ea8030896600200314a1159800992cc004cdc3a400860306ea8006264b300130133019375400313232323298009bad30200019bae30200049bae30200039bae30200024888966002604a00b15980099b8f375c604860446ea8024dd7181218111baa0108acc004cdc79bae300e3022375401201f15980099b8f375c601a60446ea8024dd7180698111baa01089919b87375a600260466ea8028cdc01bad300130233754022900111812981318131813000c52820408a50408114a081022c81186040002603e002603c00260346ea80062c80c0c06cc064dd5000c528202e300330183754603400314a3133002002301b001405880c88c060c064c064006294101322c80822c8098dd7180980098081baa0048b201c301000130103011001300d375400916402c80586016601800260160088a4d13656400801";
 
-// Asset name for the minted NFT
+// Asset name for the minted NFT (same as in mint script)
 const ASSET_NAME = "PHARMA_BATCH_001";
 const ASSET_NAME_HEX = Buffer.from(ASSET_NAME, 'utf8').toString('hex');
 
@@ -39,64 +49,81 @@ const ASSET_NAME_HEX = Buffer.from(ASSET_NAME, 'utf8').toString('hex');
 const BATCH_ID_HEX = Buffer.from("BATCH-2026-001", 'utf8').toString('hex');
 
 // ---------------------------------------------------------------------------
-// Build the request
+// Datum & Redeemer construction
 // ---------------------------------------------------------------------------
 
-// Script parameters: apply manufacturer VKH to the unapplied validator
-// This makes it a concrete minting policy tied to a specific manufacturer
-const scriptParams = [{ bytes: MANUFACTURER_VKH }];
-
-// Mint actions, assetName-only (< 57 chars) since scriptParamsJson is provided;
-// ODATANO derives policyId from the applied script and prepends it automatically
-const MINT_ACTIONS = [
-  {
-    assetUnit: ASSET_NAME_HEX,
-    quantity: "1"
-  }
-];
-
-// ChainOfCustody inline datum, the spend validator needs this on the minted token output
-// Constr(0, [manufacturer, current_holder, batch_id, step])
-const INLINE_DATUM = {
+// Current ChainOfCustody datum (step 0, as set during mint)
+const CURRENT_DATUM = {
   constructor: 0,
   fields: [
     { bytes: MANUFACTURER_VKH },  // manufacturer
-    { bytes: MANUFACTURER_VKH },  // current_holder (= manufacturer at mint time)
+    { bytes: MANUFACTURER_VKH },  // current_holder
     { bytes: BATCH_ID_HEX },      // batch_id
-    { int: 0 }                     // step (0 = initial)
+    { int: 0 }                     // step
   ]
 };
+
+// Updated ChainOfCustody datum (step 1, after transfer)
+const UPDATED_DATUM = {
+  constructor: 0,
+  fields: [
+    { bytes: MANUFACTURER_VKH },  // manufacturer (unchanged)
+    { bytes: NEXT_HOLDER_VKH },   // current_holder → next holder
+    { bytes: BATCH_ID_HEX },      // batch_id (unchanged)
+    { int: 1 }                     // step incremented
+  ]
+};
+
+// Redeemer: Transfer action, Constr(0, [next_holder_vkh])
+// The pharma_trace spend validator expects this as the redeemer
+const REDEEMER = {
+  constructor: 0,
+  fields: [
+    { bytes: NEXT_HOLDER_VKH }
+  ]
+};
+
+// Script parameters: apply manufacturer VKH to the unapplied validator
+const scriptParams = [{ bytes: MANUFACTURER_VKH }];
+
+// ---------------------------------------------------------------------------
+// Build the request
+// ---------------------------------------------------------------------------
 
 const BUILD_BODY = {
   senderAddress: SENDER_ADDRESS,
   recipientAddress: SENDER_ADDRESS,
   lovelaceAmount: 2_000_000,
-  mintActionsJson: JSON.stringify(MINT_ACTIONS),
-  mintingPolicyScript: UNAPPLIED_VALIDATOR_HEX,
+  validatorScript: UNAPPLIED_VALIDATOR_HEX,
+  scriptTxHash: MINT_TX_HASH,
+  scriptOutputIndex: MINT_OUTPUT_INDEX,
+  redeemerJson: JSON.stringify(REDEEMER),
+  datumJson: JSON.stringify(CURRENT_DATUM),
   changeAddress: SENDER_ADDRESS,
-  scriptParamsJson: JSON.stringify(scriptParams),
   requiredSignersJson: JSON.stringify([MANUFACTURER_VKH]),
-  inlineDatumJson: JSON.stringify(INLINE_DATUM),
-  lockOnScript: true,
+  scriptParamsJson: JSON.stringify(scriptParams),
+  inlineDatumJson: JSON.stringify(UPDATED_DATUM),
 };
 
 const tempDir = tmpdir();
-const txBodyJsonPath = join(tempDir, 'tx-csl-v3-mint.body.json');
+const txBodyJsonPath = join(tempDir, 'tx-plutus-param-spend.body.json');
 
 async function main() {
   try {
-    console.log('=== CSL PlutusV3 Pharma Trace Mint (Preview) ===');
+
+    console.log('=== PlutusV3 Pharma Trace Spend (Redeem), Preview ===');
     console.log('');
-    console.log('Tests CSL builder with parameterized PlutusV3 validator (297 cost model params).');
-    console.log('If PPViewHashesDontMatch occurs, the cost model padding fix is insufficient');
-    console.log('and we need to escalate to the full scriptDataHash bypass approach.');
+    console.log('Tests BuildPlutusSpendTransaction with inlineDatumJson (state-machine pattern).');
+    console.log('Consumes the minted NFT UTxO and produces a continuing output with updated datum.');
     console.log('');
-    console.log('Validator:       pharma_trace.pharma_trace.mint (Aiken v1.1.21)');
+    console.log('Validator:       pharma_trace.pharma_trace.spend (Aiken v1.1.21)');
     console.log('Manufacturer:   ', MANUFACTURER_VKH);
+    console.log('Next Holder:    ', NEXT_HOLDER_VKH);
     console.log('Asset Name:     ', ASSET_NAME, `(${ASSET_NAME_HEX})`);
-    console.log('Batch ID:       ', `BATCH-2026-001 (${BATCH_ID_HEX})`);
-    console.log('Sender:         ', SENDER_ADDRESS);
-    console.log('Inline Datum:    ChainOfCustody { manufacturer, current_holder, batch_id, step: 0 }');
+    console.log('Script UTxO:    ', `${MINT_TX_HASH}#${MINT_OUTPUT_INDEX}`);
+    console.log('Current Datum:   ChainOfCustody { step: 0, holder:', MANUFACTURER_VKH.slice(0, 8), '... }');
+    console.log('Updated Datum:   ChainOfCustody { step: 1, holder:', NEXT_HOLDER_VKH.slice(0, 8), '... }');
+    console.log('Redeemer:        Transfer { next_holder:', NEXT_HOLDER_VKH.slice(0, 8), '... }');
 
     // Step 0: Verify server is running
     console.log('\n[0/3] Checking ODATANO server...');
@@ -109,11 +136,12 @@ async function main() {
       process.exit(1);
     }
 
-    // Step 1: Build PlutusV3 Mint Transaction
-    console.log('\n[1/3] Building PlutusV3 Mint Transaction (CSL builder)...');
-    console.log('       scriptParamsJson applied → policyId derived from applied script');
+    // Step 1: Build PlutusV3 Spend Transaction
+    console.log('\n[1/3] Building PlutusV3 Spend Transaction...');
+    console.log('       scriptParamsJson applied → validator address derived');
+    console.log('       inlineDatumJson → updated ChainOfCustody on continuing output');
 
-    const buildResponse = await axios.post(`${ODATA_URL}/BuildMintTransaction`, BUILD_BODY, axiosConfig);
+    const buildResponse = await axios.post(`${ODATA_URL}/BuildPlutusSpendTransaction`, BUILD_BODY, axiosConfig);
     const buildData = buildResponse.data;
 
     if (!buildData || !buildData.unsignedTxCbor) {
@@ -129,12 +157,6 @@ async function main() {
     console.log(`  Fee:         ${(buildData.fee / 1_000_000).toFixed(6)} ADA`);
     console.log(`  Tx Hash:     ${txHash}`);
     console.log(`  Script Hash: ${buildData.scriptHash || '(not returned)'}`);
-    if (buildData.scriptAddress) {
-      console.log(`  Script Addr: ${buildData.scriptAddress}`);
-    }
-    if (buildData.fingerprint) {
-      console.log(`  Fingerprint: ${buildData.fingerprint}`);
-    }
 
     // Step 2: Sign with cardano-cli
     const textEnvelope = {
@@ -149,17 +171,17 @@ async function main() {
     execSync(
       `docker run --rm -v ${tempDir}:/work -v ${process.cwd()}:/keys -w /work ` +
       `ghcr.io/blinklabs-io/cardano-node:latest cli conway transaction sign ` +
-      `--tx-body-file tx-csl-v3-mint.body.json ` +
+      `--tx-body-file tx-plutus-param-spend.body.json ` +
       `--signing-key-file /keys/payment.skey ` +
       `--testnet-magic 2 ` +
-      `--out-file tx-csl-v3-mint.signed.json`,
+      `--out-file tx-plutus-param-spend.signed.json`,
       { stdio: 'inherit' }
     );
 
-    console.log('Signed: tx-csl-v3-mint.signed.json created');
+    console.log('Signed: tx-plutus-param-spend.signed.json created');
 
     // Extract signedTxCbor
-    const signedJsonContent = readFileSync(join(tempDir, 'tx-csl-v3-mint.signed.json'), 'utf8');
+    const signedJsonContent = readFileSync(join(tempDir, 'tx-plutus-param-spend.signed.json'), 'utf8');
     const signedJson = JSON.parse(signedJsonContent);
     const signedTxCbor = signedJson.cborHex;
 
@@ -171,7 +193,6 @@ async function main() {
 
     // Step 3: Submit Transaction
     console.log('\n[3/3] Submitting Transaction...');
-    console.log('       (PPViewHashesDontMatch would appear here if cost model fix failed)');
 
     const submitResponse = await axios.post(`${ODATA_URL}/SubmitTransaction`, {
       buildId: buildId,
@@ -183,18 +204,15 @@ async function main() {
     const submitData = submitResponse.data;
 
     if (submitResponse.status === 204 || !submitData || submitData === '') {
-      console.log('\n=== SUCCESS: Transaction submitted! ===');
+      console.log('\n=== SUCCESS: Plutus Spend Transaction submitted! ===');
       console.log('');
-      console.log('The CSL builder correctly handled PlutusV3 cost models (297 params).');
-      console.log('PPViewHashesDontMatch fix is working.');
+      console.log('BuildPlutusSpendTransaction with inlineDatumJson works correctly.');
+      console.log('The continuing output carries the updated ChainOfCustody datum.');
       console.log('');
       console.log('Transaction Hash: ', txHash);
-      console.log('Policy ID:        ', buildData.scriptHash);
-      console.log('Asset:            ', ASSET_NAME);
-      if (buildData.fingerprint) {
-        console.log('Fingerprint:      ', buildData.fingerprint);
-      }
-      console.log('Inline Datum:      ChainOfCustody (step 0)');
+      console.log('Script Hash:      ', buildData.scriptHash || '(not returned)');
+      console.log('Consumed UTxO:    ', `${MINT_TX_HASH}#${MINT_OUTPUT_INDEX}`);
+      console.log('New Datum:         ChainOfCustody { step: 1, holder:', NEXT_HOLDER_VKH.slice(0, 8), '... }');
       console.log('\nCheck on Cardanoscan:');
       console.log(`https://preview.cardanoscan.io/transaction/${txHash}`);
     } else {
@@ -209,20 +227,23 @@ async function main() {
       const errData = error.response.data;
       console.error('Data:', JSON.stringify(errData, null, 2));
 
-      // Check specifically for PPViewHashesDontMatch
+      // Check for common Plutus spend errors
       const errStr = JSON.stringify(errData);
       if (errStr.includes('PPViewHashesDontMatch')) {
-        console.error('\n!!! PPViewHashesDontMatch detected !!!');
-        console.error('The simple padding fix (251 -> 297) was NOT sufficient.');
-        console.error('Escalate to full bypass: compute scriptDataHash manually');
-        console.error('using costModelsToLanguageViewCbor() from @harmoniclabs/cardano-costmodels-ts.');
+        console.error('\nHint: the script data hash does not match the cost models of the node.');
+      }
+      if (errStr.includes('NonOutputSupplimentaryDatums') || errStr.includes('ExtraneousScriptWitnessesUTXOW')) {
+        console.error('\nHint: Datum/script witness mismatch. Check datumJson and inlineDatumJson.');
+      }
+      if (errStr.includes('MissingRequiredSigners') || errStr.includes('extra_signatories')) {
+        console.error('\nHint: Missing required signers. Check requiredSignersJson.');
       }
     } else {
       console.error('Error message:', error.message);
     }
   } finally {
     try { unlinkSync(txBodyJsonPath); } catch {}
-    try { unlinkSync(join(tempDir, 'tx-csl-v3-mint.signed.json')); } catch {}
+    try { unlinkSync(join(tempDir, 'tx-plutus-param-spend.signed.json')); } catch {}
   }
 }
 

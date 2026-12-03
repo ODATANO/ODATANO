@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22.x
+      # versions, tag, CHANGELOG heading and doc headers, the same gates as `npm run release:check`
+      - name: Version gates
+        run: node scripts/release-check.mjs --versions
       - id: find
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -107,20 +110,6 @@ jobs:
           echo "git_sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
           echo "build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
 
-      - name: Verify tag matches package.json and mta.yaml
-        run: |
-          VERSION='${{ steps.version.outputs.version }}'
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "$PKG_VERSION" != "$VERSION" ]; then
-            echo "::error::tag version '$VERSION' does not match package.json version '$PKG_VERSION'. Retag the correct commit or bump package.json first"
-            exit 1
-          fi
-          MTA_VERSION=$(sed -n 's/^version:[[:space:]]*//p' mta.yaml | head -1)
-          if [ "$MTA_VERSION" != "$VERSION" ]; then
-            echo "::error::tag version '$VERSION' does not match mta.yaml version '$MTA_VERSION'. Keep mta.yaml in sync with package.json"
-            exit 1
-          fi
-      
       - name: Set repository owner to lowercase
         id: repo
         run: |

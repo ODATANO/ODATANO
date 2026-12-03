@@ -276,7 +276,9 @@ curl "http://localhost:4004/odata/v4/cardano/Addresses('addr_test1...')"
 ```
 
 A read by key fetches a row the database does not hold yet. A read of an entity set, such as `Blocks`
-with `$filter` or `$orderby`, returns the rows the database holds.
+with `$filter` or `$orderby`, returns the rows the database holds. `NetworkInformation` is an exception:
+it fetches its row when the database holds none. The [User Guide](guides/USER_GUIDE.md#api-endpoints)
+lists the others.
 
 ## Testing All Endpoints
 
@@ -346,7 +348,7 @@ The [Transaction Workflow Guide](guides/TRANSACTION_WORKFLOW.md) has the details
 ## Testing
 
 ```bash
-# All tests (136 files: 116 unit + 20 integration, vitest)
+# All tests (141 files: 123 unit + 18 integration, vitest)
 npm test
 
 # Coverage report

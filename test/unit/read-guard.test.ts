@@ -47,6 +47,7 @@ describe('reads that pass', () => {
     '/EpochLedgerSnapshots?$filter=epoch eq 316',
     '/AccountEpochSnapshots?$top=1',
     '/TransactionCertificates?$filter=poolId eq \'pool1x\'',
+    '/TransactionCertificates?$filter=stakeAddress eq \'stake_test1x\'&$orderby=tx/slot desc',
     '/TransactionWithdrawals?$filter=tx_hash eq \'ab\'',
     '/TransactionRedeemers?$filter=tx_hash eq \'ab\'',
     '/TransactionDatums?$top=1',
@@ -74,6 +75,8 @@ describe('reads that pass', () => {
 describe('reads that would scan the table', () => {
   it.each([
     ['/TransactionMetadata?$filter=label eq \'674\'', 'label is not indexed'],
+    ['/TransactionCertificates?$filter=stakeAddress eq \'stake_test1x\' and kind eq \'pool_delegation\'', 'kind is not indexed'],
+    ['/LedgerUTxOs?$filter=address eq \'addr_test1x\' and contains(utxo_inlineDatum,\'ab\')', 'function contains'],
     ['/TransactionOutputAssets?$filter=unit eq \'ab\'', 'unit is not indexed'],
     ['/TransactionOutputAssets?$filter=output_outputIndex eq 0', 'output_outputindex is not indexed'],
     ['/Transactions?$count=true', '$count needs a $filter'],

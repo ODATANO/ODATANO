@@ -52,8 +52,8 @@ docs/
 *.sqlite-shm
 *.sqlite-wal
 
-# Jest
-jest.config.*
+# Vitest
+vitest.config.*
 
 # ESLint config
 eslint.config.*

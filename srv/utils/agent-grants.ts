@@ -740,6 +740,19 @@ export async function enforceAgentGrant(
     return req.reject(403, `action '${event}' is not allowed for this agent grant`);
   }
 
+  // Detached writes: a request refused as invalid (400..428) admitted nothing, so both units are refunded.
+  // 429 and 5xx keep them. Writes inside the request's own transaction are undone by its rollback.
+  // The listener comes before the writes: CAP runs before handlers side by side, and another one can refuse first.
+  const refusal: { seen: boolean; refund: (() => void) | null } = { seen: false, refund: null };
+  if (br.detached) {
+    (req as unknown as { on?: (ev: string, fn: (err: unknown) => void) => void }).on?.('failed', (err: unknown) => {
+      const status = errorStatus(err);
+      if (status < 400 || status >= 429) return;
+      refusal.seen = true;
+      refusal.refund?.();
+    });
+  }
+
   let charge: BudgetCharge | null = null;
   if (grant.maxJobsPerDay !== undefined && grant.maxJobsPerDay !== null) {
     charge = await consumeDailyBudget(br, grant);
@@ -751,28 +764,24 @@ export async function enforceAgentGrant(
   // one usage unit on (grant, day, service, action), budgeted or not
   const usageDay = await recordGrantUsage(br, grant, serviceName, event);
 
-  // Detached writes: a request refused as invalid (400..428) admitted nothing, so refund the budget unit
-  // in the window it was charged to and mark the usage unit refunded; 429 and 5xx keep both.
-  // Writes inside the request's own transaction are undone by its rollback.
   if (br.detached) {
     const chargedWindow = charge?.window ?? null;
-    (req as unknown as { on?: (ev: string, fn: (err: unknown) => void) => void }).on?.('failed', (err: unknown) => {
-      const status = errorStatus(err);
-      if (status >= 400 && status < 429) {
-        // Off the failing request's tick: its transaction is still rolling back when 'failed' fires,
-        // and a concurrent write on a second SQLite connection would contend for the lock
-        setImmediate(() => {
-          if (chargedWindow) {
-            void refundDailyBudget(br, grant, chargedWindow).catch((refundErr: unknown) =>
-              logger.warn(`daily budget refund for grant ${grant.ID} failed: ${String((refundErr as Error)?.message ?? refundErr)}`)
-            );
-          }
-          void refundGrantUsage(br, grant, serviceName, event, usageDay).catch((refundErr: unknown) =>
-            logger.warn(`usage refund for grant ${grant.ID} failed: ${String((refundErr as Error)?.message ?? refundErr)}`)
+    refusal.refund = () => {
+      refusal.refund = null;
+      // Off the failing request's tick: its transaction is still rolling back when 'failed' fires,
+      // and a concurrent write on a second SQLite connection would contend for the lock
+      setImmediate(() => {
+        if (chargedWindow) {
+          void refundDailyBudget(br, grant, chargedWindow).catch((refundErr: unknown) =>
+            logger.warn(`daily budget refund for grant ${grant.ID} failed: ${String((refundErr as Error)?.message ?? refundErr)}`)
           );
-        });
-      }
-    });
+        }
+        void refundGrantUsage(br, grant, serviceName, event, usageDay).catch((refundErr: unknown) =>
+          logger.warn(`usage refund for grant ${grant.ID} failed: ${String((refundErr as Error)?.message ?? refundErr)}`)
+        );
+      });
+    };
+    if (refusal.seen) refusal.refund();
   }
 
   await touchLastUsed(grant, br);

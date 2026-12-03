@@ -877,7 +877,7 @@ describe('OgmiosBackend', () => {
         hex: HASH,
         amount: '123456789',
         hasScript: false,
-        lastActiveEpoch: 0,
+        lastActiveEpoch: null,
         expired: false,
         retired: false,
       });
@@ -1781,7 +1781,7 @@ describe('mapOgmiosEpochState', () => {
     const state = mapOgmiosEpochState(raw);
     expect(state.dreps).toEqual([{
       drepId: 'drep1y2ldnl4ugmhx873hpw7x23rvqe7krtwvgmvqjn3hy62xv6c8ashc0', hex: DREP_HASH, amount: '40',
-      hasScript: false, lastActiveEpoch: 0, retired: false, expired: true,
+      hasScript: false, lastActiveEpoch: null, retired: false, expired: true,
       deposit: '500', expiresEpoch: 1200, delegatorCount: 2,
     }]);
     expect(state).toMatchObject({

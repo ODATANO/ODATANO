@@ -424,7 +424,7 @@ export class CardanoClient {
   }
 
   // Asks `backends` in order with the breaker and timeout rules and fails over to the next one.
-  // A verdict other than 404 ends the round, as on the routed paths.
+  // A verdict other than 404 ends the round.
   private async firstAnswer<T>(backends: CardanoBackend[], fn: (b: CardanoBackend) => Promise<T>): Promise<T> {
     const errors: BackendError[] = [];
     for (const backend of backends) {

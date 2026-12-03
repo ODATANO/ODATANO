@@ -52,9 +52,10 @@ wins over the variable.
 |----------|---------|-------------|
 | `NETWORK` | `preview` | `mainnet`, `preview` or `preprod` |
 | `BACKENDS` | `koios` | Comma-separated: `koios`, `ogmios`, `odatano`. The order has no effect; [Backend Configuration](BACKEND_CONFIGURATION.md) says which backend answers what |
-| `NODE_ENV` | `development` | `production` selects HANA and XSUAA (profile `[production]` in `package.json`) |
+| `NODE_ENV` | `development` | `production` selects HANA and XSUAA (profile `[production]` in `.cdsrc.json`) |
 | `PORT` | `4004` | HTTP port |
 | `DEBUG` | none | Comma-separated `cds.log` module names that log at debug level |
+| `POOL_METADATA_FETCH` | `false` | `true` loads pool name, ticker, homepage and description from the URL a pool registered. Ogmios delivers the URL and the hash only |
 
 ### API Keys
 
@@ -68,13 +69,14 @@ wins over the variable.
 
 | Variable | Default | `prod.mtaext.example` | Description |
 |----------|---------|-----------|-------------|
-| `PRIMARY_TIMEOUT_MS` | `30000` | `8000` | Time limit of one call to Ogmios, and of one HTTP request to Koios |
+| `PRIMARY_TIMEOUT_MS` | `30000` | `8000` | Time limit of one call to Ogmios |
 | `FALLBACK_TIMEOUT_MS` | `60000` | `10000` | Time limit of one call to Koios or to another ODATANO |
+| `READ_TIMEOUT_MS` | `15000` | not set | PostgreSQL: statement timeout of an API read on the read and backend service. `0` turns it off |
 | `INDEX_TTL_MS` | `3600000` | `600000` | How long a stored temporal row, such as an address or an account, is served before a backend is asked again |
 
 ### Optional Features
 
-All three are off by default. The [Crawler Guide](CRAWLER_GUIDE.md) describes the crawler, the
+All four are off by default. The [Crawler Guide](CRAWLER_GUIDE.md) describes the crawler, the
 [User Guide](USER_GUIDE.md) the wallet worker and agent grants; the [Security Guide](SECURITY_GUIDE.md#hsm-pkcs11-integration) describes the HSM.
 
 ```.env
@@ -95,6 +97,22 @@ CRAWLER_SOURCE=auto               # ogmios | pagination | auto
 CRAWLER_CONFIRMATION_DEPTH=3
 CRAWLER_BATCH_SIZE=20
 CRAWLER_POLL_INTERVAL_MS=20000
+CRAWLER_ASSET_HISTORY=true        # mint and burn rows in AssetHistory
+CRAWLER_ASSET_CATALOGUE=bare      # off | bare | enrich; enrich asks a backend per unit
+CRAWLER_ASSET_ENRICH_RATE=2       # units per second with enrich, 1 to 20
+CRAWLER_EPOCH_SNAPSHOTS=false     # pools, DReps and ada pots once per epoch
+CRAWLER_ACCOUNT_SNAPSHOTS=false   # reward accounts with the epoch snapshot; needs CRAWLER_EPOCH_SNAPSHOTS
+CRAWLER_CERTIFICATES=false        # certificates and withdrawals per block
+CRAWLER_UTXO_SET=false            # UTxO set kept by the crawler; inert until importUtxoSet ran
+CRAWLER_AUTHORITATIVE=false       # true: a block or transaction the crawled chain misses is a 404, no backend is asked
+CRAWLER_INPUT_ASSET_COPIES=false  # true: store a copy of every input's assets
+
+# Agent grants
+AGENT_GRANTS_ENABLED=false
+AGENT_GRANTS_DELEGATE=xsuaa       # CAP auth kind for requests without a token; default: the configured auth kind
+AGENT_GRANT_ADMIN_RATE_LIMIT=10   # administration calls per principal per hour
+AGENT_TOKEN_CACHE_MS=10000        # how long a resolved token is reused; 0 turns the cache off
+AGENT_GRANT_USAGE_RETENTION_DAYS=400  # usage counters older than this are deleted; 0 keeps all
 
 # Wallet worker
 WALLET_WORKER_ENABLED=false
@@ -316,7 +334,7 @@ Blocks and transactions do not change on chain. They are stored once and do not 
 ## Health Monitoring
 
 Both probes answer without credentials and carry no secrets. Point a load balancer or an upstream gateway
-at them, not at a service document: that one needs a login.
+at them, not at the service document of the read service: that one needs a login.
 
 | Endpoint | Method | Answer |
 |----------|--------|--------|
@@ -410,7 +428,8 @@ builder:
 ### Slow Responses
 
 1. The first read of an entity asks a backend. Later reads come from the database.
-2. A slow backend delays the failover: lower `PRIMARY_TIMEOUT_MS`.
+2. A slow backend delays the failover: lower `PRIMARY_TIMEOUT_MS` for Ogmios, `FALLBACK_TIMEOUT_MS` for
+   Koios and another ODATANO.
 3. A higher `INDEX_TTL_MS` asks the backends less often.
 4. Check the state of the providers, for Koios at `https://api.koios.rest/api/v1/tip`.
 

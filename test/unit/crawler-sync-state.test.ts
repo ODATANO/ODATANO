@@ -34,6 +34,8 @@ import {
   SINGLETON_ID,
   MAX_CONSECUTIVE_ERRORS,
   tryAcquireCrawlerLease,
+  markCrawlerStarted,
+  markSyncedAtTip,
   tryAcquireImportLease,
   renewImportLease,
   releaseImportLease,
@@ -102,6 +104,7 @@ describe('sync-state: cluster lease', () => {
           if (value && typeof value === 'object' && '<' in value) {
             return state[key] != null && Date.parse(String(state[key])) < Date.parse(String((value as { '<': string })['<']));
           }
+          if (value && typeof value === 'object' && '!=' in value) return state[key] !== (value as { '!=': unknown })['!='];
           return (state[key] ?? null) === value;
         });
         if (!matches) return { affectedRows: 0 };
@@ -148,6 +151,49 @@ describe('sync-state: cluster lease', () => {
 
     await expect(tryAcquireCrawlerLease(db as never, 'owner-a', now, 15_000)).resolves.toBe(true);
     await expect(tryAcquireCrawlerLease(db as never, 'owner-b', now, 15_000)).resolves.toBe(false);
+  });
+
+  it("markCrawlerStarted turns 'stopped' and 'synced' into 'syncing' for the lease owner only", async () => {
+    const now = new Date('2026-01-01T00:00:00.500Z');
+    for (const left of ['stopped', 'synced']) {
+      const { db, state } = stateDb({ ...base, syncStatus: left });
+      await tryAcquireCrawlerLease(db as never, 'owner-a', now, 15_000);
+
+      await markCrawlerStarted(db as never, 'owner-b');
+      expect(state.syncStatus).toBe(left);
+      await markCrawlerStarted(db as never, 'owner-a');
+      expect(state.syncStatus).toBe('syncing');
+    }
+  });
+
+  it("markCrawlerStarted keeps 'error', with and without a lease", async () => {
+    const { db, state } = stateDb({ ...base, syncStatus: 'error' });
+    await tryAcquireCrawlerLease(db as never, 'owner-a', new Date('2026-01-01T00:00:00.500Z'), 15_000);
+
+    await markCrawlerStarted(db as never, 'owner-a');
+    await markCrawlerStarted(db as never);
+    expect(state.syncStatus).toBe('error');
+  });
+
+  it("markSyncedAtTip turns 'syncing' into 'synced' with the tip, for the lease owner only", async () => {
+    const now = new Date();
+    const { db, state } = stateDb({ ...base, syncStatus: 'syncing', nodeBehindSince: null });
+    await tryAcquireCrawlerLease(db as never, 'owner-a', now, 15_000);
+
+    await expect(markSyncedAtTip(db as never, { slot: 9000, height: 90 }, 'owner-b')).resolves.toBe(false);
+    expect(state.syncStatus).toBe('syncing');
+    await expect(markSyncedAtTip(db as never, { slot: 9000, height: 90 }, 'owner-a')).resolves.toBe(true);
+    expect(state).toMatchObject({ syncStatus: 'synced', tipSlot: 9000, tipHeight: 90 });
+  });
+
+  it("markSyncedAtTip keeps 'error' and a node behind the cursor", async () => {
+    for (const left of [{ syncStatus: 'error', nodeBehindSince: null }, { syncStatus: 'syncing', nodeBehindSince: '2026-01-01T00:00:00.000Z' }]) {
+      const { db, state } = stateDb({ ...base, ...left });
+
+      await expect(markSyncedAtTip(db as never, { slot: 9000 })).resolves.toBe(true);
+      expect(state.syncStatus).toBe(left.syncStatus);
+      expect(state.tipSlot).toBeUndefined();
+    }
   });
 
   it('allows failover after expiry and fences renewal/release by owner', async () => {

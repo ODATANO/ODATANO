@@ -787,7 +787,7 @@ export class KoiosBackend implements CardanoBackend, PaginatingBackend, Enumerat
       amount: drepData.amount,
       hasScript: drepData.has_script,
       // Koios has no last-activity epoch
-      lastActiveEpoch: drepData.last_active_epoch ?? 0,
+      lastActiveEpoch: drepData.last_active_epoch ?? null,
       expired,
       retired,
       deposit: drepData.deposit ?? null,
@@ -818,7 +818,7 @@ export class KoiosBackend implements CardanoBackend, PaginatingBackend, Enumerat
           stakeaddress: accountData.stake_address,
           active: accountData.status === 'registered',
           // /account_info has no registration epoch
-          activeEpoch: 0,
+          activeEpoch: null,
           controlledAmount: accountData.total_balance,
           rewardsSum: accountData.rewards,
           withdrawalsSum: accountData.withdrawals,

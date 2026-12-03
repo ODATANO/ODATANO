@@ -102,7 +102,9 @@ import {
   mapAddressTransactions,
   mapAddressSigningRequest,
   mapAddressTransactionBuild,
+  providerSnapshotSource,
   BARE_ASSET_STAMP,
+  type SnapshotOrigin,
 } from '../utils/mappers';
 
 import { ProviderUnavailableError, AllBackendsFailedError, NotFoundError, isNotFoundOnAllBackends } from '../utils/errors';
@@ -1905,15 +1907,16 @@ export class CardanoIndexer {
     epoch: number,
     at: { slot: number; time: number; hash?: string | null },
     shouldStop: () => boolean = () => false,
-  ): Promise<{ pools: number; dreps: number; source: 'ogmios' | 'koios' | null }> {
+  ): Promise<{ pools: number; dreps: number; source: SnapshotOrigin['source'] | null }> {
     const epochState = at.hash ? this.client.getEpochStateBackend() : null;
     if (epochState && at.hash) return this.snapshotEpochFromLedger(epochState, epoch, { ...at, hash: at.hash }, shouldStop);
 
     const backend = this.client.getEnumeratingBackend();
     if (!backend) {
-      logger.warn(`epoch ${epoch} snapshot skipped: no backend can read pools/DReps (Ogmios or Koios required)`);
+      logger.warn(`epoch ${epoch} snapshot skipped: no backend can read pools/DReps (Ogmios, Koios or another ODATANO required)`);
       return { pools: 0, dreps: 0, source: null };
     }
+    const source = providerSnapshotSource(backend);
 
     // Network first, DB second, so provider round trips never run under a write lock.
     const [poolData, drepData] = await Promise.all([
@@ -1921,12 +1924,12 @@ export class CardanoIndexer {
       backend.getDrepIds().then(ids => backend.getDreps(ids)),
     ]);
 
-    const poolSnapshots = poolData.map(p => mapPoolSnapshot(p, epoch, at));
-    const drepSnapshots = drepData.map(d => mapDrepSnapshot(d, epoch, at));
+    const poolSnapshots = poolData.map(p => mapPoolSnapshot(p, epoch, at, { source }));
+    const drepSnapshots = drepData.map(d => mapDrepSnapshot(d, epoch, at, { source }));
     const poolRows = poolData.map(p => mapPool(p, this.client.max_age_ms));
     const drepRows = drepData.map(d => mapDrep(d, this.client.max_age_ms));
     const ledgerRow = {
-      epoch, snapshotSlot: at.slot, snapshotTime: at.time, snapshotHash: null, source: 'koios',
+      epoch, snapshotSlot: at.slot, snapshotTime: at.time, snapshotHash: null, source,
       liveStake: poolData.reduce((sum, p) => sum + BigInt(p.liveStake || '0'), 0n).toString(),
       poolCount: poolData.length, drepCount: drepData.length,
     };
@@ -1941,8 +1944,8 @@ export class CardanoIndexer {
       await tx.run(UPSERT.into(EpochLedgerSnapshots).entries(ledgerRow));
     });
 
-    logger.info(`epoch ${epoch} snapshot (koios): ${poolSnapshots.length} pools, ${drepSnapshots.length} DReps`);
-    return { pools: poolSnapshots.length, dreps: drepSnapshots.length, source: 'koios' };
+    logger.info(`epoch ${epoch} snapshot (${source}): ${poolSnapshots.length} pools, ${drepSnapshots.length} DReps`);
+    return { pools: poolSnapshots.length, dreps: drepSnapshots.length, source };
   }
 
   // Live Pools and Dreps rows are not refreshed, because the ledger state may be hours old.

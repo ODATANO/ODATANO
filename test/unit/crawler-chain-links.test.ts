@@ -8,7 +8,7 @@ import path from 'path';
 import { CardanoIndexer } from '../../srv/blockchain/cardano-indexer';
 import { CardanoCrawler } from '../../srv/blockchain/crawler/crawler';
 import {
-  ensureSyncStateSingleton, advanceCursor, markNodeBehind, readCursor, setSyncStatus, tryAcquireCrawlerLease,
+  ensureSyncStateSingleton, advanceCursor, markCrawlerStarted, markNodeBehind, readCursor, setSyncStatus, tryAcquireCrawlerLease,
 } from '../../srv/blockchain/crawler/sync-state';
 import { readNextBlocks } from '../../srv/blockchain/stored-chain';
 import { BARE_ASSET_STAMP } from '../../srv/utils/mappers';
@@ -107,6 +107,34 @@ describe('rollback and the asset catalogue', () => {
     await (crawler as unknown as { handleReorg: (p: unknown) => Promise<void> }).handleReorg({ slot: 100, hash: H0, height: 10 });
 
     expect(await cds.run(SELECT.from(`${NS}.Assets`).where({ unit: W }))).toEqual([]);
+  });
+});
+
+describe('a crawler that starts', () => {
+  const coverage = () => cds.tx((tx) => (indexer as unknown as { localCoverage: (t: unknown) => Promise<unknown> }).localCoverage(tx));
+  const status = async () => (await readCursor(cds.db as never))?.syncStatus;
+
+  it("turns the 'synced' of a crawler that died into 'syncing', so the stored chain does not answer as the tip", async () => {
+    await cds.run(UPDATE.entity(`${NS}.CardanoSyncState`)
+      .set({ syncStatus: 'synced', leaseOwner: 'dead', leaseUntil: '2020-01-01T00:00:00.000Z' }).where({ ID: 'SINGLETON' }));
+
+    await cds.tx(async (tx) => {
+      expect(await tryAcquireCrawlerLease(tx as never, 'me')).toBe(true);
+      await markCrawlerStarted(tx as never, 'me');
+    });
+
+    expect(await readCursor(cds.db as never)).toMatchObject({ syncStatus: 'syncing', leaseOwner: 'me' });
+    expect(await coverage()).toBeNull();
+  });
+
+  it("writes nothing for another owner and keeps 'error'", async () => {
+    await cds.tx((tx) => tryAcquireCrawlerLease(tx as never, 'me'));
+    await cds.tx((tx) => markCrawlerStarted(tx as never, 'other'));
+    expect(await status()).toBe('stopped');
+
+    await cds.tx((tx) => setSyncStatus(tx as never, 'error'));
+    await cds.tx((tx) => markCrawlerStarted(tx as never, 'me'));
+    expect(await status()).toBe('error');
   });
 });
 

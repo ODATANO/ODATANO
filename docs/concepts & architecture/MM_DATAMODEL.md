@@ -1,10 +1,11 @@
 # ODATANO Data Model
 
 The diagrams show the entities a client reads most often, with their main fields. `db/schema.cds` is the
-reference and has all 52 entities.
+reference and has all 56 entities.
 
-Not drawn: Assets, AssetHistory, LedgerProtocolParameters, the epoch snapshots (PoolEpochSnapshots,
-DrepEpochSnapshots, EpochLedgerSnapshots, AccountEpochSnapshots), TransactionCertificates,
+Not drawn: Assets, AssetHistory, AssetSupply, LedgerProtocolParameters, the epoch snapshots
+(PoolEpochSnapshots, DrepEpochSnapshots, EpochLedgerSnapshots, AccountEpochSnapshots), the epoch data
+(EpochParameters, EpochStakeDistributions, EpochPoolStakes), TransactionCertificates,
 TransactionWithdrawals, TransactionRedeemers, TransactionDatums, the crawler-fed UTxO set (LedgerUTxOs,
 LedgerUTxOAssets, LedgerAddresses, LedgerAddressAssets, LedgerAccounts), TransactionBuildRedeemers,
 CardanoAgentGrants and CardanoAgentGrantUsage.
@@ -57,10 +58,10 @@ erDiagram
 
     Epochs {
         int epoch PK "🔑"
-        int startTime
-        int endTime
-        int firstBlockTime
-        int lastBlockTime
+        long startTime
+        long endTime
+        long firstBlockTime
+        long lastBlockTime
         int blockCount
         int txCount
         string output
@@ -333,7 +334,7 @@ erDiagram
         string signedTxCbor
         string txHash
         long submittedAt
-        string status "pending|submitted|confirmed|failed"
+        string status "pending|submitted|confirmed|failed|unresolved"
         string errorCode
         string errorMessage
         int retryCount
@@ -357,7 +358,7 @@ erDiagram
         string txBodyHash
         string unsignedTxCbor
         string network
-        string status "pending|signed|verified|submitting|submitted|expired|failed"
+        string status "pending|signed|verified|submitting|submitted|expired|failed|unresolved"
         string cardanoCliCommand
         string signedTxCbor
         string signerType
@@ -500,7 +501,7 @@ erDiagram
         uuid ID PK "🔑"
         string walletId FK "🔗"
         string kind "simpleAda|metadata|multiAsset|mint|plutusSpend|payout|submitSigned"
-        string status "pending|building|submitting|submitted|confirmed|failed|cancelled"
+        string status "pending|building|submitting|submitted|confirmed|failed|cancelled|unresolved"
         string idempotencyKey "caller-supplied, kept for audit"
         string dedupKey "UNIQUE(dedupKey), scoped to the user — the key while owned, else the job ID"
         string request "Build* payload as JSON"

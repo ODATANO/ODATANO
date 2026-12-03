@@ -199,7 +199,7 @@ service CardanoSignService @(impl: './cardano-sign-service') {
     @title      : 'Get HSM Status'
     @description: 'Check the current status of the HSM connection and key availability.'
     @requires   : 'Sign'
-    @odatano.agent: 'read'
+    @odatano.agent: 'operator'
     action GetHsmStatus()                               returns {
         @title: 'Connected'        @description: 'Whether the HSM session is active'  connected                                                    : Boolean;
         @title: 'Key ID'           @description: 'The PKCS#11 key identifier in use'  keyId                                                        : String;

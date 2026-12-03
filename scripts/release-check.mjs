@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Local mirror of the CI release gates. Run before calling a release "prepared":
-//   npm run release:check
+// Local mirror of the CI release gates: run `npm run release:check` before calling a release "prepared".
 // Exits non-zero on the first failure, same as CI.
-import { readFileSync } from 'node:fs';
+// --versions runs gates 1 to 2 only and needs no installed packages. release.yml runs it on the tag.
+import { existsSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { loginPackageProblem } from './check-login-package.mjs';
+
+const versionsOnly = process.argv.includes('--versions');
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
@@ -19,11 +20,13 @@ const fail = (msg) => {
 const ok = (msg) => console.log(`ok   ${msg}`);
 
 try {
-// 1. Version consistency (release.yml "Verify tag matches package.json and mta.yaml")
+// 1. Version consistency. On a tag in CI the tag names the same version.
 if (lock.version !== v) fail(`package-lock.json version ${lock.version} != package.json ${v}`);
 if (lock.packages?.['']?.version !== v) fail(`package-lock.json root package version != ${v}`);
 if (mta !== v) fail(`mta.yaml version ${mta} != package.json ${v}`);
-ok(`version ${v} consistent in package.json, package-lock.json, mta.yaml`);
+const tagName = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : null;
+if (tagName && tagName !== `v${v}`) fail(`tag ${tagName} does not match package.json version ${v}`);
+ok(`version ${v} consistent in package.json, package-lock.json, mta.yaml${tagName ? ' and the tag' : ''}`);
 
 // 1b. The version is a new release: the CHANGELOG has its heading, and no tag of that name points
 //     at another commit. A tag on HEAD is this release, tagged before the check ran again.
@@ -43,7 +46,6 @@ ok(`v${v} has a CHANGELOG heading and no tag on another commit${remoteTags ? '' 
 // 2. Stale "**Version:** vX.Y.Z" headers in the tracked docs and the project guide.
 //    During an rc line the docs carry the placeholder "vX.Y.Z-rc.x", accepted for any rc of the base.
 const headerFiles = [
-  '.claude/CLAUDE.md',
   'docs/*.md',
   'docs/guides/*.md',
   'docs/concepts & architecture/*.md',
@@ -55,12 +57,25 @@ try {
 } catch {
   // git grep exits 1 when nothing matches; treat as no headers
 }
+const headerLines = headers.split('\n').filter(Boolean);
+// The project guide is not tracked, so git grep never sees it. It is read where it exists.
+const projectGuide = '.claude/CLAUDE.md';
+if (existsSync(projectGuide)) {
+  readFileSync(projectGuide, 'utf8').split(/\r?\n/).forEach((text, i) => {
+    if (/^(- )?\*\*Version:\*\* v/.test(text)) headerLines.push(`${projectGuide}:${i + 1}:${text}`);
+  });
+}
 const rcPlaceholder = /^(\d+\.\d+\.\d+)-rc\.\d+$/.test(v) ? `v${v.replace(/-rc\.\d+$/, '-rc.x')}` : null;
-const current = (l) => l.includes(`v${v}`) || (rcPlaceholder != null && l.includes(rcPlaceholder));
-const stale = headers.split('\n').filter((l) => l && !current(l));
+// The version must end there: "v2.0.0-rc.x" is not a header of 2.0.0.
+const exactVersion = new RegExp(`v${v.replace(/[.+]/g, '\\$&')}(?![0-9A-Za-z+-]|\\.[0-9A-Za-z])`);
+const current = (l) => exactVersion.test(l) || (rcPlaceholder != null && l.includes(rcPlaceholder));
+const stale = headerLines.filter((l) => !current(l));
 if (stale.length) fail(`stale version headers:\n${stale.join('\n')}`);
-ok(`no stale version headers (${headers.split('\n').filter(Boolean).length} checked)`);
+ok(`no stale version headers (${headerLines.length} checked)`);
 
+if (versionsOnly) {
+  console.log(`\nok   release ${v} passes the version gates`);
+} else {
 // 3. Same commands as CI (test.yaml / release.yml package-check)
 const commands = [
   'npm run typecheck',
@@ -81,6 +96,7 @@ for (const cmd of commands) {
   ok(cmd);
 }
 // 3b. The login package that ships reads the options the image hands it (scripts/check-login-package.mjs).
+const { loginPackageProblem } = await import('./check-login-package.mjs');
 const loginProblem = loginPackageProblem(pkg, lock, createRequire(import.meta.url)('@odatano/cap-auth'));
 if (loginProblem) fail(loginProblem);
 ok(`@odatano/cap-auth ${lock.packages['node_modules/@odatano/cap-auth'].version} reads trustProxy`);
@@ -113,6 +129,7 @@ if (docker) {
   console.log('skip the Docker image: docker is not running here');
 }
 console.log(`\nok   release ${v} passes every local gate`);
+}
 } catch (err) {
   if (!(err instanceof GateFailure)) throw err;
   console.error(`FAIL ${err.message}`);

@@ -547,6 +547,20 @@ describe('epoch snapshots', () => {
     expect(upserted('Pools')).toBeDefined();
   });
 
+  it('marks a snapshot read from another ODATANO as an odatano snapshot', async () => {
+    const { client, indexer } = makeIndexer();
+    const remote = {
+      name: 'odatano',
+      getPoolIds: vi.fn(async () => [POOL]), getPools: vi.fn(async () => [ledgerState.pools[0]]),
+      getDrepIds: vi.fn(async () => []), getDreps: vi.fn(async () => []),
+    };
+    Object.assign(client, { getEpochStateBackend: () => null, getEnumeratingBackend: () => remote });
+
+    expect(await indexer.snapshotEpoch(1201, AT)).toEqual({ pools: 1, dreps: 0, source: 'odatano' });
+    expect((upserted('PoolEpochSnapshots') as unknown as Record<string, unknown>[])[0]).toMatchObject({ source: 'odatano', snapshotHash: null });
+    expect(upserted('EpochLedgerSnapshots')).toMatchObject({ epoch: 1201, source: 'odatano' });
+  });
+
   it('skips without any backend that can read pools', async () => {
     const { client, indexer } = makeIndexer();
     Object.assign(client, { getEpochStateBackend: () => null, getEnumeratingBackend: () => null });

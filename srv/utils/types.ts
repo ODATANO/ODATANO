@@ -304,7 +304,7 @@ export interface DrepData {
   hex: string;
   amount: string;
   hasScript: boolean;
-  lastActiveEpoch: number;
+  lastActiveEpoch: number | null; // null = the source reports no last-activity epoch
   retired: boolean;
   expired: boolean;
   /** Registration deposit (lovelace); only set by sources that report it. */

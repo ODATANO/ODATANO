@@ -10,7 +10,7 @@
 |---|---|---|
 | `cardano-node` | `ghcr.io/intersectmbo/cardano-node:11.0.1` | Full node on Preview. Syncs the chain into the volume `node-db` and offers its socket in the volume `node-ipc`. |
 | `ogmios` | `cardanosolutions/ogmios:v7.0.0` | WebSocket bridge to the node on port `1337`. Healthy once it is connected to the node. |
-| `odatano` | `odatano:${VERSION:-0.1.0}`, built locally | The API on port `4004`, with `BACKENDS=ogmios,koios` and `OGMIOS_URL=ws://ogmios:1337`. |
+| `odatano` | `odatano:${VERSION:-dev}`, built locally | The API on port `4004`, with `BACKENDS=ogmios,koios` and `OGMIOS_URL=ws://ogmios:1337`. |
 
 `odatano` starts when Ogmios is healthy. Healthy means connected to the node, not synced. A first sync
 takes hours. Until the node has caught up, Ogmios answers `/health` with `202` instead of `200`. Results
@@ -84,9 +84,16 @@ variables (`docker/cds-config.mjs`):
 The image runs with `NODE_ENV=production` and holds no development users. The operator user is the only
 login.
 
-Requests without a login reach only `getLiveness()`, `getReadiness()`, `VerifyDataSignature` and the
-`$metadata` of the sign and indexer services. Everything else is challenged. Agent tokens (`x-agent-token`, `AGENT_GRANTS_ENABLED=true`) pass on the
-service paths.
+At the start of the service the entrypoint builds the login and the database binding only when
+`CDS_CONFIG` is not set. A `CDS_CONFIG` set on the container replaces both. The login variables above are
+not read, and `ODATANO_DB_URL`, `ODATANO_DB_PATH` and `ODATANO_SQLITE_TIMEOUT_MS` do not configure the
+connection. The JSON then has to carry `requires.auth` and `requires.db` itself, as
+`docker/cds-config.mjs` prints them, for PostgreSQL with `requires.kinds.postgres`. The modes `migrate`,
+`migrate-schema` and `deploy-schema` always build the database binding from the variables.
+
+Requests without a login reach only `getLiveness()`, `getReadiness()`, `VerifyDataSignature`, and the
+service document and `$metadata` of the sign and indexer services. Everything else is challenged. Agent
+tokens (`x-agent-token`, `AGENT_GRANTS_ENABLED=true`) pass on the service paths.
 
 After 20 failed logins in 15 minutes for one client address and user, the answer is 429 with `Retry-After`,
 for the right password too. Unknown agent tokens are throttled the same way per client address; a valid
@@ -132,6 +139,9 @@ service listens. It runs in two parts:
    - The columns `walletId` and `allowedJobKinds` of `CardanoAgentGrants` removed.
    - The table `TransactionInputAssets` renamed to `TransactionInputAssetCopies`. The old name becomes a
      view (see [Input assets](CRAWLER_GUIDE.md#input-assets) in the Crawler Guide).
+   - The unique constraint of `CardanoWalletJobs` changed to one idempotency key per user across wallets
+     and job kinds.
+   - The allow lists of `CardanoAgentGrants` rewritten to `Service.operation` names.
 2. CAP's additive deployment: new tables, new columns, and every view.
 
 Part 1 runs in one transaction. It refuses while a crawler holds its lease, so stop every instance that
@@ -162,7 +172,10 @@ What to plan for:
   `VACUUM (PARALLEL 0) odatano_cardano_transactions` afterwards. Measured: 68 million rows in 15 minutes
   on a 1 GB PostgreSQL. Without `PARALLEL 0` the PostgreSQL container needs a `shm_size` above
   `maintenance_work_mem`.
-- The other steps change no rows.
+- The column removal and the table rename change no rows.
+- The wallet job step updates the jobs that share an idempotency key: every job but one releases it. On
+  SQLite it copies the table once.
+- The grant step rewrites the allow list of every grant that holds a name without a service.
 - The service creates missing table indexes at start. On PostgreSQL it builds them `CONCURRENTLY` in the
   background while the service answers; one instance builds, the others skip. Queries a new index serves
   are slow until it exists. On SQLite the start waits for the indexes before it answers.

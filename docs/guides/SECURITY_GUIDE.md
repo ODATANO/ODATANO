@@ -23,8 +23,8 @@
   on the server. The HSM keeps the key in the module. The software signer of the wallet worker holds a
   key from an environment variable in memory.
 - **Access.** A request needs a login and the role of the service it calls. Three operations answer
-  without a login: `VerifyDataSignature`, `getLiveness()` and `getReadiness()`. So does the `$metadata`
-  of the sign and indexer services, which holds no data.
+  without a login: `VerifyDataSignature`, `getLiveness()` and `getReadiness()`. So do the service document
+  and the `$metadata` of the sign and indexer services, which hold no data.
 - **Input.** Every operation checks its parameters before it acts.
 - **Records.** Builds, signing requests, signature checks and submissions are stored and can be queried.
 
@@ -142,12 +142,12 @@ service CardanoSignService {
 
 | Who | What |
 |---|---|
-| Anyone, without a login | `VerifyDataSignature` (wallet login), `getLiveness()` and `getReadiness()` (probes), the `$metadata` of `CardanoSignService` and `CardanoIndexerService` |
+| Anyone, without a login | `VerifyDataSignature` (wallet login), `getLiveness()` and `getReadiness()` (probes), the service document and the `$metadata` of `CardanoSignService` and `CardanoIndexerService` |
 | `Read` | `CardanoODataService`, `CardanoBackendService`, and on `CardanoIndexerService`: `SyncState`, `ReorgLog`, `getStatus()` |
 | `Transact` | `CardanoTransactionService`, `CardanoWorkerService`, and on `CardanoBackendService` in addition to `Read`: `EvaluateTransaction`, `SubmitTransaction` |
-| `Sign` | `CardanoSignService` except `VerifyDataSignature` |
+| `Sign` | `CardanoSignService` except `VerifyDataSignature` and `ResolveSigningRequest` |
 | Any logged-in user | `CardanoAgentService`, whose operations need `Admin` or the calling agent token |
-| `Admin` | `pauseCrawler`, `resumeCrawler`, `importUtxoSet`, every `backfill…` action, `pruneInputAssetCopies`, `restoreInputAssetCopies`, `cancelMaintenance`, `recheckFailedSubmits`, `ResolveJob`, `ResolveSigningRequest`, `ResolveSubmission`, `PauseWorker`, `ResumeWorker`, `CreateAgentGrant`, `UpdateAgentGrant`, `RotateAgentGrantToken`, `RevokeAgentGrant`, reading every row of `WalletJobs` and `AgentGrants` |
+| `Admin` | `pauseCrawler`, `resumeCrawler`, `importUtxoSet`, `importEpochData`, every `backfill…` action, `pruneInputAssetCopies`, `restoreInputAssetCopies`, `cancelMaintenance`, `recheckFailedSubmits`, `ResolveJob`, `ResolveSigningRequest`, `ResolveSubmission`, `PauseWorker`, `ResumeWorker`, `CreateAgentGrant`, `UpdateAgentGrant`, `RotateAgentGrantToken`, `RevokeAgentGrant`, reading every row of `WalletJobs` and `AgentGrants` |
 | Role named in `hsm.requiresRole` | `GetHsmStatus`, `SignWithHsm`, `SignAndSubmitWithHsm`, `SubmitWalletJob` for an HSM wallet |
 | Role named in a wallet's `requiresRole` | `SubmitWalletJob` for that wallet |
 
@@ -158,8 +158,14 @@ Two entities are filtered by row:
 - `AgentGrants`: an agent token sees its own grant.
 
 The service enforces these gates itself, in CDS and in its handlers. A caller without the role gets 403.
-No role stands in for another: `Admin` alone reads nothing, and it does not replace `hsm.requiresRole` or a
-wallet's `requiresRole`.
+No role stands in for another. `Admin` does not include `Read`, `Transact` or `Sign`, and it does not
+replace `hsm.requiresRole` or a wallet's `requiresRole`.
+
+- `Admin` alone reaches the `Admin` actions of `CardanoIndexerService`, grant administration with the rows
+  of `AgentGrants`, and `ResolveSigningRequest`, which answers with the signing request it settled.
+- `ResolveSubmission`, `ResolveJob`, `PauseWorker`, `ResumeWorker` and the rows of `WalletJobs` need
+  `Transact` as well, because a service asks for its own role first. `ResolveSubmission` answers with the
+  submission it settled, `ResolveJob` with the status of the job.
 
 Where the roles come from:
 
@@ -182,15 +188,17 @@ With `AGENT_GRANTS_ENABLED=true` an Admin can hand an agent a token instead of a
 - A token request runs as `agent:<grantId>` with the roles `agent-grant`, `Read`, `Transact` and `Sign`,
   never with `Admin`. Every `Admin` gate, the HSM actions and grant administration refuse it.
 - The allow list names `Service.operation`. A name without a service means the transaction or sign
-  service; `CardanoBackendService.SubmitTransaction` must be named in full. Grants stored by rc.50 keep
-  their meaning through the upgrade.
+  service; `CardanoBackendService.SubmitTransaction` must be named in full. Grants stored with names
+  without a service keep their meaning through the upgrade.
 - Unknown tokens are throttled per client address, the same client the password login sees. A valid
   token is always admitted.
 - Reads and compute-only actions are always allowed. An action on the grant's allow list costs one unit of
   its daily budget. Everything else is a 403.
 - `CardanoWorkerService` answers every token request with 403: worker wallets sign with server-held keys,
   and an agent signs its transactions itself.
-- A revoked or expired grant is an unknown token from the next request.
+- A revoked grant is an unknown token from the next request and answers 401. On another instance the
+  revoke takes effect after at most `AGENT_TOKEN_CACHE_MS`, 10 seconds by default.
+- An expired grant answers 410 `agent grant expired`.
 
 [Agent Grants](USER_GUIDE.md#agent-grants-opt-in) in the User Guide lists the actions a grant can allow, the
 administration calls and the settings.
@@ -213,8 +221,8 @@ user to the addresses that user may see.
 
 ### Events and the authorization boundary
 
-The CAP events (`blockIndexed`, `reorg`, `jobConfirmed`, `jobFailed`) are delivered inside the process, to
-code of the same CAP application. `@requires`, the `Admin` role and the row filter on `WalletJobs` apply
+The CAP events (`blockIndexed`, `reorg`, `jobConfirmed`, `jobFailed`, `jobUnresolved`) are delivered inside
+the process, to code of the same CAP application. `@requires`, the `Admin` role and the row filter on `WalletJobs` apply
 to HTTP requests. They do not apply to a subscriber: a handler of the host application sees every event,
 including jobs other users created.
 
@@ -325,7 +333,7 @@ Ogmios has no authentication. Keep its port (`OGMIOS_URL`) inside the host or a 
 ### Best Practices
 
 - Never commit a secret. `.env` and `prod.mtaext` are git-ignored in this repository; `mta.yaml`,
-  `package.json` and `.cdsrc.json` are not.
+  `package.json` and `.cdsrc.json` are committed.
 - **Local development:** a `.env` file in the project root.
 - **BTP:** the extension descriptor `prod.mtaext` at deploy time; see
   [Production Deployment](PRODUCTION_DEPLOYMENT.md#environment-variables-odatano-srv).
@@ -381,7 +389,9 @@ HSM_REQUIRES_ROLE=HsmSigner       # role a caller needs for the HSM actions
   methods work, and `getReadiness()` answers 503 with `hsm: false`.
 - The Docker image contains no PKCS#11 binding, so HSM signing is not available in it.
 
-Check the HSM:
+Check the HSM. The caller needs `Sign` and the role named in `HSM_REQUIRES_ROLE`; without that role the call
+answers 403. No development user of `.cdsrc.json` holds `HsmSigner`. For a local check set
+`HSM_REQUIRES_ROLE=Sign`, a role `alice` holds:
 
 ```bash
 curl -u alice: -X POST http://localhost:4004/odata/v4/cardano-sign/GetHsmStatus \
@@ -454,7 +464,7 @@ Every step of a transaction is stored in an entity that OData can query.
 | `TransactionSubmissions` | Every submission | `txHash`, `status`, `errorCode`, `retryCount` |
 
 The `status` of a signing request is one of `pending`, `signed`, `verified`, `submitting`, `submitted`,
-`expired` and `failed`.
+`expired`, `failed` and `unresolved`.
 
 ### Querying
 

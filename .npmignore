@@ -8,7 +8,7 @@ test/
 coverage/
 *.test.ts
 *.spec.ts
-jest.config.cjs
+vitest.config.ts
 
 # Config files
 .env

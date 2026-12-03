@@ -26,13 +26,15 @@ const setResult = (result) => {
 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The runs on main are matched on head_sha here. GitHub's own filter by commit can answer an
+// empty list for a commit whose runs exist.
 async function newestRun() {
-  const query = new URLSearchParams({ head_sha: sha, event: 'push', branch: 'main', per_page: '20' });
+  const query = new URLSearchParams({ event: 'push', branch: 'main', per_page: '50' });
   const res = await fetch(`${api}/repos/${GITHUB_REPOSITORY}/actions/workflows/test.yaml/runs?${query}`, {
     headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
   });
   if (!res.ok) throw new Error(`GitHub API answered ${res.status}: ${await res.text()}`);
-  const { workflow_runs: runs } = await res.json();
+  const runs = (await res.json()).workflow_runs.filter((run) => run.head_sha === sha);
   return runs.length ? runs.reduce((a, b) => (a.created_at >= b.created_at ? a : b)) : null;
 }
 

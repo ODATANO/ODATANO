@@ -24,10 +24,10 @@ How a failure becomes a typed error and an HTTP answer. The classes are in `srv/
 | `MixedAssetsError` | 400 | A UTxO carries native assets where only ADA is allowed | With other inputs |
 | `TransactionAlreadySubmittedError` | 409 | The transaction is in the mempool or on chain | No, it is there |
 | `ChainPointMismatchError` | 409 | A crawler cursor block is not on this instance's chain | From the fork point |
-| `RateLimitError` | 429 | A provider throttled the request. `retryAfter` in seconds when the provider named it | After waiting |
+| `RateLimitError` | 429 | A provider throttled the request. The message ends with `(retry after <n>s)` when the provider named a wait | After waiting |
 | `ProviderUnavailableError` | 503 | A provider did not answer, timed out or failed | Yes |
 | `SubmitOutcomeUnknownError` | 503 | A submit ended without a verdict. The transaction may still reach the chain | Read the status first |
-| `HsmError` | 503 | An HSM session, key access or signing failed | Depends on the cause |
+| `HsmError` | 503, 500 or 400 | An HSM session, key access or signing failed. 503 without a device or session. 500 for a failed signing, a failed key lookup or a missing `pkcs11js` module. 400 for a transaction that is no CBOR array with a witness map | Depends on the cause |
 | `BackendInitError` | 500 | One backend failed to initialize | |
 | `AllBackendsFailedError` | 404 when every backend answered 404, otherwise the status of the last other error | Every backend failed. Carries each error. 503 when no backend was called | |
 
@@ -68,15 +68,15 @@ An error from a handler carries its code in `error.code`.
 | `ODATANO_FORBIDDEN` | 403 | Logged in, but without the role. The HSM actions need `hsm.requiresRole`. `SubmitWalletJob` needs the wallet's `requiresRole` and, for an HSM wallet, `hsm.requiresRole`. The message starts with `[ODATANO_FORBIDDEN] <Action>:` |
 | `ODATANO_NOT_FOUND` | 404 | The resource is not on chain |
 | `ODATANO_TX_ALREADY_SUBMITTED` | 409 | The transaction is already in the mempool or on chain |
-| `ODATANO_CHAIN_POINT_MISMATCH` | 409 | `GetNextBlocks`: the cursor block is not on this instance's chain. The message starts with `CHAIN_POINT_MISMATCH:` |
+| `ODATANO_CHAIN_POINT_MISMATCH` | 409 | `GetNextBlocks`: the cursor block is not on this instance's chain. The message is `[ODATANO_CHAIN_POINT_MISMATCH] GetNextBlocks: CHAIN_POINT_MISMATCH: <detail>` |
 | `ODATANO_IDEMPOTENCY_KEY_CONFLICT` | 409 | The idempotency key belongs to a wallet job with another request |
 | `ODATANO_PROVIDER_RATE_LIMITED` | 429 | A provider's rate limit was hit |
 | `ODATANO_JOB_QUEUE_FULL` | 429 | The wallet, or the caller on that wallet, has the configured number of unfinished jobs |
-| `ODATANO_INTERNAL_ERROR` | 500 | Unexpected error |
-| `ODATANO_HSM_SIGNING_FAILED` | 500 | The HSM signing operation failed |
+| `ODATANO_INTERNAL_ERROR` | 500 | Unexpected error. An error that is no `BackendError` is answered with the message `[ODATANO_INTERNAL_ERROR] <context>: An internal error occurred`. Its cause is in the server log |
+| `ODATANO_HSM_SIGNING_FAILED` | 500, 400 | The HSM signing operation or the key lookup failed. 400 when the transaction to sign is no CBOR array with a witness map |
 | `ODATANO_PROVIDER_UNAVAILABLE` | 503 | No provider answered |
 | `ODATANO_SUBMIT_OUTCOME_UNKNOWN` | 503 | A submit got no verdict from the node. The record stays open (`submitting` or `pending`) and the server resolves it |
-| `ODATANO_HSM_UNAVAILABLE` | 503 | HSM device or session not available |
+| `ODATANO_HSM_UNAVAILABLE` | 503, 500 | HSM device or session not available. 500 when the `pkcs11js` module is not installed. That error is raised at start and logged |
 | `ODATANO_QUERY_TIMEOUT` | 503 | An API read on PostgreSQL ran longer than the read timeout (`READ_TIMEOUT_MS`, default 15000) and was cancelled |
 | `ODATANO_NESTED_TX_TIMEOUT` | 503 | A submit action got no database connection within 10 seconds, because the caller's own transaction holds it. See "From your own CAP handler: `deferSubmit`" in the User Guide |
 
@@ -93,8 +93,9 @@ The crawler and the wallet worker run in the background. Their failures are writ
   [What a failed submit means](../guides/TRANSACTION_WORKFLOW.md#what-a-failed-submit-means).
 - The Resolve actions answer 409 `ODATANO_OUTCOME_STILL_OPEN` for `failed` while the bytes can still land,
   and 409 `ODATANO_RESOLVED_CONCURRENTLY` when another call resolved the record first.
-- A job whose submit outcome is unknown stays `submitting` and is checked against the chain. Failing it
-  would release the idempotency key and allow a second payment.
+- A job whose submit outcome is unknown stays `submitting` and is checked against the chain. A job that
+  fails after its transaction was sent keeps its idempotency key. A retry with that key returns the job and
+  starts no second payment.
 - **The crawler** writes `syncStatus`, `lastError` and `consecutiveErrors` to its cursor row. After a
   runtime failure a restart resumes at the cursor. A refused chain-sync rollback sets `nodeBehindSince`
   (the node is behind the cursor) or `syncStatus = error` (an inconsistent rollback point).
@@ -144,7 +145,7 @@ the half-open state it counts like a success. A 429 and an outage count as failu
 |----------|------|---------|
 | `handleRequest(req, handler)` | `backend-request-handler.ts` | Runs a service handler on the request transaction and passes every error to `mapError()` |
 | `handleBackendRequest(fn, backendName)` | `backend-request-handler.ts` | Runs a backend call and normalizes its error |
-| `mapError(req, err, ctx)` | `mappers.ts` | Rejects the request with status, code and message of a `BackendError`. Any other error is logged and answered as 500 without its message |
+| `mapError(req, err, ctx)` | `mappers.ts` | Rejects the request with status, code and message of a `BackendError`. A statement that PostgreSQL cancelled for the read timeout is answered as 503 `ODATANO_QUERY_TIMEOUT`. Any other error is logged and answered as 500 `ODATANO_INTERNAL_ERROR` without its message |
 | `rejectMissing(req, ctx, field)` | `errors.ts` | Throws 400 for a missing parameter |
 | `rejectInvalid(req, ctx, message, target)` | `errors.ts` | Throws 400 for an invalid value |
 | `throwIfValidationErrors(req, ctx, errors)` | `errors.ts` | Throws for the first error of `validateTransactionInputs()` |

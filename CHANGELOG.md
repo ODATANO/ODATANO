@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.61] - crawler start
+
+No schema change.
+
+### Changed
+
+- Chain-sync: a crawler whose cursor is at the tip turns `synced` when the stream opens. It waited for
+  the next block.
+- UTxO set total (`SyncState.utxoSetLovelace`): a crawler start compares it with the address sums while
+  the crawl runs and adds the difference. It was recomputed before the first block, one scan of
+  `LedgerAddresses` on every start. The log says `UTxO set total verified in N ms` or `UTxO set total
+  corrected by D lovelace`. A missing total is still computed before the first block.
+- `GetHsmStatus` refuses agent tokens, like the HSM signing actions.
+- An unexpected error answers 500 with the code `ODATANO_INTERNAL_ERROR`, and its message starts with
+  `[ODATANO_INTERNAL_ERROR]`. The answer carried no code and the tag `[INTERNAL_ERROR]`.
+- Epoch snapshots read from another ODATANO carry `source: odatano`, also in
+  `getStatus().epochSnapshots`. They were stored as `koios`.
+- Image: a build without `VERSION` is labelled `dev`, and the compose file tags it `odatano:dev`. The
+  unused `APP_VERSION` variable is gone.
+- `Dreps.lastActiveEpoch` is empty where the backend reports no last activity, and `Accounts.activeEpoch`
+  is empty from Koios. Both were `0`.
+- Wallet worker: a job keeps the hash of the bytes it signed. It stored the hash the backend answered at
+  the submit; an answer that differs is now logged as a warning.
+
+### Fixed
+
+- A crawler that starts sets `syncStatus` to `syncing` in the transaction that takes its lease. Until its
+  first stored block the cursor showed the status of the crawler before it: `stopped` after a shutdown,
+  `synced` after a process that died. With `synced` and the new lease the crawled data answered as the
+  chain tip, although the crawl had not caught up. A status of `error` stays until a block is stored.
+- `hsm.enabled: false` in the plugin configuration switches the HSM off also with `HSM_ENABLED=true`.
+- Agent grants: a request that the model validation refuses while its budget unit is being charged gets
+  the unit and the usage count back. The refund was registered after the charge and missed that refusal.
+
+### Documentation
+
+- Guides corrected: service and entity counts, status values, settings with their environment
+  variables, error codes, roles, and query examples that the read guard refuses.
+- Crawler Guide: the settings table with every `CRAWLER_*` variable, and the fields of `getStatus()`.
+- User Guide: the actions of `CardanoBackendService`, the `Resolve*` actions and the two probes.
+- `.env.example` lists every variable with its default.
+
+### Internal
+
+- `publish-guard.mjs` and the release workflow match a run to the commit themselves. GitHub's filter by
+  commit can answer an empty list for a commit whose runs exist.
+- Release check: with a final version a doc header that still carries `-rc` fails. The release workflow
+  runs the version gates on the tag (`release-check.mjs --versions`: versions, tag, CHANGELOG heading,
+  doc headers).
+- `package.json`: the `sapux` entry and the `watch-odatano` script named a folder that does not exist.
+  Both are gone.
+- `TX_BUILDERS` is gone from the performance scripts. The two preview scripts for a parameterized Plutus
+  mint and spend are named `plutus-param-mint-preview.ts` and `plutus-param-spend-preview.ts`.
+
 ## [v2.0.0-rc.60] - proposal deposits in the stake distribution
 
 No schema change.

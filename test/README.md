@@ -1,6 +1,6 @@
 # ODATANO Test Suite
 
-133 test files run on vitest: 115 unit files and 18 integration files.
+141 test files run on vitest: 123 unit files and 18 integration files.
 
 - **Unit tests** need no network. Some run on an in-memory or temporary SQLite database.
 - **Integration tests** start the CAP server on SQLite. Some mock the backend over HTTP, some call the
@@ -103,6 +103,8 @@ Each file is `<name>.test.ts`.
 | `readiness` | The readiness answer |
 | `read-outside` | A database read before a backend call does not take the connection |
 | `detached-tx` | The timeout of a detached transaction covers getting the connection only |
+| `read-limits` | The read timeout: `statement_timeout` for API reads only, 503 for a cancelled statement |
+| `read-guard` | The read guard: a read on a large table passes only when an index answers it |
 | `db-indexes` | The secondary indexes created at start |
 | `db-sanitize` | No NUL character reaches PostgreSQL |
 | `pg-inline-json` | Bulk rows on PostgreSQL |
@@ -148,6 +150,9 @@ Each file is `<name>.test.ts`.
 | `ledger-state` | The crawler-fed UTxO set: apply, undo, recount |
 | `pending-spends` | Own submitted transactions in the view of an address |
 | `asset-decimals` | Decimals of CIP-68 tokens from the crawled chain, and their backfill |
+| `asset-supply` | Stored supply per unit and the UTxO set total on an in-memory SQLite: first computation, counting, rollback |
+| `epoch-stake` | Epoch parameters and stake distributions on an in-memory SQLite, `importEpochData` |
+| `first-activity` | `GetFirstActivity` on an in-memory SQLite |
 | `read-navigation` | Navigation and `$expand` reads on the real model: parents indexed first, account pages |
 
 ### Transaction building and CBOR
@@ -183,6 +188,8 @@ Each file is `<name>.test.ts`.
 | `check-submission-status` | `CheckSubmissionStatus` confirms at three blocks depth |
 | `landing-proof` | When a sent transaction is on chain, can never land or stays open; final refusals by code and text |
 | `landing-rules` | The same rules end to end with the real job store and real CBOR |
+| `landing-evidence` | What counts as evidence for the outcome of a sent transaction, and `unresolved` without evidence |
+| `invalidation-rules` | The rules that end a transaction without an expiry, an operator resolving as failed, the re-check of failed jobs |
 | `cardano-sign-service` | The HSM change check, the role and HSM answers, the verify prelude |
 
 ### App context, plugin, agent grants
@@ -228,6 +235,7 @@ Each file is `<name>.test.ts`.
 |---|---|
 | `wallet-worker-engine` | Dispatch, retries, the `submitting` state, reconciliation |
 | `wallet-worker-job-store` | Job state machine, idempotency, recovery, leases |
+| `wallet-worker-job-limits` | Open-job limits of `SubmitWalletJob` on an in-memory SQLite, 429 above a limit |
 | `wallet-worker-lifecycle` | Start and stop of the worker |
 | `wallet-worker-confirmation` | Confirmation depth, resubmit after a rollback, dropped transactions |
 | `wallet-worker-signers` | Software and HSM signer, witness merge, key handling |
