@@ -13,6 +13,7 @@ import { toSignedTransaction } from './utils/signing-helper';
 import { detachedTx, readOutside } from './utils/tx-utils';
 import { pageOf } from './utils/paging';
 import { answerNumbersAsText } from './utils/result-numbers';
+import { answerServerErrors } from './utils/error-answers';
 import { submitAndFinalize, scheduleDeferredSubmit } from './blockchain/signing/submission-finalizer';
 import { sendProblem } from './blockchain/signing/landing-proof';
 import { checkResolvedTxHash, refuseFailedWhileItCanLand, resolutionNote, resolvedConcurrently } from './utils/resolution';
@@ -209,6 +210,7 @@ async function signBuildWithHsm(
 /** CardanoSignService handlers: external and HSM signing, verification, submission. */
 module.exports = (srv: cds.Service) => {
   answerNumbersAsText(srv);
+  answerServerErrors(srv);
   logger.info('Module loaded - registering handlers');
 
   const {

@@ -45,6 +45,7 @@ import {
   latchPoisonBlock,
   isCrawlerLeaseActive,
 } from '../../srv/blockchain/crawler/sync-state';
+import { normalizeBackendError } from '../../srv/utils/errors';
 
 type FakeDb = { run: Mock };
 const makeDb = (): FakeDb => ({ run: vi.fn() });
@@ -387,6 +388,15 @@ describe('sync-state: recordError circuit breaker', () => {
     expect(streak).toBe(MAX_CONSECUTIVE_ERRORS);
     const set = (db.run.mock.calls[1][0] as { set: Record<string, unknown> }).set;
     expect(set.syncStatus).toBe('error');
+  });
+
+  it('records a provider failure with the text of its answer', async () => {
+    const db = makeDb();
+    db.run.mockResolvedValueOnce({ consecutiveErrors: '0' });
+    const refused = Object.assign(new Error('connect ECONNREFUSED 172.18.0.5:1337'), { code: 'ECONNREFUSED' });
+    await recordError(db as never, normalizeBackendError(refused, 'ogmios'));
+    const set = (db.run.mock.calls[1][0] as { set: Record<string, string> }).set;
+    expect(set.lastError).toBe('ogmios: not reachable (ECONNREFUSED)');
   });
 
   it('truncates the error message to 500 chars', async () => {

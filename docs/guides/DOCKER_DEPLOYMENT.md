@@ -179,6 +179,18 @@ What to plan for:
 - The service creates missing table indexes at start. On PostgreSQL it builds them `CONCURRENTLY` in the
   background while the service answers; one instance builds, the others skip. Queries a new index serves
   are slow until it exists. On SQLite the start waits for the indexes before it answers.
+- An index that replaces an earlier one is built first; the earlier one is dropped once the new one
+  exists. On PostgreSQL three large ones are built anew: `odatano_cardano_transactions_height_nf` and
+  `odatano_cardano_transactions_txseq_nf` on `Transactions`, and
+  `odatano_cardano_transactionmetadata_label_seq_nf` on `TransactionMetadata`. Plan disk space for them
+  next to the old ones. To build them before the upgrade, run the statements yourself; the start then
+  finds them:
+
+  ```sql
+  CREATE INDEX CONCURRENTLY IF NOT EXISTS odatano_cardano_transactions_height_nf ON odatano_cardano_Transactions (blockHeight NULLS FIRST);
+  CREATE INDEX CONCURRENTLY IF NOT EXISTS odatano_cardano_transactions_txseq_nf ON odatano_cardano_Transactions (txSeq NULLS FIRST);
+  CREATE INDEX CONCURRENTLY IF NOT EXISTS odatano_cardano_transactionmetadata_label_seq_nf ON odatano_cardano_TransactionMetadata (id, txSeq NULLS FIRST);
+  ```
 
 A plugin deployment runs `node node_modules/@odatano/core/scripts/deploy-schema.mjs` with its own `db`
 configuration, `--dry-run` first. A plain `cds deploy` drops and recreates every table of a kept SQLite

@@ -1,7 +1,7 @@
 import cds from '@sap/cds';
 import { TransactionSubmissions } from '#cds-models/odatano/cardano';
 import type { CardanoClient } from '../cardano-client';
-import { isNotFoundOnAllBackends, TransactionAlreadySubmittedError } from '../../utils/errors';
+import { isNotFoundOnAllBackends, storedMessage, TransactionAlreadySubmittedError } from '../../utils/errors';
 import { runWithoutAmbientTx } from '../../utils/tx-utils';
 import { hasUnspentOutput, isExpired, judgeLanding, landingFacts, type LandingIndexer } from '../signing/landing-proof';
 import { findOnChain } from '../transaction-presence';
@@ -430,7 +430,7 @@ export class ConfirmationTracker {
       kind: job.kind,
       txHash: job.txHash,
       errorCode,
-      errorMessage: err instanceof Error ? err.message : err != null ? String(err) : undefined,
+      errorMessage: err != null ? storedMessage(err) : undefined,
     });
   }
 }

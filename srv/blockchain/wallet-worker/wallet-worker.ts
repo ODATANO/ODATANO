@@ -9,6 +9,7 @@ import {
   AllBackendsFailedError,
   HsmError,
   TransactionAlreadySubmittedError,
+  storedMessage,
 } from '../../utils/errors';
 import { ERROR_CODES } from '../../utils/error-codes';
 import { getTxHashFromCbor } from '../../utils/tx-build-helper';
@@ -157,7 +158,7 @@ export class CardanoWalletWorker {
       kind: job.kind,
       txHash: job.txHash,
       ...(outcome === 'failed' ? { errorCode } : {}),
-      errorMessage: err instanceof Error ? err.message : err != null ? String(err) : null,
+      errorMessage: err != null ? storedMessage(err) : null,
     });
   }
 

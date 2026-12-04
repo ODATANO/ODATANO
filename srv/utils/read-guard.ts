@@ -21,7 +21,7 @@ const RANGE_COUNTS: ReadonlySet<string> = new Set(['Blocks']);
 const DB_NAMESPACE = 'odatano.cardano';
 
 type Token = { ref?: unknown[]; val?: unknown; func?: string; xpr?: Token[]; list?: Token[]; SELECT?: unknown } | string;
-type OrderTerm = { ref?: unknown[]; implicit?: boolean; func?: string; xpr?: unknown };
+type OrderTerm = { ref?: unknown[]; implicit?: boolean; func?: string; xpr?: unknown; sort?: string };
 type Select = {
   from?: { ref?: unknown[] };
   where?: Token[];
@@ -32,7 +32,10 @@ type Select = {
   count?: boolean;
   columns?: Array<{ func?: string; as?: string }>;
 };
-type EntityDef = { elements?: Record<string, { key?: boolean; isAssociation?: boolean; keys?: Array<{ ref: string[] }>; '@cds.valid.from'?: boolean }> };
+type EntityDef = { elements?: Record<string, { key?: boolean; notNull?: boolean; isAssociation?: boolean; keys?: Array<{ ref: string[] }>; '@cds.valid.from'?: boolean }> };
+
+/** One column of an order: of an index as PostgreSQL built it, or of a read as CAP writes it. */
+interface OrderColumn { name: string; desc: boolean; nullsFirst: boolean }
 
 const lower = (s: string) => s.toLowerCase();
 
@@ -49,15 +52,38 @@ export function keyColumns(entity: EntityDef | undefined): string[] {
   return out;
 }
 
+// An index column in its PostgreSQL spelling. Without a NULLS clause PostgreSQL puts NULL last
+// in an ascending column and first in a descending one.
+function indexColumn(spelling: string): OrderColumn {
+  const [name, ...rest] = spelling.trim().split(/\s+/);
+  const words = rest.join(' ').toUpperCase();
+  const desc = /\bDESC\b/.test(words);
+  const nullsFirst = words.includes('NULLS FIRST') ? true : words.includes('NULLS LAST') ? false : desc;
+  return { name: lower(name), desc, nullsFirst };
+}
+
+/** The primary key and every secondary index on the table, each as its ordered columns. */
+export function indexOrders(entityName: string, entity: EntityDef | undefined): OrderColumn[][] {
+  const table = lower(`${DB_NAMESPACE}.${entityName}`.replace(/\./g, '_'));
+  const orders = [keyColumns(entity).map(indexColumn)];
+  for (const spec of DB_INDEXES) {
+    if (lower(spec.table) === table) orders.push((spec.postgres ?? spec.columns).split(',').map(indexColumn));
+  }
+  return orders.filter(o => o.length > 0);
+}
+
 /** Column lists of the primary key and of every secondary index on the table, lower case. */
 export function indexColumnLists(entityName: string, entity: EntityDef | undefined): string[][] {
-  const table = lower(`${DB_NAMESPACE}.${entityName}`.replace(/\./g, '_'));
-  const lists = [keyColumns(entity).map(lower)];
-  for (const spec of DB_INDEXES) {
-    if (lower(spec.table) !== table) continue;
-    lists.push(spec.columns.split(',').map(c => lower(c.trim().split(/\s+/)[0])));
+  return indexOrders(entityName, entity).map(order => order.map(c => c.name));
+}
+
+/** Columns that hold no NULL: the primary key and the `not null` elements. */
+export function notNullColumns(entity: EntityDef | undefined): Set<string> {
+  const out = new Set(keyColumns(entity).map(lower));
+  for (const [name, el] of Object.entries(entity?.elements ?? {})) {
+    if (el.notNull && !el.isAssociation) out.add(lower(name));
   }
-  return lists.filter(l => l.length > 0);
+  return out;
 }
 
 const columnOf = (ref: unknown[] | undefined): string | null =>
@@ -115,12 +141,27 @@ function reachable(column: string, lists: string[][], fixed: Set<string>): boole
   });
 }
 
-/** True when the sort columns continue an index after its fixed prefix, so the index delivers the order. */
-function orderServed(order: string[], lists: string[][], fixed: Set<string>): boolean {
-  return lists.some(list => {
+// The order as it reaches PostgreSQL. CAP sorts a nullable column NULLS FIRST ascending and
+// NULLS LAST descending; a column without NULL is written plain (srv/utils/pg-order-nulls.ts).
+export function readOrder(order: OrderTerm[], notNull: Set<string>): OrderColumn[] {
+  return order.map(o => {
+    const name = columnOf(o.ref) as string;
+    const desc = lower(String(o.sort ?? 'asc')) === 'desc';
+    return { name, desc, nullsFirst: notNull.has(name) ? desc : !desc };
+  });
+}
+
+// True when an index delivers the order after its fixed prefix: every column in the index's own
+// direction and NULL position, or every column reversed, which is the index read backwards.
+function orderServed(order: OrderColumn[], indexes: OrderColumn[][], fixed: Set<string>): boolean {
+  return indexes.some(index => {
     let k = 0;
-    while (k < list.length && fixed.has(list[k]) && list[k] !== order[0]) k++;
-    return order.every((c, i) => list[k + i] === c);
+    while (k < index.length && fixed.has(index[k].name) && index[k].name !== order[0].name) k++;
+    const columns = index.slice(k, k + order.length);
+    if (columns.length < order.length || columns.some((c, i) => c.name !== order[i].name)) return false;
+    const forwards = order.every((o, i) => o.desc === columns[i].desc && o.nullsFirst === columns[i].nullsFirst);
+    const backwards = order.every((o, i) => o.desc !== columns[i].desc && o.nullsFirst !== columns[i].nullsFirst);
+    return forwards || backwards;
   });
 }
 
@@ -147,10 +188,10 @@ export function unindexedReason(entityName: string, select: Select, entity: Enti
 
   const order = (select.orderBy ?? []).filter(o => !o.implicit);
   if (order.some(o => !columnOf(o.ref))) return '$orderby supports plain fields only';
-  const orderCols = order.map(o => columnOf(o.ref) as string);
+  const orderCols = readOrder(order, notNullColumns(entity));
   // after an equality on an indexed field few rows are left, so any order is cheap to sort
-  if (orderCols.length && shape.narrowing.size === 0 && !orderServed(orderCols, lists, shape.fixed)) {
-    return `$orderby on ${orderCols.join(', ')} needs an equality $filter or an index in that order`;
+  if (orderCols.length && shape.narrowing.size === 0 && !orderServed(orderCols, indexOrders(entityName, entity), shape.fixed)) {
+    return `$orderby on ${orderCols.map(c => c.name).join(', ')} needs an equality $filter or an index in that order`;
   }
   return null;
 }

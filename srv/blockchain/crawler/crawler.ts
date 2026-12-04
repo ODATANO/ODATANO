@@ -4,7 +4,7 @@ import type { CardanoClient } from '../cardano-client';
 import type { CardanoIndexer } from '../cardano-indexer';
 import type { ChainSyncBackend, ChainSyncHandle, ChainPoint, PaginatingBackend } from '../backends/cardano-backend';
 import type { BlockData, Transaction } from '../../utils/types';
-import { ChainSyncClosedError, ChainSyncFrameError, ChainSyncStalledError, ProviderUnavailableError } from '../../utils/errors';
+import { ChainSyncClosedError, ChainSyncFrameError, ChainSyncStalledError, ProviderUnavailableError, storedMessage } from '../../utils/errors';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { EPOCH_CONFIG_BY_NETWORK } from '../../utils/const';
 import { epochOfSlot } from '../../utils/epoch-slots';
@@ -1057,8 +1057,7 @@ export class CardanoCrawler {
         const dataRejection = CardanoCrawler.isDataRejection(err);
         const failures = dataRejection ? CardanoCrawler.notePersistFailure(block.hash) : 0;
         if (failures >= CardanoCrawler.POISON_BLOCK_THRESHOLD) {
-          const cause = err instanceof Error ? err.message : String(err);
-          const message = `poison block ${block.hash} @${block.height ?? '?'} failed ${failures}x: ${cause}`;
+          const message = `poison block ${block.hash} @${block.height ?? '?'} failed ${failures}x: ${storedMessage(err)}`;
           logger.error(`persistBlock failed for ${block.hash} (height ${block.height}) ${failures}x across restarts: poison block, latching the crawler off. Fix the cause, then resumeCrawler():`, err);
           // Memory is cleared only once the latch is stored, so a failed write retries after restart.
           const latched = await cds.tx((tx) => latchPoisonBlock(tx, message)).then(

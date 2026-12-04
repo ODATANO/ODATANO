@@ -77,7 +77,8 @@ describe('limitApiReads', () => {
     const { onError } = register();
     const err = cancelled();
     onError(err);
-    expect(err).toMatchObject({ status: 503, statusCode: 503, code: ERROR_CODES.QUERY_TIMEOUT });
+    // $sanitize: false keeps code and message where CAP replaces a 5xx body
+    expect(err).toMatchObject({ status: 503, statusCode: 503, code: ERROR_CODES.QUERY_TIMEOUT, $sanitize: false });
     expect(err.message).toContain(ERROR_CODES.QUERY_TIMEOUT);
   });
 });

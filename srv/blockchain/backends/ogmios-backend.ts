@@ -992,7 +992,8 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
           throw new TransactionValidationError(`node rejected the transaction (${rpcCode}): ${String(e.message ?? '')}${detail}`, err);
         }
         // no node verdict, whatever the text says: a socket or session failure
-        throw new ProviderUnavailableError(`submit to the node failed without a verdict: ${errorText(err)}`, this.name, undefined, err);
+        throw new ProviderUnavailableError(`submit to the node failed without a verdict: ${errorText(err)}`, this.name, undefined, err)
+          .answeredAs('submit to the node failed without a verdict');
       }
     }, this.name);
   }

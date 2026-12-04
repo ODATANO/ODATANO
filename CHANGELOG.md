@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.62] - error codes on 5xx, UTxO set vacuum, order on nullable fields
+
+No schema change. On PostgreSQL the first start builds three indexes anew and sets vacuum options on
+the UTxO set tables; see "Schema changes at start" in the Docker Deployment guide.
+
+### Changed
+
+- Read guard: `$orderby` without an `eq` filter passes only when an index delivers that order as
+  PostgreSQL sorts it. That holds in both directions for key fields, for `height`, `slot` and `time` on
+  `Blocks` and for `blockHeight` and `txSeq` on `Transactions`. An order on another field that can be
+  empty, such as `epochNumber` on `Blocks` or `address` on `LedgerUTxOs`, is refused with 400
+  `ODATANO_QUERY_NOT_INDEXED`. PostgreSQL sorted the whole table for it.
+- A 503 made from a provider's failure names the backend and the kind of failure in its message, for
+  example `koios: HTTP 502` or `ogmios: not reachable (ECONNREFUSED)`. The provider's own text, which can
+  name a host or a URL, is in the server log only. The same holds for an HSM failure.
+  `ODATANO_SUBMIT_OUTCOME_UNKNOWN` keeps the transaction hash and the advice and names its cause the same
+  way: `got no verdict (All backends failed: koios: HTTP 503)`.
+- A stored error text is the text of the answer: `errorMessage` of `TransactionSubmissions`,
+  `SigningRequests` and `WalletJobs` and of the events `jobFailed` and `jobUnresolved`, `lastError` and
+  `utxoSet.error` of the crawler status, and `error` of a maintenance run. They held the provider's own
+  text. Rows written before keep theirs.
+- PostgreSQL: the start sets `autovacuum_vacuum_scale_factor = 0`, `autovacuum_vacuum_threshold = 50000`
+  and `vacuum_index_cleanup = on` on `LedgerUTxOs`, `LedgerUTxOAssets`, `LedgerAddresses`,
+  `LedgerAddressAssets` and `LedgerAccounts`. A table with a vacuum option of its own keeps it.
+- PostgreSQL: the indexes on `Transactions.blockHeight`, `Transactions.txSeq` and
+  `TransactionMetadata (id, txSeq)` are built `NULLS FIRST` under new names. The earlier index is dropped
+  once its successor exists.
+
+### Fixed
+
+- A 500 or 503 keeps its `ODATANO_*` code and its message in production. CAP replaced the body by
+  `{"code": "503", "message": "Service Unavailable"}`, so a client could not tell a read timeout from a
+  failed provider or a submit without a verdict.
+- UTxO set on PostgreSQL: reads of an address with many spent outputs slowed down until they ran into the
+  read timeout, because the default autovacuum removed the dead index entries too rarely. With the vacuum
+  options above they are removed after 50,000 updated rows. On a set that is already in use run
+  `VACUUM (PARALLEL 0) odatano_cardano_ledgerutxos` once.
+- `$orderby=blockHeight desc` and `$orderby=txSeq desc` on `Transactions` are served by an index on
+  PostgreSQL. The plain index could not deliver the order CAP writes for a field that can be empty.
+- `GetMetadataByLabel` sorts as its index is built.
+
+### Documentation
+
+- Crawler Guide: `confirmationDepth` also decides when a crawl counts as `synced`; vacuum of the UTxO set.
+- Error Handling: answers with status 500 and above.
+
+### Internal
+
+- Image smoke check: a 503 answers with its code and message.
+- The read guard's order rule is compared with the `ORDER BY` `@cap-js/postgres` writes, for every indexed
+  column of every guarded entity.
+
 ## [v2.0.0-rc.61] - crawler start
 
 No schema change.

@@ -18,6 +18,7 @@ import { MAX_FIRST_ACTIVITY_ITEMS } from './blockchain/first-activity';
 import { metadataIdFor, paymentCredentialOf, txSeqOf } from './utils/mappers';
 import { runWithoutAmbientTx, readOutside } from './utils/tx-utils';
 import { answerNumbersAsText } from './utils/result-numbers';
+import { answerServerErrors } from './utils/error-answers';
 import { limitApiReads } from './utils/read-limits';
 import { guardLargeReads } from './utils/read-guard';
 import { navigationOf, readKey, type NavigationRead } from './utils/navigation';
@@ -277,6 +278,7 @@ function addressChildRead<F>(
 /** CardanoODataService handlers: blockchain read queries with index-on-miss. */
 module.exports = (srv: cds.Service) => {
   answerNumbersAsText(srv);
+  answerServerErrors(srv);
   limitApiReads(srv);
   guardLargeReads(srv);
   logger.debug('Module loaded - registering handlers');
@@ -581,10 +583,9 @@ module.exports = (srv: cds.Service) => {
     if (id === null) rejectInvalid(req, 'GetMetadataByLabel', 'label must be an unsigned 64-bit integer', 'label');
     const { limit, skip } = pageOf(req.data, 100);
 
-    // NULLS LAST is the order of the (id, txSeq) index; the filter excludes NULL anyway, and a
-    // plain ASC on the nullable column would make PostgreSQL sort every row of the label.
-    const query = SELECT.from(TransactionMetadata).where({ id, txSeq: { '>=': txSeqOf(Number(fromSlot ?? 0), 0) } }).limit(limit, skip);
-    query.SELECT.orderBy = [{ ref: ['txSeq'], sort: 'asc', nulls: 'last' }];
+    // The (id, txSeq) index delivers this order: it is built NULLS FIRST on PostgreSQL, as CAP sorts.
+    const query = SELECT.from(TransactionMetadata).where({ id, txSeq: { '>=': txSeqOf(Number(fromSlot ?? 0), 0) } })
+      .orderBy('txSeq asc').limit(limit, skip);
     return handleRequest(req, (db) => db.run(query));
   });
 

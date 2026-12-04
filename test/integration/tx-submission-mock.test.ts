@@ -208,8 +208,9 @@ describe('Transaction Submission Tests [MOCKED]', () => {
         expect(status).to.equal(503);
         expect(data).to.have.property('error');
         expect(data.error.code).to.equal('ODATANO_SUBMIT_OUTCOME_UNKNOWN');
-        expect(data.error).to.have.property('message');
-        expect(data.error.message).to.match(/timeout|unavailable|failed/i);
+        // the answer names the backend and the status, not the provider's own text
+        expect(data.error.message).to.include('koios: HTTP 503');
+        expect(data.error.message).to.not.include('timeout exceeded');
         expect(scope.isDone()).to.be.true;
       });
 

@@ -932,7 +932,7 @@ describe('mapError', () => {
     const reject = vi.fn();
     mapError({ reject } as never, new BackendError('no such build', 404, 'ODATANO_NOT_FOUND' as never, undefined, undefined, 'buildId'), 'SubmitTransaction');
     expect(reject).toHaveBeenCalledWith({
-      status: 404, code: 'ODATANO_NOT_FOUND', message: '[ODATANO_NOT_FOUND] SubmitTransaction: no such build', target: 'buildId',
+      status: 404, code: 'ODATANO_NOT_FOUND', message: '[ODATANO_NOT_FOUND] SubmitTransaction: no such build', target: 'buildId', $sanitize: false,
     });
   });
 
@@ -940,7 +940,17 @@ describe('mapError', () => {
     const reject = vi.fn();
     mapError({ reject } as never, new Error('relation "blocks" does not exist'), 'GetBlockByHash');
     expect(reject).toHaveBeenCalledWith({
-      status: 500, code: 'ODATANO_INTERNAL_ERROR', message: '[ODATANO_INTERNAL_ERROR] GetBlockByHash: An internal error occurred',
+      status: 500, code: 'ODATANO_INTERNAL_ERROR', message: '[ODATANO_INTERNAL_ERROR] GetBlockByHash: An internal error occurred', $sanitize: false,
+    });
+  });
+
+  it('answers a 5xx with the text ODATANO built, not with the provider\'s words', async () => {
+    const { normalizeBackendError } = await import('../../srv/utils/errors');
+    const reject = vi.fn();
+    const refused = Object.assign(new Error('connect ECONNREFUSED 172.18.0.5:1337'), { code: 'ECONNREFUSED' });
+    mapError({ reject } as never, normalizeBackendError(refused, 'ogmios'), 'GetLatestBlock');
+    expect(reject).toHaveBeenCalledWith({
+      status: 503, code: 'ODATANO_PROVIDER_UNAVAILABLE', message: '[ODATANO_PROVIDER_UNAVAILABLE] GetLatestBlock: ogmios: not reachable (ECONNREFUSED)', $sanitize: false,
     });
   });
 });

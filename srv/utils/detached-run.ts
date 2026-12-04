@@ -1,4 +1,5 @@
 import cds from '@sap/cds';
+import { storedMessage } from './errors';
 
 /** none: never started in this process. cancelled: stopped on request, the work done so far is kept. */
 export type RunStatus = 'none' | 'running' | 'done' | 'failed' | 'cancelled';
@@ -94,7 +95,7 @@ export class DetachedRun<P extends object> {
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
-        Object.assign(current, { status: 'failed', finishedAt: new Date().toISOString(), error: message.slice(0, ERROR_TEXT_MAX) });
+        Object.assign(current, { status: 'failed', finishedAt: new Date().toISOString(), error: storedMessage(err).slice(0, ERROR_TEXT_MAX) });
         this.logger.error(`${label} failed: ${message}`);
       });
     return prepared.answer;

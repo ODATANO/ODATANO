@@ -145,7 +145,7 @@ export class HsmSigner {
       throw new HsmError(
         `Failed to initialize HSM: ${msg}`,
         503, ERROR_CODES.HSM_UNAVAILABLE, err
-      );
+      ).answeredAs('Failed to initialize HSM');
     }
   }
 
@@ -169,7 +169,7 @@ export class HsmSigner {
       throw new HsmError(
         `HSM signing failed: ${msg}`,
         500, ERROR_CODES.HSM_SIGNING_FAILED, err
-      );
+      ).answeredAs('HSM signing failed');
     }
   }
 
@@ -225,7 +225,7 @@ export class HsmSigner {
       throw new HsmError(
         `Failed to build signed transaction: ${msg}`,
         500, ERROR_CODES.HSM_SIGNING_FAILED, err
-      );
+      ).answeredAs('Failed to build signed transaction');
     }
   }
 
@@ -307,7 +307,7 @@ export class HsmSigner {
       throw new HsmError(
         `Ed25519 key not found in HSM (class: ${objectClass}, label: ${this.config.keyLabel}, id: ${this.config.keyId})`,
         500, ERROR_CODES.HSM_SIGNING_FAILED
-      );
+      ).answeredAs('Ed25519 key not found in HSM');
     }
 
     return handles[0];

@@ -401,8 +401,10 @@ refused with 400 `ODATANO_QUERY_NOT_INDEXED`. The message names the fields a fil
 - `$filter` uses fields that start an index or the key, for example `hash`, `height`, `slot`, `time` and
   `epochNumber` on `Blocks`. The second field of an index counts once the filter fixes the first with `eq`:
   `utxo_paymentCredential eq '…' and txSeq ge …` on `TransactionOutputs`.
-- `$orderby` follows an `eq` filter, or runs in index order without one: `$orderby=height desc` on
-  `Blocks`.
+- `$orderby` follows an `eq` filter, or runs in the order of an index without one. Both directions work
+  for a key field, for `height`, `slot` and `time` on `Blocks` and for `blockHeight` and `txSeq` on
+  `Transactions`: `$orderby=height desc` on `Blocks`. Any other field that can be empty needs the `eq`
+  filter.
 - `$count` needs an `eq` filter on an indexed field: `epoch eq 316` on `PoolEpochSnapshots`. `Blocks` also counts
   a range: `Blocks/$count?$filter=slot ge 0`.
 - `$search`, `$apply` (also `aggregate` without `groupby`) and functions such as `contains` are refused.
@@ -488,6 +490,10 @@ message starts with the code in brackets.
 ```json
 {"error": {"code": "ODATANO_INVALID_INPUT", "message": "GetTransactionByHash: Invalid transaction hash format"}}
 ```
+
+A 500 or 503 carries its code as well. Where a backend failed, the message names the backend and the kind
+of failure, for example `koios: HTTP 502`. What the backend itself said is in the server log. The
+`errorMessage` of a submission, a signing request or a wallet job carries the same text.
 
 ### Status Code Reference
 

@@ -3,7 +3,7 @@
  * the statements are plain SQL both databases accept, and a failing statement
  * never stops the others.
  */
-import { DB_INDEXES, DROPPED_DB_INDEXES, INDEX_LOCK_STATEMENT, INDEX_UNLOCK_STATEMENT, INVALID_INDEXES_STATEMENT, ensureDbIndexes, indexStatement } from '../../srv/utils/db-indexes';
+import { DB_INDEXES, REPLACED_DB_INDEXES, INDEX_LOCK_STATEMENT, INDEX_UNLOCK_STATEMENT, INVALID_INDEXES_STATEMENT, ensureDbIndexes, indexStatement } from '../../srv/utils/db-indexes';
 
 vi.mock('@sap/cds', () => {
   const cdsMock = {
@@ -51,7 +51,18 @@ describe('DB_INDEXES', () => {
     expect(by['odatano_cardano_CardanoWalletJobs:walletId, status, priority, createdAt']).toBeDefined();
     expect(by['odatano_cardano_CardanoWalletJobs:status']).toBeDefined();
     // a replaced index is dropped, never kept next to its successor
-    for (const name of DROPPED_DB_INDEXES) expect(DB_INDEXES.map(i => i.name)).not.toContain(name);
+    const names = DB_INDEXES.map(i => i.name);
+    for (const [name, successor] of Object.entries(REPLACED_DB_INDEXES)) {
+      expect(names).not.toContain(name);
+      expect(names).toContain(successor);
+    }
+  });
+
+  it('builds the indexes behind an order on a nullable column NULLS FIRST on PostgreSQL', () => {
+    const postgres = (name: string) => indexStatement(DB_INDEXES.find(i => i.name === name)!, 'postgres').replace(/^.* ON /, '');
+    expect(postgres('odatano_cardano_transactions_height_nf')).toBe('odatano_cardano_Transactions (blockHeight NULLS FIRST)');
+    expect(postgres('odatano_cardano_transactions_txseq_nf')).toBe('odatano_cardano_Transactions (txSeq NULLS FIRST)');
+    expect(postgres('odatano_cardano_transactionmetadata_label_seq_nf')).toBe('odatano_cardano_TransactionMetadata (id, txSeq NULLS FIRST)');
   });
 
   it('renders CREATE INDEX IF NOT EXISTS with unquoted identifiers', () => {
@@ -77,8 +88,20 @@ describe('ensureDbIndexes', () => {
     const r = await ensureDbIndexes({ run: async (sql: string) => { ran.push(sql); return 0; } });
     expect(r.ensured).toHaveLength(DB_INDEXES.length);
     expect(r.failed).toEqual([]);
-    expect(ran.slice(0, DROPPED_DB_INDEXES.length)).toEqual(DROPPED_DB_INDEXES.map(n => `DROP INDEX IF EXISTS ${n}`));
-    expect(ran[DROPPED_DB_INDEXES.length]).toMatch(/^CREATE INDEX IF NOT EXISTS odatano_cardano_blocks_height ON /);
+    expect(ran[0]).toMatch(/^CREATE INDEX IF NOT EXISTS odatano_cardano_blocks_height ON /);
+    // a replaced index goes after every successor exists
+    const replaced = Object.keys(REPLACED_DB_INDEXES);
+    expect(ran.slice(-replaced.length)).toEqual(replaced.map(n => `DROP INDEX IF EXISTS ${n}`));
+  });
+
+  it('keeps a replaced index while its successor is not built', async () => {
+    const ran: string[] = [];
+    const r = await ensureDbIndexes({
+      run: async (sql: string) => { ran.push(sql); if (sql.includes('odatano_cardano_transactions_txseq_nf ')) throw new Error('canceling statement'); return 0; },
+    });
+    expect(r.failed).toEqual(['odatano_cardano_transactions_txseq_nf']);
+    expect(ran).not.toContain('DROP INDEX IF EXISTS odatano_cardano_transactions_txseq');
+    expect(ran).toContain('DROP INDEX IF EXISTS odatano_cardano_transactions_height');
   });
 
   it('skips a failing statement and keeps going', async () => {
@@ -121,6 +144,8 @@ describe('ensureDbIndexes', () => {
     expect(queries[2]).toEqual({ sql: INVALID_INDEXES_STATEMENT, params: [DB_INDEXES.map(s => s.name)] });
     expect(queries[3].sql).toBe('DROP INDEX CONCURRENTLY IF EXISTS odatano_cardano_blocks_time');
     expect(queries.filter(q => q.sql.startsWith('CREATE INDEX CONCURRENTLY IF NOT EXISTS'))).toHaveLength(DB_INDEXES.length);
+    const at = (start: string) => queries.findIndex(q => q.sql.startsWith(start));
+    expect(at('DROP INDEX CONCURRENTLY IF EXISTS odatano_cardano_transactions_txseq')).toBeGreaterThan(at('CREATE INDEX CONCURRENTLY IF NOT EXISTS odatano_cardano_transactions_txseq_nf '));
     expect(queries.at(-1)!.sql).toBe(INDEX_UNLOCK_STATEMENT);
     expect(closed).toEqual([client]);
   });

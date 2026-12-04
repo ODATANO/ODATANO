@@ -15,6 +15,7 @@ import { sendProblem } from './blockchain/signing/landing-proof';
 import { SubmitTransaction } from '#cds-models/CardanoTransactionService';
 import { POLICY_ID_HEX_LENGTH, COLLATERAL_LOVELACE, FEE_BUFFER_LOVELACE } from './utils/const';
 import { answerNumbersAsText } from './utils/result-numbers';
+import { answerServerErrors } from './utils/error-answers';
 import type { JSONValue, TxBuildPlutusRequest, ScriptInput, WithdrawalInput, CertificateInput } from './utils/types';
 import { parseUtxoRefArray, parseRequiredSigners, parseScriptInputs, parseOutputList, parsePolicyMintActions, parseWithdrawals, parseCertificates } from './utils/tx-request-parsers';
 import {
@@ -54,6 +55,7 @@ function prepareOrAnswer<T>(req: Request, action: string, prepare: () => Prepare
 /** CardanoTransactionService handlers: transaction building, submission and script helpers. */
 module.exports = (srv: cds.Service) => {
   answerNumbersAsText(srv);
+  answerServerErrors(srv);
   logger.debug('Module loaded - registering handlers');
 
   const {

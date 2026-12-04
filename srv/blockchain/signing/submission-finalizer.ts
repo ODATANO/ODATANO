@@ -1,5 +1,5 @@
 import cds, { Request } from '@sap/cds';
-import { SubmitOutcomeUnknownError, TransactionAlreadySubmittedError, TransactionValidationError } from '../../utils/errors';
+import { SubmitOutcomeUnknownError, TransactionAlreadySubmittedError, TransactionValidationError, storedMessage } from '../../utils/errors';
 import { detachedTx, runWithoutAmbientTx } from '../../utils/tx-utils';
 import { extractTxCacheTargets } from '../../utils/tx-build-helper';
 import { getExternalSignerModule } from './external-signer';
@@ -174,7 +174,7 @@ export async function submitAndFinalize(
     if (outcome === 'unresolved') {
       try {
         await detachedTx('mark signing request unresolved', (db: cds.Transaction) => db.run(
-          UPDATE.entity(SigningRequests as never).set({ status: 'unresolved', errorMessage: messageOf(error) })
+          UPDATE.entity(SigningRequests as never).set({ status: 'unresolved', errorMessage: storedMessage(error) })
             .where({ id: params.signingRequestId, status: 'submitting' })
         ));
       } catch (markErr: unknown) {
@@ -189,7 +189,7 @@ export async function submitAndFinalize(
       try {
         await detachedTx('mark signing request failed', async (db: cds.Transaction) => {
           const marked = await db.run(
-            UPDATE.entity(SigningRequests as never).set({ status: 'failed', errorMessage: messageOf(error) })
+            UPDATE.entity(SigningRequests as never).set({ status: 'failed', errorMessage: storedMessage(error) })
               .where({ id: params.signingRequestId, status: 'submitting' })
           );
           // it landed and spent the collateral: the submission record keeps that on file
@@ -197,7 +197,7 @@ export async function submitAndFinalize(
           const row = await indexer.persistTransactionSubmission(db as never, {
             signedTxCbor: params.fullSignedTxCbor, txHash: params.txHash, buildId: params.buildId || null,
           });
-          await indexer.updateSubmissionStatus(db as never, row.id!, 'failed', messageOf(error));
+          await indexer.updateSubmissionStatus(db as never, row.id!, 'failed', storedMessage(error));
           await db.run(UPDATE.entity(SigningRequests as never).set({ submission_id: row.id }).where({ id: params.signingRequestId }));
         });
       } catch (markErr: unknown) {
@@ -246,12 +246,13 @@ async function settleRecorded(row: RecordedSubmission, send: boolean, indexer: S
     }
 
     const errMsg = messageOf(error);
+    const stored = storedMessage(error);
     try {
       await detachedTx('record submission outcome', async (db) => {
         // the row stays pending with the last error; a refusal ends only a row that is still pending
-        if (outcome === 'unknown') return indexer.updateSubmissionStatus(db as never, row.id, 'pending', errMsg, 'pending');
-        if (outcome === 'unresolved') return indexer.updateSubmissionStatus(db as never, row.id, 'unresolved', errMsg, 'pending');
-        if (outcome === 'rejected' || outcome === 'scriptFailed') return indexer.updateSubmissionStatus(db as never, row.id, 'failed', errMsg, 'pending');
+        if (outcome === 'unknown') return indexer.updateSubmissionStatus(db as never, row.id, 'pending', stored, 'pending');
+        if (outcome === 'unresolved') return indexer.updateSubmissionStatus(db as never, row.id, 'unresolved', stored, 'pending');
+        if (outcome === 'rejected' || outcome === 'scriptFailed') return indexer.updateSubmissionStatus(db as never, row.id, 'failed', stored, 'pending');
         // A resubmit keeps one row per transaction: its own row goes when an earlier one exists.
         if (await indexer.dropDuplicateSubmission(db as never, row.id, row.txHash)) return;
         return indexer.updateSubmissionStatus(db as never, row.id, 'submitted', undefined, 'pending');

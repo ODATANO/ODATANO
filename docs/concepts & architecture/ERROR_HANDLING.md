@@ -14,6 +14,7 @@ How a failure becomes a typed error and an HTTP answer. The classes are in `srv/
 - `backendName`: the backend that failed, when one did
 - `originalError`: the error it was made from; stays on the server
 - `target`: the field or resource the error is about
+- `publicMessage`: the text a 5xx answers with in place of `message`; set where `message` quotes a provider
 
 | Class | Status | Meaning | Retry |
 |---|---|---|---|
@@ -80,6 +81,21 @@ An error from a handler carries its code in `error.code`.
 | `ODATANO_QUERY_TIMEOUT` | 503 | An API read on PostgreSQL ran longer than the read timeout (`READ_TIMEOUT_MS`, default 15000) and was cancelled |
 | `ODATANO_NESTED_TX_TIMEOUT` | 503 | A submit action got no database connection within 10 seconds, because the caller's own transaction holds it. See "From your own CAP handler: `deferSubmit`" in the User Guide |
 
+## Answers With Status 500 and Above
+
+In production CAP replaces the body of a 5xx by its status text, unless the error carries
+`$sanitize: false`. ODATANO sets that flag, so a 5xx answers with its `ODATANO_*` code like any other error.
+
+- The message is one ODATANO wrote. An error made from a provider's failure names the backend and the
+  kind of failure: `koios: HTTP 502`, `ogmios: not reachable (ECONNREFUSED)`,
+  `koios: provider authentication failed (403)`, `koios: provider database error (57014)`.
+- The provider's own text can name a host or a URL. It stays in `message` for the server log.
+- `ODATANO_SUBMIT_OUTCOME_UNKNOWN` answers with the transaction hash, the advice and the cause in the
+  words that cause would answer with itself: `got no verdict (All backends failed: koios: HTTP 503)`. A
+  cause that is no `BackendError` is left out.
+- An unexpected error inside `handleRequest()` answers 500 `ODATANO_INTERNAL_ERROR`. One that CAP raises
+  outside it, such as a database error on a generic read, answers with CAP's status text and the code `500`.
+
 ## Failures That Are Not HTTP Errors
 
 The crawler and the wallet worker run in the background. Their failures are written to a row.
@@ -96,6 +112,8 @@ The crawler and the wallet worker run in the background. Their failures are writ
 - A job whose submit outcome is unknown stays `submitting` and is checked against the chain. A job that
   fails after its transaction was sent keeps its idempotency key. A retry with that key returns the job and
   starts no second payment.
+- A stored error text (`errorMessage`, `lastError`, `utxoSet.error`, the `error` of a maintenance run) is
+  the text the error would answer with, so a provider's failure reads `koios: HTTP 502` there as well.
 - **The crawler** writes `syncStatus`, `lastError` and `consecutiveErrors` to its cursor row. After a
   runtime failure a restart resumes at the cursor. A refused chain-sync rollback sets `nodeBehindSince`
   (the node is behind the cursor) or `syncStatus = error` (an inconsistent rollback point).
@@ -145,7 +163,10 @@ the half-open state it counts like a success. A 429 and an outage count as failu
 |----------|------|---------|
 | `handleRequest(req, handler)` | `backend-request-handler.ts` | Runs a service handler on the request transaction and passes every error to `mapError()` |
 | `handleBackendRequest(fn, backendName)` | `backend-request-handler.ts` | Runs a backend call and normalizes its error |
-| `mapError(req, err, ctx)` | `mappers.ts` | Rejects the request with status, code and message of a `BackendError`. A statement that PostgreSQL cancelled for the read timeout is answered as 503 `ODATANO_QUERY_TIMEOUT`. Any other error is logged and answered as 500 `ODATANO_INTERNAL_ERROR` without its message |
+| `mapError(req, err, ctx)` | `mappers.ts` | Rejects the request with status, code and message of a `BackendError`; a 5xx with its `publicMessage` when it has one. A statement that PostgreSQL cancelled for the read timeout is answered as 503 `ODATANO_QUERY_TIMEOUT`. Any other error is logged and answered as 500 `ODATANO_INTERNAL_ERROR` without its message |
+| `answerServerErrors(srv)` | `error-answers.ts` | Second statement of every service implementation. Gives a 5xx `BackendError` that a handler throws outside `handleRequest()` the same answer |
+| `providerFault(err, backendName)` | `errors.ts` | The text of a 5xx about a failed provider call: the backend and the HTTP status or the network error code |
+| `storedMessage(err)` | `errors.ts` | The text of any error for a stored field, a status or an event: the text of its answer |
 | `rejectMissing(req, ctx, field)` | `errors.ts` | Throws 400 for a missing parameter |
 | `rejectInvalid(req, ctx, message, target)` | `errors.ts` | Throws 400 for an invalid value |
 | `throwIfValidationErrors(req, ctx, errors)` | `errors.ts` | Throws for the first error of `validateTransactionInputs()` |
@@ -162,4 +183,5 @@ the half-open state it counts like a success. A 429 and an outage count as failu
 
 - Classes and normalization: [test/unit/errors.test.ts](../../test/unit/errors.test.ts)
 - Error paths of the backends: [test/unit/error-paths.test.ts](../../test/unit/error-paths.test.ts)
+- Answers in production, through CAP's HTTP adapter: [test/unit/error-answers.test.ts](../../test/unit/error-answers.test.ts)
 - Answers of the services: [test/integration/error-handling-service.test.ts](../../test/integration/error-handling-service.test.ts)

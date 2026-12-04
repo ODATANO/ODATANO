@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // `node scripts/smoke-image.mjs <image>`: starts the image, probes it and leaves nothing behind.
 // Passes when it answers, asks for credentials, refuses every development user, reaches its database
-// on one SQLite connection and comes back after a restart on the same volume.
+// on one SQLite connection, keeps the code of a 5xx and comes back after a restart on the same volume.
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { request } from './smoke-http.mjs';
 
@@ -99,6 +99,19 @@ function keepsOneSqliteWriter(name) {
   }
 }
 
+// In production CAP replaces the body of a 5xx that does not opt out. The image has no HSM,
+// so an HSM action answers 503 without any network call.
+async function keepsErrorCodes(url, label) {
+  const { status, body } = await request(`${url}/odata/v4/cardano-sign/SignWithHsm`, {
+    method: 'POST', headers: { ...AUTH, 'content-type': 'application/json' }, body: JSON.stringify({ buildId: randomUUID() }),
+  });
+  let error;
+  try { error = JSON.parse(body).error; } catch { /* not JSON */ }
+  if (status !== 503 || error?.code !== 'ODATANO_HSM_NOT_CONFIGURED' || !String(error?.message).includes('HSM is not configured')) {
+    fail(`${label}: an HSM action without an HSM answered ${status} ${body.slice(0, 300)}, expected 503 ODATANO_HSM_NOT_CONFIGURED with its message`);
+  }
+}
+
 async function probe(url, label) {
   await answering(url);
   const anonymous = await request(`${url}${BLOCKS}`);
@@ -108,7 +121,8 @@ async function probe(url, label) {
   await refusesDevelopmentUsers(url, label);
   const readiness = (await request(`${url}/odata/v4/cardano-indexer/getReadiness()`)).json();
   if (readiness.database !== true) fail(`${label}: getReadiness() answered ${JSON.stringify(readiness)}`);
-  ok(`${label}: alive, 401 without credentials and for ${DEVELOPMENT_USERS.length} development user names, 200 for the operator, database reachable`);
+  await keepsErrorCodes(url, label);
+  ok(`${label}: alive, 401 without credentials and for ${DEVELOPMENT_USERS.length} development user names, 200 for the operator, database reachable, a 503 keeps its code`);
 }
 
 try {

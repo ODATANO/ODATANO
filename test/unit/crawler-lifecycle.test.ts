@@ -391,6 +391,21 @@ describe('CardanoCrawler chain-sync path', () => {
     await crawler.stop();
   });
 
+  it("writes 'synced' with the handshake when the tip is within confirmationDepth of the cursor", async () => {
+    cursorExists();
+    const { client, openChainSync, cbs } = chainSyncClient();
+    const crawler = makeCrawler(client);
+    await crawler.start();
+    await settle(() => openChainSync.mock.calls.length > 0);
+
+    await cbs().rollBackward({ slot: 4000, hash: CURSOR_ROW.lastBlockHash }, { slot: 4200, hash: 't', height: 42 });
+
+    const synced = updatesWith(s => s.syncStatus === 'synced');
+    expect(synced).toHaveLength(1);
+    expect(synced[0].set).toEqual({ syncStatus: 'synced', tipSlot: 4200, tipHeight: 42 });
+    await crawler.stop();
+  });
+
   it("leaves 'syncing' with the handshake when the tip is further than confirmationDepth ahead", async () => {
     cursorExists();
     const { client, openChainSync, cbs } = chainSyncClient();

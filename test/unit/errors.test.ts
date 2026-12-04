@@ -20,6 +20,8 @@ import {
   getErrorStatus,
   getErrorMessage,
   normalizeBackendError,
+  answerMessage,
+  storedMessage,
   rejectInvalid,
   rejectMissing
 } from '../../srv/utils/errors';
@@ -860,6 +862,66 @@ describe('BackendError on the wire', () => {
     expect(err.name).toBe('BackendError');
     expect(err.backendName).toBe('koios');
     expect((err.originalError as Error).message).toBe('socket');
+  });
+});
+
+describe('the text of a 5xx answer', () => {
+  it('names the backend and the kind of failure where the message quotes a provider', () => {
+    const refused = normalizeBackendError(Object.assign(new Error('connect ECONNREFUSED 172.18.0.5:1337'), { code: 'ECONNREFUSED' }), 'ogmios');
+    expect(refused.message).toContain('172.18.0.5:1337');
+    expect(answerMessage(refused)).toBe('ogmios: not reachable (ECONNREFUSED)');
+
+    const gateway = normalizeBackendError({ message: 'Bad Gateway from https://user:secret@host', response: { status: 502 } }, 'koios');
+    expect(answerMessage(gateway)).toBe('koios: HTTP 502');
+
+    const key = normalizeBackendError({ message: 'key abc is not valid', response: { status: 403 } }, 'koios');
+    expect(answerMessage(key)).toBe('koios: provider authentication failed (403)');
+
+    const sql = normalizeBackendError({ response: { status: 400, data: { code: '57014', message: 'canceling statement' } } }, 'koios');
+    expect(answerMessage(sql)).toBe('koios: provider database error (57014)');
+
+    expect(answerMessage(normalizeBackendError({ code: 3000, message: 'node says no' }))).toBe('backend: request failed');
+  });
+
+  it('keeps a message ODATANO wrote, and every 4xx message', () => {
+    expect(answerMessage(new ProviderUnavailableError('Block at height 5 is not indexed here', 'odatano'))).toBe('Block at height 5 is not indexed here');
+    const refused = normalizeBackendError({ message: 'witness missing', response: { status: 400 } }, 'koios');
+    expect(refused.statusCode).toBe(400);
+    expect(answerMessage(refused)).toBe('Transaction validation failed: witness missing');
+  });
+
+  it('carries through the errors that wrap a provider failure', () => {
+    const cause = normalizeBackendError({ message: 'upstream at 10.0.0.9 died', response: { status: 502 } }, 'koios');
+    expect(answerMessage(new AllBackendsFailedError([cause]))).toBe('All backends failed: koios: HTTP 502');
+    expect(answerMessage(new AllBackendsFailedError([], undefined, ['koios: circuit open']))).toBe('All backends failed: no backend available (koios: circuit open)');
+
+    const hash = 'ab'.repeat(32);
+    const advice = 'It may still reach the chain: read its status before sending a replacement.';
+    const unknown = new SubmitOutcomeUnknownError(hash, new AllBackendsFailedError([cause]));
+    expect(unknown.message).toContain('10.0.0.9');
+    expect(answerMessage(unknown)).toBe(`Submit of transaction ${hash} got no verdict (All backends failed: koios: HTTP 502). ${advice}`);
+    // an error of unknown origin is not quoted; a refusal is, as its own 400 would say it
+    expect(answerMessage(new SubmitOutcomeUnknownError(hash, new Error('socket hang up at node:1337')))).toBe(`Submit of transaction ${hash} got no verdict. ${advice}`);
+    expect(answerMessage(new SubmitOutcomeUnknownError(hash, new TransactionValidationError('node rejected the transaction: BadInputsUTxO'))))
+      .toBe(`Submit of transaction ${hash} got no verdict (node rejected the transaction: BadInputsUTxO). ${advice}`);
+    expect(answerMessage(new SubmitOutcomeUnknownError(hash))).toBe(`Submit of transaction ${hash} got no verdict. ${advice}`);
+
+    expect(answerMessage(new BackendInitError('ogmios', new Error('ws://user:secret@node:1337 refused')))).toBe('Failed to initialize backend: ogmios');
+  });
+
+  it('gives a stored field the text of the answer', () => {
+    const cause = normalizeBackendError({ message: 'upstream at 10.0.0.9 died', response: { status: 502 } }, 'koios');
+    expect(storedMessage(cause)).toBe('koios: HTTP 502');
+    expect(storedMessage(new AllBackendsFailedError([cause]))).toBe('All backends failed: koios: HTTP 502');
+    expect(storedMessage(new TransactionValidationError('node rejected the transaction: BadInputsUTxO'))).toBe('node rejected the transaction: BadInputsUTxO');
+    expect(storedMessage(new Error('Transaction ab is not on chain yet and may still land'))).toBe('Transaction ab is not on chain yet and may still land');
+    expect(storedMessage('lease lost')).toBe('lease lost');
+  });
+
+  it('stays out of the response body CAP builds from a thrown error', () => {
+    const err = new ProviderUnavailableError('x', 'koios').answeredAs('koios: HTTP 502');
+    expect(Object.keys(err)).not.toContain('publicMessage');
+    expect(err.publicMessage).toBe('koios: HTTP 502');
   });
 });
 

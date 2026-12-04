@@ -75,7 +75,7 @@ import type {
 
 
 import type { Request } from '@sap/cds';
-import { BackendError } from './errors';
+import { BackendError, answerMessage } from './errors';
 import { ERROR_CODES } from './error-codes';
 import { queryTimeoutError } from './read-limits';
 import { ASSET_UNIT_REGEX, BECH32_MAX_LENGTH } from './const';
@@ -795,17 +795,22 @@ export function mapAccount(providerAccountData: AccountProviderData, max_age: nu
   };
 }
 
-/** Rejects the OData request for a BackendError; unknown errors are logged and answered as a sanitized 500. */
+// In production CAP replaces the body of a 5xx by its status text, unless the error says
+// `$sanitize: false`. The answers built here carry our code and no provider text.
+function answer(status: number, code: string, ctx: string, message: string, target?: string) {
+  return { status, code, message: fmt(code, ctx, message), ...(target ? { target } : {}), $sanitize: false };
+}
+
+/** Rejects the OData request for a BackendError; unknown errors are logged and answered as a fixed 500. */
 export function mapError(req: Request, err: unknown, ctx: string): never {
     if (err instanceof BackendError) {
-      return req.reject({ status: err.statusCode, code: err.code, message: fmt(err.code, ctx, err.message), target: err.target });
+      return req.reject(answer(err.statusCode, err.code, ctx, answerMessage(err), err.target));
     }
     const timeout = queryTimeoutError(err);
-    if (timeout) return req.reject({ status: timeout.statusCode, code: timeout.code, message: fmt(timeout.code, ctx, timeout.message) });
+    if (timeout) return req.reject(answer(timeout.statusCode, timeout.code, ctx, timeout.message));
     const internalMsg = err instanceof Error ? err.message : String(err);
     logger.error({ error: internalMsg }, `Unexpected error in ${ctx}`);
-    const code = ERROR_CODES.INTERNAL_ERROR;
-    return req.reject({ status: 500, code, message: fmt(code, ctx, 'An internal error occurred') });
+    return req.reject(answer(500, ERROR_CODES.INTERNAL_ERROR, ctx, 'An internal error occurred'));
 }
 
 /** Build result to a temporal TransactionBuildRow with a fresh build id. */

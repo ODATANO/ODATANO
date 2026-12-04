@@ -1,7 +1,7 @@
 import cds from '@sap/cds';
 import type { Transaction as CapTransaction } from '@sap/cds';
 import { CardanoSyncState } from '#cds-models/odatano/cardano';
-import { ConfigError } from '../../utils/errors';
+import { ConfigError, storedMessage } from '../../utils/errors';
 import { optionalNum, requiredNum, timestamp } from '../../utils/row-values';
 import { tryAcquireLease, renewLease, releaseLease, type LeaseRow } from '../../utils/lease';
 
@@ -179,8 +179,9 @@ export async function markCrawlerStarted(db: CapTransaction, leaseOwner?: string
     .where({ ID: SINGLETON_ID, syncStatus: { '!=': 'error' }, ...(leaseOwner ? { leaseOwner } : {}) }));
 }
 
-// The stream opened at the cursor and the node has no block beyond it. Only 'syncing' turns
-// 'synced': 'error' and a node behind the cursor wait for a stored block. False means lease lost.
+// The stream opened at the cursor, and the caller found it within confirmationDepth blocks of the
+// tip. Only 'syncing' turns 'synced': 'error' and a node behind the cursor wait for a stored block.
+// False means lease lost.
 export async function markSyncedAtTip(
   db: CapTransaction,
   tip: { slot: number; height?: number },
@@ -369,7 +370,7 @@ export async function recordError(db: CapTransaction, err: unknown, leaseOwner?:
   if (leaseOwner && !(await renewCrawlerLease(db, leaseOwner))) return -1;
   const current = await readCursor(db);
   const streak = (current?.consecutiveErrors ?? 0) + 1;
-  const message = err instanceof Error ? err.message : String(err);
+  const message = storedMessage(err);
   await db.run(UPDATE.entity(CardanoSyncState).set({
     consecutiveErrors: streak,
     lastError: message.slice(0, 500),

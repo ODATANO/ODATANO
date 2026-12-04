@@ -8,6 +8,7 @@ import type { CardanoIndexer } from '../cardano-indexer';
 import type { Amount, ReferenceScriptType } from '../../utils/types';
 import { cliReferenceScript } from '../../utils/reference-script';
 import { parseJson } from '../../utils/deep-json';
+import { storedMessage } from '../../utils/errors';
 import { buildLedgerUtxoRows, utxoSetTotalStatement, type LedgerAnchor, type LedgerUtxoAssetRow, type LedgerUtxoRow } from '../ledger-state';
 import {
   readCursor,
@@ -254,7 +255,7 @@ export async function importUtxoSet(opts: UtxoSetImportOptions): Promise<UtxoSet
     logger.error(`UTxO set import failed after ${imported} entries: ${message}`);
     // Only the lease holder may write the failure state; after a takeover the row is the
     // successor's and the truncated tables are its problem to fill.
-    if (!(err instanceof UtxoSetLeaseLostError)) await lease.markInvalid(message);
+    if (!(err instanceof UtxoSetLeaseLostError)) await lease.markInvalid(storedMessage(err));
     throw err;
   }
   });
@@ -382,7 +383,7 @@ export async function rebuildUtxoSetAggregates(opts: { indexer: CardanoIndexer }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error(`UTxO set aggregate rebuild failed: ${message}`);
-      if (!(err instanceof UtxoSetLeaseLostError)) await lease.markInvalid(message);
+      if (!(err instanceof UtxoSetLeaseLostError)) await lease.markInvalid(storedMessage(err));
       throw err;
     }
     logger.info(`UTxO set sums rebuilt from ${utxos} rows at anchor ${anchor.slot}/${anchor.hash}` +

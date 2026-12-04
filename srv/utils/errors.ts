@@ -4,6 +4,11 @@ import { Request } from '@sap/cds';
 
 /** Base class for all backend-related errors. */
 export class BackendError extends Error {
+  /** Text of a 5xx answer in place of `message`; set where `message` quotes a provider. */
+  declare publicMessage?: string;
+  /** CAP's flag on an error; `false` keeps the body of a 5xx in production. CAP removes it. */
+  declare $sanitize?: boolean;
+
   constructor(
     message: string,
     public readonly statusCode: number = 500,
@@ -17,7 +22,25 @@ export class BackendError extends Error {
     Error.captureStackTrace(this, this.constructor);
     // CAP copies enumerable fields into the response body; these stay server-side
     for (const key of ['name', 'backendName', 'originalError']) Object.defineProperty(this, key, { enumerable: false });
+    Object.defineProperty(this, 'publicMessage', { value: undefined, writable: true, enumerable: false });
   }
+
+  /** Sets the text a 5xx answer carries; `message` keeps the provider's words for the log. */
+  answeredAs(text: string): this {
+    this.publicMessage = text;
+    return this;
+  }
+}
+
+/** The message of the answer: a 5xx carries `publicMessage` when the error has one. */
+export function answerMessage(err: BackendError): string {
+  return err.statusCode >= 500 ? err.publicMessage ?? err.message : err.message;
+}
+
+/** The text of any error for a stored field, a status or an event: what its answer would say. */
+export function storedMessage(err: unknown): string {
+  if (err instanceof BackendError) return answerMessage(err);
+  return err instanceof Error ? err.message : String(err);
 }
 
 /** Resource not found (404); a valid response, not a provider fault. */
@@ -179,6 +202,7 @@ export class AllBackendsFailedError extends BackendError {
       undefined,
       originalError
     );
+    if (decisive?.publicMessage) this.publicMessage = `All backends failed: ${decisive.publicMessage}`;
   }
 }
 
@@ -207,14 +231,11 @@ export function isSubmitRejection(err: unknown): boolean {
 /** A submit failed without a verdict (503). The record stays open and the server keeps resolving it. */
 export class SubmitOutcomeUnknownError extends BackendError {
   constructor(public readonly txHash: string, originalError?: unknown) {
-    const cause = originalError instanceof Error ? ` (${originalError.message})` : '';
-    super(
-      `Submit of transaction ${txHash} got no verdict${cause}. It may still reach the chain: read its status before sending a replacement.`,
-      503,
-      ERROR_CODES.SUBMIT_OUTCOME_UNKNOWN,
-      undefined,
-      originalError
-    );
+    const text = (cause: string | null) =>
+      `Submit of transaction ${txHash} got no verdict${cause ? ` (${cause})` : ''}. It may still reach the chain: read its status before sending a replacement.`;
+    super(text(originalError instanceof Error ? originalError.message : null), 503, ERROR_CODES.SUBMIT_OUTCOME_UNKNOWN, undefined, originalError);
+    // the answer names the cause only in the words that cause would answer with itself
+    this.publicMessage = text(originalError instanceof BackendError ? answerMessage(originalError) : null);
   }
 }
 
@@ -259,6 +280,17 @@ export function getErrorMessage(err: HttpErrorLike | unknown): string {
   if (e.message) return e.message;
 
   return 'Unknown error';
+}
+
+// What a 5xx answer says about a failed provider call: the backend and the kind of failure.
+// The provider's own words may name a host or a URL, so they stay in the log.
+export function providerFault(err: unknown, backendName?: string): string {
+  const e = (err ?? {}) as HttpErrorLike;
+  const status = e.status ?? e.response?.status;
+  const who = backendName ?? 'backend';
+  if (status != null) return `${who}: HTTP ${status}`;
+  if (typeof e.code === 'string' && /^E[A-Z0-9_]+$/.test(e.code)) return `${who}: not reachable (${e.code})`;
+  return `${who}: request failed`;
 }
 
 /** Characters of an error text kept in a stored status or log line. */
@@ -397,7 +429,7 @@ export function normalizeBackendError(
       backendName,
       undefined,
       err
-    );
+    ).answeredAs(`${backendName ?? 'backend'}: provider database error (${pgErrorBody?.code})`);
   }
 
   // Not-found messages: 404 regardless of status. 'not available' / bare 'no data' are excluded,
@@ -442,7 +474,7 @@ export function normalizeBackendError(
       backendName,
       undefined,
       err
-    );
+    ).answeredAs(providerFault(err, backendName));
   }
 
   // Other 4xx by status code
@@ -452,7 +484,8 @@ export function normalizeBackendError(
   }
   // A refused key is the provider's fault, not the request's: another backend may answer.
   if (status === 401 || status === 402 || status === 403) {
-    return new ProviderUnavailableError(`Provider authentication failed (${status}): ${message}`, backendName, undefined, err);
+    return new ProviderUnavailableError(`Provider authentication failed (${status}): ${message}`, backendName, undefined, err)
+      .answeredAs(`${backendName ?? 'backend'}: provider authentication failed (${status})`);
   }
   if (status >= 400) {
     return new ProviderUnavailableError(
@@ -460,7 +493,7 @@ export function normalizeBackendError(
       backendName,
       undefined,
       err
-    );
+    ).answeredAs(providerFault(err, backendName));
   }
 
   // Unknown / network errors: unavailable
@@ -469,7 +502,7 @@ export function normalizeBackendError(
     backendName,
     undefined,
     err
-  );
+  ).answeredAs(providerFault(err, backendName));
 }
 
 /** HSM operation failed (session, key access, signing). */
@@ -535,6 +568,7 @@ export class BackendInitError extends BackendError {
       originalError
     );
     this.name = 'BackendInitError';
+    if (originalError != null) this.publicMessage = `Failed to initialize backend: ${backendName}`;
   }
 }
 

@@ -52,7 +52,7 @@ Run the crawler on PostgreSQL. It has not been tested on SAP HANA, and SQLite is
 | `startBlockHash` | `CRAWLER_START_HASH` | none | Hash of the start block, 64 hex characters. Required when enabled |
 | `startHeight` | `CRAWLER_START_HEIGHT` | none | Height of the start block. Optional. With it, progress and rollback depth are known from the first block on |
 | `source` | `CRAWLER_SOURCE` | `auto` | `ogmios`, `pagination` or `auto` |
-| `confirmationDepth` | `CRAWLER_CONFIRMATION_DEPTH` | `3` | Blocks a crawl on pagination stays behind the tip, 0 to 2160. Chain-sync follows the tip and rolls back on a fork |
+| `confirmationDepth` | `CRAWLER_CONFIRMATION_DEPTH` | `3` | Blocks a crawl on pagination stays behind the tip, 0 to 2160. Chain-sync follows the tip and rolls back on a fork. On both sources a crawl at most this many blocks behind the tip counts as `synced` |
 | `batchSize` | `CRAWLER_BATCH_SIZE` | `20` | Blocks a crawl on pagination asks for per round, 1 to 100 |
 | `pollIntervalMs` | `CRAWLER_POLL_INTERVAL_MS` | `20000` | Wait of a crawl on pagination at the tip and after a failed round, 1000 to 3600000 |
 
@@ -62,8 +62,9 @@ are named with theirs.
 - The crawler starts with the server and resumes at its cursor after a restart. The start block is used
   only while the database holds no cursor.
 - A crawler that starts sets `syncStatus` to `syncing`. On chain-sync it turns `synced` as soon as the
-  stream is open and the node has no block beyond the cursor. Otherwise it turns `synced` once the crawl
-  is at the tip again. A status of `error` stays until a block is stored.
+  stream is open and the cursor is at most `confirmationDepth` blocks behind the node's tip. Otherwise it
+  turns `synced` once a stored block is that close to the tip. A status of `error` stays until a block is
+  stored.
 - Ogmios chain-sync is the preferred source: it reports rollbacks itself. Pagination over Koios or another
   ODATANO is the fallback.
 - With `source: auto`, a crawl on pagination retries chain-sync every 30 seconds and hands over when it
@@ -561,6 +562,18 @@ POST /odata/v4/cardano-indexer/resumeCrawler
 - Switching `utxoSet` off while the crawler keeps running leaves the set behind. On the next start with the
   knob on, a cursor ahead of the last applied slot marks the set `invalid`.
 - Rows that came with the snapshot carry `createdSlot = null`.
+
+**Vacuum on PostgreSQL**
+
+- Every spend updates its row in `LedgerUTxOs`. The old row version stays in the indexes until a vacuum
+  removes it, and a read of a busy address walks over all of them.
+- At start ODATANO sets `autovacuum_vacuum_scale_factor = 0`, `autovacuum_vacuum_threshold = 50000` and
+  `vacuum_index_cleanup = on` on the five `Ledger*` tables. A vacuum then runs after 50,000 updated or
+  deleted rows, whatever the size of the table, and always cleans the indexes.
+- A table that carries an `autovacuum_*` or `vacuum_index_cleanup` option of its own keeps it. Set your
+  own values with `ALTER TABLE … SET (…)`.
+- `VACUUM (PARALLEL 0) odatano_cardano_ledgerutxos` removes the dead entries at once, for example when
+  reads of a busy address have become slow.
 
 **SQLite precision.** SQLite stores every `Decimal` of this project as a double (`@cap-js/sqlite`). An
 amount above 2^53 keeps about 16 significant digits there. In lovelace that is about 9.0 billion ADA, which

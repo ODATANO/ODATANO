@@ -3,7 +3,7 @@ import type { Transaction as CapTransaction } from '@sap/cds';
 import { createHash, randomUUID } from 'node:crypto';
 import { CardanoWalletJobs, CardanoWorkerWallets } from '#cds-models/odatano/cardano';
 import { parseJson, stringifyJson } from '../../utils/deep-json';
-import { BackendError } from '../../utils/errors';
+import { BackendError, storedMessage } from '../../utils/errors';
 import { ERROR_CODES } from '../../utils/error-codes';
 import { optionalNum, requiredNum, timestamp } from '../../utils/row-values';
 import { tryAcquireLease, renewLease, releaseLease, type LeaseRow } from '../../utils/lease';
@@ -464,7 +464,7 @@ export async function requeueForRetry(
   err: unknown,
   notBefore?: string,
 ): Promise<boolean> {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = storedMessage(err);
   return guardedTransition(db, jobId, ['building'], {
     status: 'pending',
     errorMessage: message.slice(0, 500),
@@ -508,7 +508,7 @@ export async function markConfirmed(db: CapTransaction, jobId: string): Promise<
 
 /** Fails a job that never sent a transaction and frees its key for the caller's retry. */
 export async function markFailed(db: CapTransaction, jobId: string, code: string, err: unknown): Promise<boolean> {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = storedMessage(err);
   return guardedTransition(db, jobId, ['pending', 'building'], {
     status: 'failed',
     errorCode: code.slice(0, 50),
@@ -520,7 +520,7 @@ export async function markFailed(db: CapTransaction, jobId: string, code: string
 
 // The signed bytes may still reach the chain, so the key stays: a retry gets this job, not a second payment.
 export async function markFailedAfterSend(db: CapTransaction, jobId: string, code: string, err: unknown): Promise<boolean> {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = storedMessage(err);
   return guardedTransition(db, jobId, ['submitting', 'submitted'], {
     status: 'failed',
     errorCode: code.slice(0, 50),
@@ -532,7 +532,7 @@ export async function markFailedAfterSend(db: CapTransaction, jobId: string, cod
 // Past the last moment its transaction could land, with nothing showing whether it did. The key
 // stays, polling stops and the wallet queue goes on; an operator resolves the job.
 export async function markUnresolved(db: CapTransaction, jobId: string, err: unknown): Promise<boolean> {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = storedMessage(err);
   return guardedTransition(db, jobId, ['submitting', 'submitted'], {
     status: 'unresolved',
     errorCode: JOB_ERROR_CODES.OUTCOME_UNRESOLVED,

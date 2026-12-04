@@ -213,12 +213,14 @@ srv/
     db-kind.ts                  # Database kind and bulk SQL helpers
     errors.ts                   # Error classes and normalizeBackendError
     error-codes.ts              # ODATANO_* codes
+    error-answers.ts            # Code and message of a 5xx in production
     backend-request-handler.ts  # handleRequest, handleBackendRequest
     mappers.ts                  # Provider data to entity rows
     tx-utils.ts                 # readOutside, detachedTx
     result-numbers.ts           # Int64 and Decimal as text in results
     agent-grants.ts, agent-access.ts, agent-token-auth.ts   # Agent grants
     db-indexes.ts               # Secondary indexes created at start
+    pg-table-settings.ts        # Vacuum settings of the UTxO set tables on PostgreSQL
     signing-helper.ts           # CIP-30 witness set handling
 db/schema.cds                   # 56 entities
 scripts/migrate-schema.mjs      # Schema changes the additive deployment refuses

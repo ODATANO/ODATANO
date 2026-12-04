@@ -4,8 +4,13 @@
  */
 import cds from '@sap/cds';
 import path from 'node:path';
-import { GUARDED_ENTITIES, guardLargeReads, indexColumnLists, keyColumns, unindexedReason } from '../../srv/utils/read-guard';
+import { GUARDED_ENTITIES, guardLargeReads, indexColumnLists, indexOrders, keyColumns, notNullColumns, readOrder, unindexedReason } from '../../srv/utils/read-guard';
 import { ERROR_CODES } from '../../srv/utils/error-codes';
+import { DB_INDEXES } from '../../srv/utils/db-indexes';
+import { installPostgresOrderNulls } from '../../srv/utils/pg-order-nulls';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const PostgresService = require('@cap-js/postgres/lib/PostgresService');
 
 type Def = Parameters<typeof keyColumns>[0];
 // cds.odata is not in the published typings; the parser turns an OData URL into the adapter's CQN
@@ -35,8 +40,54 @@ describe('index columns', () => {
     expect(indexColumnLists('AssetHistory', defOf('AssetHistory'))).toContainEqual(['unit', 'blockheight']);
   });
 
+  it('reads each index column with the direction and NULL position PostgreSQL builds it in', () => {
+    expect(indexOrders('AssetHistory', defOf('AssetHistory'))).toContainEqual([
+      { name: 'unit', desc: false, nullsFirst: false }, { name: 'blockheight', desc: true, nullsFirst: false },
+    ]);
+    expect(indexOrders('Transactions', defOf('Transactions'))).toContainEqual([{ name: 'txseq', desc: false, nullsFirst: true }]);
+    // the primary key is plain: ascending, NULL last
+    expect(indexOrders('Transactions', defOf('Transactions'))[0]).toEqual([{ name: 'hash', desc: false, nullsFirst: false }]);
+  });
+
+  it('knows the columns without NULL: keys, their foreign keys, not null and validFrom', () => {
+    expect([...notNullColumns(defOf('TransactionMetadata'))].sort()).toEqual(['id', 'tx_hash']);
+    expect(notNullColumns(defOf('Assets')).has('validfrom')).toBe(true);
+    expect(notNullColumns(defOf('Transactions')).has('blockheight')).toBe(false);
+  });
+
   it('knows every guarded entity in the model', () => {
     for (const name of GUARDED_ENTITIES) expect(keyColumns(defOf(name)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('the order the guard expects', () => {
+  // every column of the primary key and of a secondary index, spelled as the model spells it
+  const indexedColumns = (name: string): string[] => {
+    const table = `odatano_cardano_${name}`.toLowerCase();
+    const own = DB_INDEXES.filter(i => i.table.toLowerCase() === table).flatMap(i => i.columns.split(',').map(c => c.trim().split(' ')[0]));
+    return [...new Set([...keyColumns(defOf(name)), ...own])];
+  };
+
+  it('is the ORDER BY @cap-js/postgres writes, for every indexed column of every guarded entity', () => {
+    expect(installPostgresOrderNulls()).toBe(true);
+    const db = new PostgresService('db', cds.model, { kind: 'postgres', credentials: {} });
+    const { SELECT } = cds.ql;
+    let checked = 0;
+    for (const name of GUARDED_ENTITIES) {
+      const notNull = notNullColumns(defOf(name));
+      for (const column of indexedColumns(name)) {
+        for (const sort of ['asc', 'desc']) {
+          const sql = String(db.cqn2sql(SELECT.from(`odatano.cardano.${name}`).orderBy(`${column} ${sort}`).limit(1)).sql);
+          const written = / ORDER BY [^ ,]+ (ASC|DESC)( NULLS (FIRST|LAST))? LIMIT /.exec(sql);
+          expect(written, `${name}.${column} ${sort}: ${sql}`).not.toBeNull();
+          const desc = written![1] === 'DESC';
+          const nullsFirst = written![3] ? written![3] === 'FIRST' : desc;
+          expect(readOrder([{ ref: [column], sort }], notNull)[0], `${name}.${column} ${sort}`).toEqual({ name: column.toLowerCase(), desc, nullsFirst });
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });
 
@@ -59,6 +110,16 @@ describe('reads that pass', () => {
     '/Blocks?$orderby=height desc&$top=1',
     '/Blocks?$filter=time ge 2025-01-01T00:00:00Z&$orderby=time&$top=1',
     '/Blocks?$filter=slot ge 100&$orderby=slot&$top=1',
+    // the DESC NULLS LAST index read backwards
+    '/Blocks?$orderby=height&$top=1',
+    '/Transactions?$orderby=blockHeight desc&$top=1',
+    '/Transactions?$orderby=txSeq desc&$top=10',
+    '/Transactions?$filter=blockHeight ge 100&$orderby=blockHeight&$top=10',
+    // a key column is sorted without a NULLS clause, so the primary key serves both directions
+    '/Transactions?$orderby=hash desc&$top=10',
+    '/TransactionMetadata?$filter=id ge 674&$orderby=id,txSeq&$top=10',
+    '/TransactionMetadata?$filter=id ge 674&$orderby=id desc,txSeq desc&$top=10',
+    "/AssetHistory?$filter=unit ge 'ab'&$orderby=unit,blockHeight desc&$top=10",
     '/TransactionMetadata?$filter=id eq 674&$orderby=txSeq',
     '/AssetHistory?$filter=unit eq \'ab\'&$orderby=blockTime desc',
     '/Transactions?$filter=blockHash eq \'ab\'&$count=true',
@@ -91,6 +152,14 @@ describe('reads that would scan the table', () => {
     ['/AccountEpochSnapshots/$count', '$count needs a $filter'],
     ['/AccountEpochSnapshots?$filter=epoch ge 500&$count=true', '$count needs an eq $filter'],
     ['/LedgerAccounts?$orderby=controlledAmount desc&$top=10', '$orderby on controlledamount'],
+    // a nullable column behind a plain index: PostgreSQL would sort the whole table
+    ['/Blocks?$orderby=epochNumber&$top=1', '$orderby on epochnumber'],
+    ['/Transactions?$orderby=blockHash&$top=10', '$orderby on blockhash'],
+    ['/LedgerUTxOs?$orderby=address&$top=10', '$orderby on address'],
+    ['/LedgerAddresses?$orderby=stakeAddress desc&$top=10', '$orderby on stakeaddress'],
+    // one column against the direction of the index
+    ['/TransactionMetadata?$filter=id ge 674&$orderby=id desc,txSeq&$top=10', '$orderby on id, txseq'],
+    ["/AssetHistory?$filter=unit ge 'ab'&$orderby=unit,blockHeight&$top=10", '$orderby on unit, blockheight'],
     ['/PoolEpochSnapshots?$apply=aggregate(liveStake with sum as total)', '$apply'],
     ['/TransactionOutputs?$apply=aggregate(lovelace with sum as total)', '$apply'],
   ])('%s', (url, reason) => {

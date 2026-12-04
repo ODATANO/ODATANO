@@ -8,6 +8,7 @@ import { ProviderUnavailableError } from './utils/errors';
 import { setActiveNetwork } from './utils/network-context';
 import { installDbSanitizer } from './utils/db-sanitize';
 import { ensureDbIndexes } from './utils/db-indexes';
+import { ensureLedgerVacuumSettings } from './utils/pg-table-settings';
 import { installPostgresOrderNulls } from './utils/pg-order-nulls';
 import { installReadTimeout } from './utils/read-limits';
 import { installPostgresInlineJson } from './utils/pg-inline-json';
@@ -47,7 +48,11 @@ async function initializeAppContext(
   installPostgresInlineJson();
   installReadTimeout();
   // PostgreSQL builds its indexes CONCURRENTLY, so the service answers while a large one builds.
-  const indexes = ensureDbIndexes().catch((err: unknown) => { logger.warn('secondary indexes not ensured (non-fatal):', err); });
+  // The vacuum settings go first: an index build holds the table lock they need for its whole run.
+  const indexes = ensureLedgerVacuumSettings()
+    .catch((err: unknown) => { logger.warn('vacuum settings not ensured (non-fatal):', err); })
+    .then(() => ensureDbIndexes())
+    .catch((err: unknown) => { logger.warn('secondary indexes not ensured (non-fatal):', err); });
   if ((cds.db as { kind?: string } | undefined)?.kind !== 'postgres') await indexes;
 
   const cardanoClient = new CardanoClient(config);
@@ -97,7 +102,7 @@ export function getAppContext(): AppContext {
     const msg = bootstrapError
       ? `${base} Bootstrap failed: ${bootstrapError.message}`
       : base;
-    throw new ProviderUnavailableError(msg, 'odatano-bootstrap', undefined, bootstrapError ?? undefined);
+    throw new ProviderUnavailableError(msg, 'odatano-bootstrap', undefined, bootstrapError ?? undefined).answeredAs('The service is not initialized');
   }
   return appContext;
 }

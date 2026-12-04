@@ -1,6 +1,6 @@
 # ODATANO Test Suite
 
-141 test files run on vitest: 123 unit files and 18 integration files.
+143 test files run on vitest: 125 unit files and 18 integration files.
 
 - **Unit tests** need no network. Some run on an in-memory or temporary SQLite database.
 - **Integration tests** start the CAP server on SQLite. Some mock the backend over HTTP, some call the
@@ -87,6 +87,7 @@ Each file is `<name>.test.ts`.
 | `validators` | Type guards for hashes, addresses, pool and DRep ids, CBOR; JSON limits |
 | `errors` | Error classes, `normalizeBackendError`, `rejectInvalid`, `rejectMissing` |
 | `error-paths` | Failover on 503, 429 and timeouts |
+| `error-answers` | Code and message of a 5xx in production, through CAP's HTTP adapter |
 | `api-contract` | Page sizes, ranges and enum parameters that the service models enforce |
 | `result-numbers` | `Int64` and `Decimal` as text in read and operation results |
 | `service-auth-annotations` | Which operations answer without a login |
@@ -106,6 +107,7 @@ Each file is `<name>.test.ts`.
 | `read-limits` | The read timeout: `statement_timeout` for API reads only, 503 for a cancelled statement |
 | `read-guard` | The read guard: a read on a large table passes only when an index answers it |
 | `db-indexes` | The secondary indexes created at start |
+| `pg-table-settings` | The vacuum settings of the UTxO set tables on PostgreSQL |
 | `db-sanitize` | No NUL character reaches PostgreSQL |
 | `pg-inline-json` | Bulk rows on PostgreSQL |
 | `pg-order-nulls` | `ORDER BY` on PostgreSQL |

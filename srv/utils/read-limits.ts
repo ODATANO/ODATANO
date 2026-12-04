@@ -32,9 +32,10 @@ export function queryTimeoutError(err: unknown): BackendError | null {
   );
 }
 
-type ErrorFields = { status?: unknown; statusCode?: unknown; code?: unknown; message: string };
+type ErrorFields = { status?: unknown; statusCode?: unknown; code?: unknown; message: string; $sanitize?: boolean };
 
-/** Rewrites a cancelled statement in place, so a generic read answers 503 instead of 500. */
+// Rewrites a cancelled statement in place, so a generic read answers 503 instead of 500.
+// `$sanitize: false` keeps code and message in production, where CAP replaces a 5xx body.
 export function rewriteQueryTimeout(err: unknown): void {
   const mapped = queryTimeoutError(err);
   if (!mapped || !(err instanceof Error)) return;
@@ -43,6 +44,7 @@ export function rewriteQueryTimeout(err: unknown): void {
   fields.statusCode = mapped.statusCode;
   fields.code = mapped.code;
   fields.message = `[${mapped.code}] ${mapped.message}`;
+  fields.$sanitize = false;
 }
 
 type ServiceHooks = Pick<cds.Service, 'before' | 'on' | 'prepend'>;

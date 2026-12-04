@@ -20,8 +20,8 @@ export interface IndexSpec {
 export const DB_INDEXES: readonly IndexSpec[] = Object.freeze([
   // Blocks: latest (ORDER BY height DESC), byHeight, crawler `height in`, rollback `slot >`, epoch filters
   { name: 'odatano_cardano_blocks_height', table: 'odatano_cardano_Blocks', columns: 'height' },
-  // CAP renders `$orderby=height desc` as DESC NULLS LAST, which the plain ASC NULLS LAST
-  // index cannot serve backwards; the plain one stays for ASC and equality.
+  // CAP sorts the nullable height DESC NULLS LAST or ASC NULLS FIRST. This index serves both,
+  // the second read backwards; the plain one stays for lookups and ranges.
   { name: 'odatano_cardano_blocks_height_desc', table: 'odatano_cardano_Blocks', columns: 'height DESC', postgres: 'height DESC NULLS LAST' },
   // NULLS FIRST serves both orders CAP renders by default: ASC NULLS FIRST and, read backwards, DESC NULLS LAST
   { name: 'odatano_cardano_blocks_slot_nf', table: 'odatano_cardano_Blocks', columns: 'slot', postgres: 'slot NULLS FIRST' },
@@ -33,12 +33,14 @@ export const DB_INDEXES: readonly IndexSpec[] = Object.freeze([
   { name: 'odatano_cardano_blocks_slotleader', table: 'odatano_cardano_Blocks', columns: 'slotLeader, slot' },
   // Transactions of a block in block order (rollback `blockHash in`, GetBlockTransactions)
   { name: 'odatano_cardano_transactions_block_idx', table: 'odatano_cardano_Transactions', columns: 'blockHash, txIndex' },
-  { name: 'odatano_cardano_transactions_height', table: 'odatano_cardano_Transactions', columns: 'blockHeight' },
+  // newest transactions (`$orderby=blockHeight desc`, `$orderby=txSeq desc`); both columns are nullable
+  { name: 'odatano_cardano_transactions_height_nf', table: 'odatano_cardano_Transactions', columns: 'blockHeight', postgres: 'blockHeight NULLS FIRST' },
   // Input/output rows back to their transaction (`tx` association, stale-seq check of the crawler)
-  { name: 'odatano_cardano_transactions_txseq', table: 'odatano_cardano_Transactions', columns: 'txSeq' },
+  { name: 'odatano_cardano_transactions_txseq_nf', table: 'odatano_cardano_Transactions', columns: 'txSeq', postgres: 'txSeq NULLS FIRST' },
   // GetMetadataByTxHash, rollback
   { name: 'odatano_cardano_transactionmetadata_tx', table: 'odatano_cardano_TransactionMetadata', columns: 'tx_hash' },
-  { name: 'odatano_cardano_transactionmetadata_label_seq', table: 'odatano_cardano_TransactionMetadata', columns: 'id, txSeq' },
+  // metadata of one label in chain order (GetMetadataByLabel, `$filter=id eq …&$orderby=txSeq`)
+  { name: 'odatano_cardano_transactionmetadata_label_seq_nf', table: 'odatano_cardano_TransactionMetadata', columns: 'id, txSeq', postgres: 'id, txSeq NULLS FIRST' },
   // rollback `txHash in` (key is unit, txHash); newest events of a unit
   { name: 'odatano_cardano_assethistory_tx', table: 'odatano_cardano_AssetHistory', columns: 'txHash' },
   { name: 'odatano_cardano_assethistory_unit_height', table: 'odatano_cardano_AssetHistory', columns: 'unit, blockHeight DESC', postgres: 'unit, blockHeight DESC NULLS LAST' },
@@ -94,13 +96,17 @@ export const DB_INDEXES: readonly IndexSpec[] = Object.freeze([
   { name: 'odatano_cardano_cardanowalletjobs_next', table: 'odatano_cardano_CardanoWalletJobs', columns: 'walletId, status, priority, createdAt' },
 ]);
 
-/** Indexes an entry above replaces; dropped at start. */
-export const DROPPED_DB_INDEXES: readonly string[] = Object.freeze([
-  'odatano_cardano_transactions_block',
-  'odatano_cardano_cardanowalletjobs_due',
-  'odatano_cardano_cardanowalletjobs_wallet',
-  'odatano_cardano_blocks_slot',
-]);
+// Replaced indexes and the entry above that took over. An old one is dropped once its successor
+// exists, so no lookup is without an index while a large one builds.
+export const REPLACED_DB_INDEXES: Readonly<Record<string, string>> = Object.freeze({
+  odatano_cardano_transactions_block: 'odatano_cardano_transactions_block_idx',
+  odatano_cardano_cardanowalletjobs_due: 'odatano_cardano_cardanowalletjobs_next',
+  odatano_cardano_cardanowalletjobs_wallet: 'odatano_cardano_cardanowalletjobs_next',
+  odatano_cardano_blocks_slot: 'odatano_cardano_blocks_slot_nf',
+  odatano_cardano_transactions_height: 'odatano_cardano_transactions_height_nf',
+  odatano_cardano_transactions_txseq: 'odatano_cardano_transactions_txseq_nf',
+  odatano_cardano_transactionmetadata_label_seq: 'odatano_cardano_transactionmetadata_label_seq_nf',
+});
 
 /** The statement for one entry; exported so tests pin the shape. */
 export function indexStatement(spec: IndexSpec, kind: string = 'sqlite'): string {
@@ -118,7 +124,7 @@ interface PgFactory { create: () => Promise<PgClient>; destroy: (dbc: PgClient) 
 
 // PostgreSQL builds an index CONCURRENTLY only outside a transaction, and every statement of the
 // service runs inside one. A connection from the service's own factory runs it outside.
-async function withOwnConnection<T>(db: SqlRunner, fn: (run: SqlRunner['run']) => Promise<T>): Promise<T> {
+export async function withOwnConnection<T>(db: SqlRunner, fn: (run: SqlRunner['run']) => Promise<T>): Promise<T> {
   const factory = (db as { factory?: PgFactory }).factory;
   if (!factory) throw new Error('the PostgreSQL service has no connection factory');
   const dbc = await factory.create();
@@ -164,10 +170,6 @@ export async function ensureDbIndexes(runner: SqlRunner | undefined = cds.db as 
           .catch((err: unknown) => logger.warn(`invalid index ${name} not dropped: ${String((err as Error)?.message ?? err)}`));
       }
     }
-    for (const name of DROPPED_DB_INDEXES) {
-      await run(`DROP INDEX ${concurrently}IF EXISTS ${name}`)
-        .catch((err: unknown) => logger.warn(`index ${name} not dropped: ${String((err as Error)?.message ?? err)}`));
-    }
     for (const spec of DB_INDEXES) {
       try {
         await run(indexStatement(spec, kind));
@@ -176,6 +178,11 @@ export async function ensureDbIndexes(runner: SqlRunner | undefined = cds.db as 
         failed.push(spec.name);
         logger.warn(`index ${spec.name} on ${spec.table} not ensured: ${String((err as Error)?.message ?? err)}`);
       }
+    }
+    for (const [name, successor] of Object.entries(REPLACED_DB_INDEXES)) {
+      if (!ensured.includes(successor)) continue;
+      await run(`DROP INDEX ${concurrently}IF EXISTS ${name}`)
+        .catch((err: unknown) => logger.warn(`index ${name} not dropped: ${String((err as Error)?.message ?? err)}`));
     }
   };
   if (kind === 'postgres') {

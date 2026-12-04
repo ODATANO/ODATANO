@@ -4,6 +4,7 @@ import { BackendError, NotFoundError, rejectInvalid, rejectMissing } from './uti
 import { ERROR_CODES } from './utils/error-codes';
 import { validateJsonWithLimits } from './utils/validators';
 import { answerNumbersAsText } from './utils/result-numbers';
+import { answerServerErrors } from './utils/error-answers';
 import { mapError } from './utils/mappers';
 import {
   getWalletWorker,
@@ -72,6 +73,7 @@ function toJobStatus(job: WalletJobRow) {
 /** CardanoWorkerService handlers: job submission and status, worker control. */
 module.exports = (srv: cds.Service) => {
   answerNumbersAsText(srv);
+  answerServerErrors(srv);
 
   // SubmitWalletJob: queue an async transaction job; returns the jobId immediately.
   srv.on(SubmitWalletJob, async (req) => {

@@ -59,6 +59,7 @@ import {
   bumpWalletStats,
   JOB_ERROR_CODES,
 } from '../../srv/blockchain/wallet-worker/job-store';
+import { normalizeBackendError } from '../../srv/utils/errors';
 
 // ---- Tiny in-memory CQL interpreter -----------------------------------------
 
@@ -393,6 +394,16 @@ describe('job-store: state machine transitions', () => {
     expect(row.attempt).toBe(1); // attempt survives, next claim increments
     expect(row.notBefore).toBe(notBefore);
     expect(row.errorMessage).toContain('provider down');
+  });
+
+  it('stores the text of the answer for a provider failure', async () => {
+    const db = makeStore();
+    const jobId = await seedPending(db);
+    await markBuilding(db as never, jobId, 1);
+    const down = normalizeBackendError({ message: 'upstream at 10.0.0.9 died', response: { status: 502 } }, 'koios');
+
+    expect(await requeueForRetry(db as never, jobId, down)).toBe(true);
+    expect((await getJobById(db as never, jobId))!.errorMessage).toBe('koios: HTTP 502');
   });
 
   it('refuses to re-queue a submitting job — a stored tx is never rebuilt', async () => {

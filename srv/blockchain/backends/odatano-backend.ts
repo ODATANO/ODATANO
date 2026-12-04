@@ -7,7 +7,7 @@ import {
   PaginatingBackend,
   EnumeratingBackend,
 } from './cardano-backend';
-import { BackendInitError, NotFoundError, ProviderUnavailableError, RateLimitError, ScriptValidationError, TransactionAlreadySubmittedError, TransactionValidationError } from '../../utils/errors';
+import { BackendInitError, NotFoundError, ProviderUnavailableError, RateLimitError, ScriptValidationError, TransactionAlreadySubmittedError, TransactionValidationError, providerFault } from '../../utils/errors';
 import { ERROR_CODES } from '../../utils/error-codes';
 import { callSignal, throwIfCallAborted } from './call-signal';
 import type {
@@ -226,6 +226,8 @@ export class OdatanoBackend implements CardanoBackend, EvaluatingBackend, Pagina
     if (status === 401 || status === 402 || status === 403) {
       logger.error(`${operation}: the remote ODATANO refused the key (${status}): ${message}`);
     }
-    return new ProviderUnavailableError(message, this.name);
+    const unavailable = new ProviderUnavailableError(message, this.name);
+    // without an answer the text is the HTTP client's, which names the host
+    return ax.response ? unavailable : unavailable.answeredAs(providerFault(ax, this.name));
   }
 }

@@ -26,6 +26,7 @@ import { loadCrawlerConfigFromEnv } from './config';
 import { buildLiveness } from './utils/liveness';
 import { buildReadiness } from './utils/readiness';
 import { answerNumbersAsText } from './utils/result-numbers';
+import { answerServerErrors } from './utils/error-answers';
 import { DetachedRun } from './utils/detached-run';
 import { recheckFailed, type FailedRecheckProgress } from './blockchain/signing/failed-recheck';
 import { EpochLedgerSnapshots } from '#cds-models/odatano/cardano';
@@ -125,6 +126,7 @@ export function isCrawlerStalled(cursor: SyncCursor | null, now = Date.now()): b
 /** CardanoIndexerService handlers. They read the crawler cursor and start or stop the crawler. */
 module.exports = (srv: cds.Service) => {
   answerNumbersAsText(srv);
+  answerServerErrors(srv);
 
   // getLiveness: unauthenticated probe. No handleRequest and no app context.
   srv.on('getLiveness', async () => buildLiveness());

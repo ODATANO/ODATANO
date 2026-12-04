@@ -31,7 +31,8 @@ vi.mock('../../srv/utils/tx-build-helper', () => ({ extractTxCacheTargets: () =>
 
 import { submitRecorded } from '../../srv/blockchain/signing/submission-finalizer';
 import {
-  ProviderUnavailableError, SubmitOutcomeUnknownError, TransactionAlreadySubmittedError, TransactionValidationError,
+  AllBackendsFailedError, ProviderUnavailableError, SubmitOutcomeUnknownError, TransactionAlreadySubmittedError, TransactionValidationError,
+  normalizeBackendError,
 } from '../../srv/utils/errors';
 
 function makeIndexer() {
@@ -89,6 +90,16 @@ describe('submitRecorded', () => {
     expect(thrown).toMatchObject({ statusCode: 503, code: 'ODATANO_SUBMIT_OUTCOME_UNKNOWN', txHash: 'h' });
     expect(indexer.updateSubmissionStatus).toHaveBeenCalledWith(expect.anything(), 's1', 'pending', expect.stringContaining('node down'), 'pending');
     expect(indexer.updateSubmissionStatus).not.toHaveBeenCalledWith(expect.anything(), 's1', 'failed', expect.anything(), expect.anything());
+  });
+
+  it('stores the text of the answer, not what the provider said', async () => {
+    const indexer = makeIndexer();
+    const refused = Object.assign(new Error('connect ECONNREFUSED 172.18.0.5:1337'), { code: 'ECONNREFUSED' });
+    const client = makeClient(async () => { throw new AllBackendsFailedError([normalizeBackendError(refused, 'ogmios')]); });
+
+    await expect(submitRecorded(params, indexer as never, client as never)).rejects.toBeInstanceOf(SubmitOutcomeUnknownError);
+
+    expect(indexer.updateSubmissionStatus).toHaveBeenCalledWith(expect.anything(), 's1', 'pending', 'All backends failed: ogmios: not reachable (ECONNREFUSED)', 'pending');
   });
 
   it('leaves the row pending when the node refused but the chain lookup failed', async () => {
