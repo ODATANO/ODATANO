@@ -405,12 +405,15 @@ refused with 400 `ODATANO_QUERY_NOT_INDEXED`. The message names the fields a fil
   for a key field, for `height`, `slot` and `time` on `Blocks` and for `blockHeight` and `txSeq` on
   `Transactions`: `$orderby=height desc` on `Blocks`. Any other field that can be empty needs the `eq`
   filter.
+- Hashes, addresses, asset units, labels and codes sort in the collation of the database, not in the
+  request's language. Text such as a pool name sorts in the request's language.
 - `$count` needs an `eq` filter on an indexed field: `epoch eq 316` on `PoolEpochSnapshots`. `Blocks` also counts
   a range: `Blocks/$count?$filter=slot ge 0`.
 - `$search`, `$apply` (also `aggregate` without `groupby`) and functions such as `contains` are refused.
 - Reads by key, navigations such as `Transactions('…')/outputs` and `$expand` are not checked.
 - `TransactionMetadata` is filtered by `id`, the label as a number. `TransactionOutputAssets` is filtered by
-  `output_txSeq`. The holders of an asset are in `LedgerUTxOAssets` and `LedgerAddressAssets`, its mints
+  `output_txSeq`. `TransactionInputAssets` is a view and needs an `eq` filter on `input_txSeq`; the assets of
+  one input are also at `TransactionInputs(txSeq=…,inputIndex=…)/assets`. The holders of an asset are in `LedgerUTxOAssets` and `LedgerAddressAssets`, its mints
   and burns in `AssetHistory`.
 
 On PostgreSQL a read that runs longer than the read timeout (default 15 s) is cancelled with 503

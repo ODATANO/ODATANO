@@ -348,7 +348,7 @@ The [Transaction Workflow Guide](guides/TRANSACTION_WORKFLOW.md) has the details
 ## Testing
 
 ```bash
-# All tests (143 files: 125 unit + 18 integration, vitest)
+# All tests (144 files: 126 unit + 18 integration, vitest)
 npm test
 
 # Coverage report

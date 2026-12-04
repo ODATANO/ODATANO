@@ -454,3 +454,24 @@ type ParsedTransaction {
     @description: 'Shape summary of the witness set (no secret material exposed)'
     witnesses       : ParsedWitnesses;
 }
+
+// CAP sorts a String in the collation of the request's locale unless it carries @cds.collate: false.
+// No index holds that order. Hashes, addresses, labels and codes sort in their column's collation.
+annotate Blake2b224 with @cds.collate: false;
+annotate Blake2b256 with @cds.collate: false;
+annotate HexBytes with @cds.collate: false;
+annotate AssetUnit with @cds.collate: false;
+annotate MetadataLabel with @cds.collate: false;
+annotate Bech32 with @cds.collate: false;
+annotate SubmissionStatus with @cds.collate: false;
+annotate SigningStatus with @cds.collate: false;
+annotate CrawlSyncStatus with @cds.collate: false;
+annotate ReorgStatus with @cds.collate: false;
+annotate WalletJobStatus with @cds.collate: false;
+annotate ResolvedOutcome with @cds.collate: false;
+annotate WalletJobKind with @cds.collate: false;
+annotate WorkerSignerType with @cds.collate: false;
+annotate CardanoNetwork with @cds.collate: false;
+annotate UtxoSetImportSource with @cds.collate: false;
+annotate AssetRegistrySource with @cds.collate: false;
+annotate UTxODataSlice with { paymentCredential @cds.collate: false; };

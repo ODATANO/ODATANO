@@ -470,8 +470,11 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
             expect(Array.isArray(data.value)).to.be.true;
           });
 
-          it('GET /TransactionInputAssets – read TransactionInputAssets collection', async () => {
-            const { status, data } = await test.get(`/odata/v4/cardano/TransactionInputAssets`);
+          it('GET /TransactionInputAssets – read with an eq filter on input_txSeq, refused without', async () => {
+            const refused = await test.get(`/odata/v4/cardano/TransactionInputAssets`).catch(err => err.response);
+            expect(refused.status).to.equal(400);
+            expect(refused.data.error.code).to.equal('ODATANO_QUERY_NOT_INDEXED');
+            const { status, data } = await test.get(`/odata/v4/cardano/TransactionInputAssets?$filter=input_txSeq eq 0`);
             expect(status).to.equal(200);
             expect(Array.isArray(data.value)).to.be.true;
           });

@@ -73,7 +73,7 @@ the caller. Events do not appear in `$metadata`.
 | Wallet worker | CardanoWorkerWallets, CardanoWalletJobs |
 | Agent grants | CardanoAgentGrants, CardanoAgentGrantUsage |
 
-Three things to know before touching the model:
+Four things to know before touching the model:
 
 - **Temporal entities** carry `validFrom` and `validTo` and expire after `INDEX_TTL_MS`:
   NetworkInformation, Pools, Dreps, Assets, Accounts, Addresses, AddressAssets, AddressUTxOs, UTxOAssets and
@@ -82,6 +82,11 @@ Three things to know before touching the model:
   (`slot * 65536 + txIndex`), not by its hash.
 - **`TransactionInputAssets` is a view.** An input has stored copies in `TransactionInputAssetCopies`, or a
   reference `spentTxSeq` to the output it spent. Writes go to the copy table.
+- **Key and index columns sort without the request's language.** For a read it serves itself, CAP sorts a
+  String in the collation of the request's language, and no index holds that order. A String column in a
+  key or an index carries `@cds.collate: false`: the types in `db/types.cds` carry it, an association
+  passes it to its foreign key, a plain `String` element needs it itself. `generic-read-order.test.ts`
+  fails on a column without it.
 
 ### Layers
 
@@ -740,9 +745,10 @@ kill -9 <PID>
    with its first statement. A database read that comes before a backend call goes through
    `readOutside(tx, read)` (`srv/utils/tx-utils.ts`), and an index method has a `fetch` half that
    reads and a `store` half that writes. A handler stores only after every backend call returned.
-7. **Start a new service implementation with `answerNumbersAsText(srv)`** (`srv/utils/result-numbers.ts`).
-   CAP reads `Int64` and `Decimal` from the database as text; this renders the rows a handler builds
-   the same way.
+7. **Start a new service implementation with `answerNumbersAsText(srv)` and `answerServerErrors(srv)`**
+   (`srv/utils/result-numbers.ts`, `srv/utils/error-answers.ts`). CAP reads `Int64` and `Decimal` from the
+   database as text; the first renders the rows a handler builds the same way. The second keeps the code
+   and message of a 5xx in production.
 8. **Name a new service file in `src/plugin.ts`**, in `PLUGIN_MODEL` and `IMPL_PATHS`.
 9. **Read settings in `srv/config.ts` only.**
 10. **A schema change that is not additive needs a step in `scripts/migrate-schema.mjs`.** Without it the

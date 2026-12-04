@@ -2570,3 +2570,31 @@ entity CardanoAgentGrantUsage {
         @description: 'Admitted calls whose handler refused the input (400..428); their unit was given back'
         refunded : Integer default 0;
 }
+
+// Key and index columns sort in their column's collation, so their index serves the order.
+// On an association the annotation also covers its foreign key columns.
+annotate NetworkInformation with { network @cds.collate: false; };
+annotate Blocks with { hash @cds.collate: false; slotLeader @cds.collate: false; };
+annotate EpochPoolStakes with { poolHash @cds.collate: false; };
+annotate AssetHistory with { action @cds.collate: false; };
+annotate AddressAssets with { address @cds.collate: false; };
+annotate AddressUTxOs with { address @cds.collate: false; };
+annotate UTxOAssets with { utxo @cds.collate: false; };
+annotate LedgerUTxOAssets with { utxo @cds.collate: false; };
+annotate LedgerAddresses with { paymentCredential @cds.collate: false; };
+annotate LedgerAddressAssets with { address @cds.collate: false; };
+annotate TransactionCertificates with { tx @cds.collate: false; kind @cds.collate: false; };
+annotate TransactionWithdrawals with { tx @cds.collate: false; };
+annotate TransactionRedeemers with { tx @cds.collate: false; purpose @cds.collate: false; };
+annotate TransactionDatums with { tx @cds.collate: false; };
+annotate TransactionMetadata with { tx @cds.collate: false; };
+annotate LedgerProtocolParameters with { network @cds.collate: false; };
+annotate TransactionBuildRedeemers with { tag @cds.collate: false; };
+annotate AddressTransactions with { address @cds.collate: false; tx @cds.collate: false; };
+annotate AddressSigningRequests with { address @cds.collate: false; };
+annotate AddressTransactionBuilds with { address @cds.collate: false; };
+annotate CardanoSyncState with { ID @cds.collate: false; };
+annotate CardanoWorkerWallets with { walletId @cds.collate: false; };
+annotate CardanoWalletJobs with { walletId @cds.collate: false; };
+annotate CardanoAgentGrants with { tokenHash @cds.collate: false; };
+annotate CardanoAgentGrantUsage with { day @cds.collate: false; service @cds.collate: false; action @cds.collate: false; };

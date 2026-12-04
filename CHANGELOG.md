@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.63] - first page without a filter served by the index
+
+No schema change and no change to `$metadata`.
+
+### Fixed
+
+- PostgreSQL: a read without `$filter` and `$orderby`, such as `LedgerUTxOs?$top=1`, sorted the whole
+  table and ran into the read timeout on the entity sets that CAP reads itself, among them
+  `LedgerUTxOs`, `LedgerUTxOAssets`, `LedgerAddressAssets`, `TransactionRedeemers`, `TransactionDatums`,
+  `TransactionCertificates` and `TransactionWithdrawals`. CAP sorted their key in the collation of the
+  request's language, and no index holds that order. Hashes, addresses, asset units, labels and codes now
+  carry `@cds.collate: false`, so the primary key serves the order.
+
+### Changed
+
+- `TransactionInputAssets` answers 400 `ODATANO_QUERY_NOT_INDEXED` without an `eq` filter on `input_txSeq`.
+  It is a view over two tables, and PostgreSQL sorted all its rows even for its key order; the read ran
+  into the read timeout. The assets of one input stay at `TransactionInputs(txSeq=…,inputIndex=…)/assets`.
+- Hashes, addresses, asset units, labels and codes sort in the collation of their database column instead
+  of the request's language. The order can differ for values with upper and lower case, such as Byron
+  addresses. On SQLite they no longer sort case-insensitively.
+
+### Documentation
+
+- Developer Guide: key and index columns sort without the request's language; a new service
+  implementation starts with `answerNumbersAsText(srv)` and `answerServerErrors(srv)`.
+- User Guide: the order of hashes, addresses and codes; the filter `TransactionInputAssets` needs.
+
+### Internal
+
+- Read guard: a view needs an `eq` filter, as no index of its own delivers an order.
+- A test renders the order of every key and index column and the key order of every entity set as CAP
+  writes it for a read it serves itself, and fails on a collation.
+
 ## [v2.0.0-rc.62] - error codes on 5xx, UTxO set vacuum, order on nullable fields
 
 No schema change. On PostgreSQL the first start builds three indexes anew and sets vacuum options on

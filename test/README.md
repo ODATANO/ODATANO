@@ -1,6 +1,6 @@
 # ODATANO Test Suite
 
-143 test files run on vitest: 125 unit files and 18 integration files.
+144 test files run on vitest: 126 unit files and 18 integration files.
 
 - **Unit tests** need no network. Some run on an in-memory or temporary SQLite database.
 - **Integration tests** start the CAP server on SQLite. Some mock the backend over HTTP, some call the
@@ -106,6 +106,7 @@ Each file is `<name>.test.ts`.
 | `detached-tx` | The timeout of a detached transaction covers getting the connection only |
 | `read-limits` | The read timeout: `statement_timeout` for API reads only, 503 for a cancelled statement |
 | `read-guard` | The read guard: a read on a large table passes only when an index answers it |
+| `generic-read-order` | Key and index columns sort without the request's language, so their index serves a read CAP serves itself |
 | `db-indexes` | The secondary indexes created at start |
 | `pg-table-settings` | The vacuum settings of the UTxO set tables on PostgreSQL |
 | `db-sanitize` | No NUL character reaches PostgreSQL |

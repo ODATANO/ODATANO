@@ -32,7 +32,7 @@ type Select = {
   count?: boolean;
   columns?: Array<{ func?: string; as?: string }>;
 };
-type EntityDef = { elements?: Record<string, { key?: boolean; notNull?: boolean; isAssociation?: boolean; keys?: Array<{ ref: string[] }>; '@cds.valid.from'?: boolean }> };
+type EntityDef = { query?: unknown; projection?: unknown; elements?: Record<string, { key?: boolean; notNull?: boolean; isAssociation?: boolean; keys?: Array<{ ref: string[] }>; '@cds.valid.from'?: boolean }> };
 
 /** One column of an order: of an index as PostgreSQL built it, or of a read as CAP writes it. */
 interface OrderColumn { name: string; desc: boolean; nullsFirst: boolean }
@@ -179,6 +179,10 @@ export function unindexedReason(entityName: string, select: Select, entity: Enti
   if (shape.unsupported) return `$filter uses a ${shape.unsupported}; filter with comparisons on indexed fields`;
   for (const col of shape.columns) {
     if (!reachable(col, lists, shape.fixed)) return `$filter on ${col} is not indexed`;
+  }
+  // A view has no index of its own. PostgreSQL may read all its rows for any order, so it needs an eq filter.
+  if ((entity?.query || entity?.projection) && shape.narrowing.size === 0) {
+    return 'this entity set is a view and needs an eq $filter on an indexed field';
   }
 
   const counted = select.count === true || (select.columns?.some(c => c.func === 'count') ?? false);
