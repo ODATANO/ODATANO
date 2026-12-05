@@ -74,7 +74,7 @@ import { getHsmSigner } from '../../srv/blockchain/signing/hsm-signer';
 type Handler = (req: Record<string, unknown>) => Promise<unknown>;
 let registerHandlers: (srv: unknown) => void;
 beforeAll(async () => {
-  const mod: any = await import('../../srv/cardano-sign-service');
+  const mod: any = await import('../../srv/cardano-sign-service.js');
   registerHandlers = mod.default ?? mod;
 });
 

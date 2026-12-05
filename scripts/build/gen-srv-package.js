@@ -15,7 +15,7 @@ const projectRoot = path.join(__dirname, '..', '..');
 
 // The Node.js lines CI tests. The CF buildpack installs the newest version a range admits and warns
 // on an open one (`>=`), so the module names closed lines inside the plugin's own engines range.
-const CF_NODE_RANGE = '^22.5.0 || ^24.0.0';
+const CF_NODE_RANGE = '^22.12.0 || ^24.0.0 || ^26.0.0';
 
 /** engines.node of the BTP module: the tested lines, refused when the plugin's range does not hold them. */
 function cfNodeRange(rootRange) {

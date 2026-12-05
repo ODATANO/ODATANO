@@ -3,6 +3,7 @@
  */
 
 import cds from '@sap/cds';
+import { SignatureVerifications, SigningRequests, TransactionBuilds } from '#cds-models/CardanoSignService';
 // Native require: the CAP server booted by cds.test() loads srv/* through Node's
 // require, so an ESM import would create a second module instance the handlers never see.
 const { createTestContext, resetAppContext, shutdownAppContext, getCardanoClient } =
@@ -784,14 +785,14 @@ describe('Signing Services Integration Tests', () => {
       });
 
       const signingRequests = await cds.run(
-        cds.ql.SELECT.from('CardanoSignService.SigningRequests').where({ id: data.id })
+        cds.ql.SELECT.from(SigningRequests).where({ id: data.id })
       );
       expect(signingRequests).to.have.length(1);
       expect(signingRequests[0].signerType).to.equal('hsm');
       expect(signingRequests[0].hsmKeyId).to.equal('test-key');
 
       const verifications = await cds.run(
-        cds.ql.SELECT.from('CardanoSignService.SignatureVerifications').where({ signingRequest_id: data.id })
+        cds.ql.SELECT.from(SignatureVerifications).where({ signingRequest_id: data.id })
       );
       expect(verifications).to.have.length(1);
     });
@@ -852,7 +853,7 @@ describe('Signing Services Integration Tests', () => {
       expect(submission.txHash).to.exist;
 
       const signingRequests = await cds.run(
-        cds.ql.SELECT.from('CardanoSignService.SigningRequests').where({ build_id: testBuildId })
+        cds.ql.SELECT.from(SigningRequests).where({ build_id: testBuildId })
       );
       expect(signingRequests).to.have.length(1);
       expect(signingRequests[0].signerType).to.equal('hsm');
@@ -860,7 +861,7 @@ describe('Signing Services Integration Tests', () => {
       expect(signingRequests[0].submittedAt).to.exist;
 
       const builds = await cds.run(
-        cds.ql.SELECT.from('CardanoSignService.TransactionBuilds').where({ id: testBuildId })
+        cds.ql.SELECT.from(TransactionBuilds).where({ id: testBuildId })
       );
       expect(builds[0].wasSubmitted).to.equal(true);
     });

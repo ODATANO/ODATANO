@@ -1511,10 +1511,10 @@ describe('KoiosBackend', () => {
         active_size: 0.09, pledge: '5', margin: 0.02, fixed_cost: '340000000',
         reward_addr: 'stake1',
       }));
-      nock(KOIOS_BASE_URL).post('/api/v1/pool_info').reply(200, (_uri, body) =>
-        rows((body as { _pool_bech32_ids: string[] })._pool_bech32_ids));
-      nock(KOIOS_BASE_URL).post('/api/v1/pool_info').reply(200, (_uri, body) =>
-        rows((body as { _pool_bech32_ids: string[] })._pool_bech32_ids));
+      const batchRows = async (request: Request) =>
+        rows((await request.json() as { _pool_bech32_ids: string[] })._pool_bech32_ids);
+      nock(KOIOS_BASE_URL).post('/api/v1/pool_info').reply(200, batchRows);
+      nock(KOIOS_BASE_URL).post('/api/v1/pool_info').reply(200, batchRows);
 
       const pools = await backend.getPools(ids);
 

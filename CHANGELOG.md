@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.65] - current dependencies, Node 26 image
+
+No schema change and no change to `$metadata`. The dependency ranges of the package are unchanged.
+
+### Changed
+
+- Docker image: Node.js 26 (`node:26.14.0-alpine`, was 22). The package still runs on Node.js 22.5 or later.
+- The image and the BTP module install the current releases: `@sap/cds` 10.2.2, `@cap-js/sqlite` and
+  `@cap-js/postgres` 3.1.3, `@cap-js/hana` 3.2.0, `@sap/xssec` 4.16.0, axios 1.22.0,
+  `@harmoniclabs/uplc` 2.0.9, `pkcs11js` 2.1.7.
+- BTP module: Node.js `^22.12.0 || ^24.0.0 || ^26.0.0`. `@sap/cds` 10.2.2 needs 22.12.
+- `app/router`: `@sap/approuter` 23.5.0.
+
+### Documentation
+
+- Developer Guide: release gate 3 audits the whole development tree.
+- Production Deployment: the Node.js lines of the BTP module.
+
+### Internal
+
+- Tests run on Node.js 22, 24 and 26. The release workflow runs on 26.
+- Release gate 3 audits the whole development tree (`scripts/audit-tree.mjs .`). The advisories of tar 7
+  and ws 8.22, bundled in `@sap/cds-dk` 10.2.1, have exceptions until 2027-02-28; nothing from that tree ships.
+- Development tooling: TypeScript 6 (`module` and `moduleResolution` `nodenext`), ESLint 10, vitest 5,
+  nock 15, dotenv 18, `@cap-js/cds-test` 1, `@cap-js/cds-types` 0.20, `@cap-js/cds-typer` 0.41.
+- `app/wallet`: `@ui5/cli` 4.1.0, one audit exception fewer.
+- The integration tests read and write through the generated model types.
+
 ## [v2.0.0-rc.64] - Assets read by key, builds valid as long as their transaction
 
 No schema change. `$metadata` changes only in the description of `TransactionBuilds.wasSubmitted`.

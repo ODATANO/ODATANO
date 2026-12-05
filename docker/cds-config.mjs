@@ -35,7 +35,7 @@ function sslOptions(params) {
         const rootcert = params.get('sslrootcert');
         if (!rootcert) return { ssl: { rejectUnauthorized: true } };
         let ca;
-        try { ca = fs.readFileSync(rootcert, 'utf8'); } catch (e) { throw new Error(`sslrootcert is not readable: ${rootcert} (${e.message})`); }
+        try { ca = fs.readFileSync(rootcert, 'utf8'); } catch (e) { throw new Error(`sslrootcert is not readable: ${rootcert} (${e.message})`, { cause: e }); }
         return { ssl: { rejectUnauthorized: true, ca } };
     }
     if (mode === 'allow' || mode === 'prefer') throw new Error(`sslmode='${mode}' (opportunistic TLS) is not supported by node-postgres; use disable, require or verify-full`);

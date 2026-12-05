@@ -9,7 +9,7 @@ type Handler = (req: unknown) => unknown;
 
 /** The service implementation, as CAP loads it: the module itself is the function. */
 async function load(): Promise<(srv: unknown) => void> {
-  const mod = await import('../../srv/cardano-agent-service') as unknown as { default?: (srv: unknown) => void } & ((srv: unknown) => void);
+  const mod = await import('../../srv/cardano-agent-service.js') as unknown as { default?: (srv: unknown) => void } & ((srv: unknown) => void);
   return mod.default ?? mod;
 }
 

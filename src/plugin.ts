@@ -85,7 +85,7 @@ cds.on('served', async () => {
   logger.debug('Plugin activation triggered');
 
   try {
-    const core = await import('./index');
+    const core = await import('./index.js');
     await core.initialize();
     logger.info('Plugin initialized successfully');
     initialized = true;
@@ -100,7 +100,7 @@ cds.on('shutdown', async () => {
 
   try {
     logger.debug('Shutting down...');
-    const core = await import('./index');
+    const core = await import('./index.js');
     await core.shutdown();
     initialized = false;
     logger.info('Plugin shutdown complete');

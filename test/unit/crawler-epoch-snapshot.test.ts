@@ -186,7 +186,7 @@ beforeEach(() => {
 describe('CardanoCrawler — sums computed at the first start', () => {
   it('returns from start() before the sums are computed, and crawls once they are', async () => {
     defaultDb();
-    const supply = await import('../../srv/blockchain/asset-supply');
+    const supply = await import('../../srv/blockchain/asset-supply.js');
     vi.mocked(supply.assetSupplyHeight).mockResolvedValueOnce(null);
     let finish: () => void = () => undefined;
     vi.mocked(supply.computeAssetSupply).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));

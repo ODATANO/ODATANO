@@ -34,9 +34,9 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
     expect(packageJson.scripts.prepare).toBe('npm run build:package');
     expect((packageJson.scripts as Record<string, string | undefined>).prepack).toBeUndefined();
     expect(packageJson.dependencies['@harmoniclabs/cardano-ledger-ts']).toBe('^0.6.1');
-    expect(packageJson.overrides.esbuild).toBe('0.28.1');
+    expect(packageJson.overrides.esbuild).toBe('0.28.2');
     expect(packageJson.overrides.ws).toBe('7.5.14');
-    expect(routerPackageJson.dependencies['@sap/approuter']).toBe('23.4.0');
+    expect(routerPackageJson.dependencies['@sap/approuter']).toBe('23.5.0');
     // The router must not depend on the root package: a `file:../..` dependency makes
     // the MTA production install run the root `prepare` build without devDependencies.
     expect((routerPackageJson.dependencies as Record<string, string | undefined>)['@odatano/core']).toBeUndefined();
@@ -83,7 +83,7 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
     }));
 
     // Loading plugin.ts registers its `served`/`shutdown`/`loaded` listeners.
-    await import('../../src/plugin');
+    await import('../../src/plugin.js');
 
     // Emitting 'served' should not reject — the plugin must swallow init errors.
     let caught: unknown;
@@ -97,7 +97,7 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
 
   it('registers every service model of the package, so a consumer project serves all of them', async () => {
     vi.doMock('../../src/index', () => ({ initialize: vi.fn(), shutdown: vi.fn() }));
-    await import('../../src/plugin');
+    await import('../../src/plugin.js');
 
     const srvDir = path.resolve(__dirname, '../../srv');
     const shipped = (await import('node:fs')).readdirSync(srvDir)
@@ -115,7 +115,7 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
       initialize: vi.fn(),
       shutdown: vi.fn(),
     }));
-    await import('../../src/plugin');
+    await import('../../src/plugin.js');
 
     // The shutdown handler short-circuits when never initialized. cds.emit may return
     // a non-Promise when no async handler runs, hence Promise.resolve.

@@ -669,7 +669,7 @@ export interface BudgetRunner {
 
 export function budgetRunnerFor(req: Request, injected?: Runner, detached?: boolean): BudgetRunner {
   if (injected) return { runner: injected, detached: detached ?? true };
-  let tx: Runner | null = null;
+  let tx: Runner | null;
   try {
     tx = cds.tx(req) as unknown as Runner;
   } catch {

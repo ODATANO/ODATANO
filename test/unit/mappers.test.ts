@@ -928,7 +928,7 @@ describe('ledgerView — the same transaction rows whichever source reported it'
 
 describe('mapError', () => {
   it('answers a BackendError with its status, its ODATANO code and its target', async () => {
-    const { BackendError } = await import('../../srv/utils/errors');
+    const { BackendError } = await import('../../srv/utils/errors.js');
     const reject = vi.fn();
     mapError({ reject } as never, new BackendError('no such build', 404, 'ODATANO_NOT_FOUND' as never, undefined, undefined, 'buildId'), 'SubmitTransaction');
     expect(reject).toHaveBeenCalledWith({
@@ -945,7 +945,7 @@ describe('mapError', () => {
   });
 
   it('answers a 5xx with the text ODATANO built, not with the provider\'s words', async () => {
-    const { normalizeBackendError } = await import('../../srv/utils/errors');
+    const { normalizeBackendError } = await import('../../srv/utils/errors.js');
     const reject = vi.fn();
     const refused = Object.assign(new Error('connect ECONNREFUSED 172.18.0.5:1337'), { code: 'ECONNREFUSED' });
     mapError({ reject } as never, normalizeBackendError(refused, 'ogmios'), 'GetLatestBlock');

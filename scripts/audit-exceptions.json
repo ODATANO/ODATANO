@@ -1,4 +1,27 @@
 {
+  ".": [
+    { "id": "GHSA-37g9-w4hg-h9qr", "until": "2027-02-28", "reason": "ws 8.22 bundled in @sap/cds-dk 10.2.1, fixed in ws 8.23; development tooling, nothing from that tree ships" },
+    { "id": "GHSA-25mm-r35j-6hgm", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-mhqm-9wj8-w7r4", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-jmj2-9c5q-vw73", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-hqgx-p3r3-2cfg", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-gvrf-jx37-rjv5", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-6wwr-g865-f46r", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-4pf9-5fpx-xmr6", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-3wwj-8j6r-q339", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-98v3-7xjr-fg83", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-wpwg-r92p-fjjh", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-rgjp-p5j7-w36x", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-qv2w-fc3h-pm27", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-mpg7-vg3p-wc3m", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-ffhw-4r4q-5cwv", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-7c32-79xj-j3jp", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-72fp-85cc-g945", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-ph3c-p786-j4rp", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-xm6h-2993-3ch9", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-9hmx-4f52-v64x", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" },
+    { "id": "GHSA-9239-v992-p74f", "until": "2027-02-28", "reason": "tar 7 bundled in @sap/cds-dk 10.2.1 (fix only in tar 8); development tooling, nothing from that tree ships" }
+  ],
   "app/wallet": [
     {
       "id": "GHSA-w4pp-8pjf-rmxw",
@@ -26,7 +49,6 @@
     { "id": "GHSA-ffhw-4r4q-5cwv", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-7c32-79xj-j3jp", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-72fp-85cc-g945", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
-    { "id": "GHSA-ph3c-p786-j4rp", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-xm6h-2993-3ch9", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-9hmx-4f52-v64x", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-9239-v992-p74f", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote, cacache, node-gyp need ^7, fix only in tar 8); build tooling, nothing from that tree ships" }

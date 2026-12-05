@@ -70,7 +70,7 @@ describe('field checks shared with the Build* actions', () => {
 
 describe('prepareSimpleAdaRequest: a server that is not ready', () => {
   it('lets the 503 of a missing app context through instead of calling the script invalid', async () => {
-    const { ProviderUnavailableError } = await import('../../srv/utils/errors');
+    const { ProviderUnavailableError } = await import('../../srv/utils/errors.js');
     const notReady = () => { throw new ProviderUnavailableError('Application context not initialized', 'server'); };
     expect(() => prepareSimpleAdaRequest({
       senderAddress: ADDR, recipientAddress: ADDR, lovelaceAmount: '2000000', lockOnScript: true, validatorScript: TEST_FIXTURES.validPlutusScript,

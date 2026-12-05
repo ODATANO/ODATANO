@@ -617,7 +617,7 @@ describe('addresses from the crawled UTxO set', () => {
       return [];
     };
     const { client, indexer } = makeIndexer();
-    const { ProviderUnavailableError } = await import('../../srv/utils/errors');
+    const { ProviderUnavailableError } = await import('../../srv/utils/errors.js');
     Object.assign(client, { getAddressTransactionHashes: vi.fn(async () => { throw new ProviderUnavailableError('no history backend', 'ogmios'); }) });
     const rows = await indexer.indexAddressTransactions(mockTx as never, ADDR, 10) as unknown as Array<Record<string, unknown>>;
     expect(rows.map(r => r.tx_hash)).toEqual([T1]);

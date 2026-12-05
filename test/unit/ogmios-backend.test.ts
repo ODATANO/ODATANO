@@ -56,24 +56,24 @@ describe('OgmiosBackend', () => {
   });
 
   describe('URL Validation', () => {
-    it('should reject invalid URL scheme (http://)', () => {
+    it('should reject invalid URL scheme (http://)', async () => {
       const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, 'http://localhost:1337');
-      expect(backend.init()).rejects.toThrow(BackendInitError);
+      await expect(backend.init()).rejects.toThrow(BackendInitError);
     });
 
-    it('should reject invalid URL scheme (https://)', () => {
+    it('should reject invalid URL scheme (https://)', async () => {
       const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, 'https://localhost:1337');
-      expect(backend.init()).rejects.toThrow(BackendInitError);
+      await expect(backend.init()).rejects.toThrow(BackendInitError);
     });
 
-    it('should reject link-local/metadata IP (169.254.x.x)', () => {
+    it('should reject link-local/metadata IP (169.254.x.x)', async () => {
       const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, 'ws://169.254.169.254:1337');
-      expect(backend.init()).rejects.toThrow(BackendInitError);
+      await expect(backend.init()).rejects.toThrow(BackendInitError);
     });
 
-    it('should reject IPv6 link-local (fe80::)', () => {
+    it('should reject IPv6 link-local (fe80::)', async () => {
       const backend = new OgmiosBackend(NETWORK, TIMEOUT_MS, 'ws://[fe80::1]:1337');
-      expect(backend.init()).rejects.toThrow(BackendInitError);
+      await expect(backend.init()).rejects.toThrow(BackendInitError);
     });
 
     it('should accept wss:// scheme', () => {

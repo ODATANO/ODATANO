@@ -5,6 +5,7 @@
  */
 
 import cds from '@sap/cds';
+import { CardanoWalletJobs } from '#cds-models/odatano/cardano';
 
 // Read when srv/server.ts loads, so these must precede the require() below
 // (imports are hoisted, require() is not).
@@ -203,8 +204,8 @@ describe('agent grants (integration: real CAP + real SQLite)', () => {
     await expectStatus(GET(`${WORKER}/GetJobStatus(jobId=${operatorJob.jobId})`, withToken(issued.token)), 403);
     await expectStatus(POST(`${WORKER}/CancelJob`, { jobId: operatorJob.jobId }, withToken(issued.token)), 403);
 
-    const jobs = await cds.tx((tx) => tx.run(SELECT.from('odatano.cardano.CardanoWalletJobs')));
-    expect(jobs.map((j: { ID: string; status: string }) => [j.ID, j.status])).to.deep.equal([[operatorJob.jobId, 'pending']]);
+    const jobs = await cds.tx((tx) => tx.run(SELECT.from(CardanoWalletJobs)));
+    expect(jobs.map((j) => [j.ID, j.status])).to.deep.equal([[operatorJob.jobId, 'pending']]);
   });
 
   it('meters allow-listed calls per UTC day and answers 429 once the budget is spent', async () => {

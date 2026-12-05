@@ -81,6 +81,7 @@ const commands = [
   'npm run typecheck',
   'npm run lint',
   'npm audit --omit=dev --audit-level=high',
+  'node scripts/audit-tree.mjs .',
   'node scripts/audit-tree.mjs app/router --omit=dev',
   'node scripts/audit-tree.mjs app/wallet',
   'npm pack --dry-run',

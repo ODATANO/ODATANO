@@ -224,7 +224,7 @@ describe('CardanoIndexer', () => {
         utxos: [],
       });
 
-      const mapAddressAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressAssets);
+      const mapAddressAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressAssets);
       mapAddressAssets.mockReturnValue([]); // no assets
 
       await indexer.indexAddress(mockTx as any, 'addr_test1qlovelace');
@@ -241,10 +241,10 @@ describe('CardanoIndexer', () => {
         utxos: [],
       });
 
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       mapAddressUtxos.mockReturnValue([]); // no utxos
 
-      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxoAssets);
+      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxoAssets);
       mapAddressUtxoAssets.mockReturnValue([]); // no utxo assets
 
       await indexer.indexAddress(mockTx as any, 'addr_test1qempty');
@@ -260,7 +260,7 @@ describe('CardanoIndexer', () => {
         utxos: [{ txHash: 'tx1', outputIndex: 0, address: 'addr_test1qfail', amount: [{ unit: 'lovelace', quantity: '5000000' }] }],
       });
 
-      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxoAssets);
+      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxoAssets);
       mapAddressUtxoAssets.mockReturnValue([
         { utxo_address_address: 'addr_test1qfail', utxo_hash: 'tx1', utxo_index: 0, unit: 'lovelace' }
       ]);
@@ -290,10 +290,10 @@ describe('CardanoIndexer', () => {
         }],
       });
 
-      const mapAddressAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressAssets);
+      const mapAddressAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressAssets);
       mapAddressAssets.mockReturnValue([{ unit: 'policyabc.token1', quantity: '100' } as any]);
 
-      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxoAssets);
+      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxoAssets);
       mapAddressUtxoAssets.mockReturnValue([]);
 
       await indexer.indexAddress(mockTx as any, 'addr_test1qassets');
@@ -336,7 +336,7 @@ describe('CardanoIndexer', () => {
         new Map([['tx1', { hash: 'tx1', blockHash: 'b1', inputs: [], outputs: [], metadata: [] }]])
       );
 
-      const mapAddressTransactions = vi.mocked((await import('../../srv/utils/mappers')).mapAddressTransactions);
+      const mapAddressTransactions = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressTransactions);
       mapAddressTransactions.mockReturnValue([
         { hash: 'tx1', blockTime: 1000 } as any,
         { hash: 'tx2', blockTime: 2000 } as any,
@@ -355,14 +355,14 @@ describe('CardanoIndexer', () => {
     });
 
     it('answers [] for a stored transaction the providers report without metadata', async () => {
-      const { NotFoundError } = await import('../../srv/utils/errors');
+      const { NotFoundError } = await import('../../srv/utils/errors.js');
       mockClient.getTransactionMetadata.mockRejectedValue(new NotFoundError('Transaction metadata'));
       mockRun.mockResolvedValueOnce({ hash: 'tx1' });
       await expect(indexer.indexTransactionMetadata(mockTx as any, 'tx1')).resolves.toEqual([]);
     });
 
     it('keeps the 404 for a transaction this instance does not know', async () => {
-      const { NotFoundError } = await import('../../srv/utils/errors');
+      const { NotFoundError } = await import('../../srv/utils/errors.js');
       mockClient.getTransactionMetadata.mockRejectedValue(new NotFoundError('Transaction metadata'));
       mockRun.mockResolvedValueOnce(undefined);
       await expect(indexer.indexTransactionMetadata(mockTx as any, 'tx1')).rejects.toBeInstanceOf(NotFoundError);
@@ -379,7 +379,7 @@ describe('CardanoIndexer', () => {
       mockRun.mockResolvedValueOnce([{ address_address: 'addr_test1q', tx_hash: 'tx_old', blockTime: 1000 }]);
       mockRun.mockResolvedValueOnce([]); // no stored transaction for tx_new
       mockClient.getTransactionsBatch.mockResolvedValue(new Map([['tx_new', { hash: 'tx_new', inputs: [], outputs: [] }]]));
-      const mapAddressTransactions = vi.mocked((await import('../../srv/utils/mappers')).mapAddressTransactions);
+      const mapAddressTransactions = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressTransactions);
       mapAddressTransactions.mockReturnValue([{ address_address: 'addr_test1q', tx_hash: 'tx_new', blockTime: 2000 } as any]);
 
       const result = await indexer.indexAddressTransactions(mockTx as any, 'addr_test1q', 10) as any[];
@@ -587,7 +587,7 @@ describe('CardanoIndexer', () => {
       });
       mockClient.getEpoch.mockRejectedValue(new Error('Epoch not found'));
 
-      const mapBlock = vi.mocked((await import('../../srv/utils/mappers')).mapBlock);
+      const mapBlock = vi.mocked((await import('../../srv/utils/mappers.js')).mapBlock);
       mapBlock.mockReturnValue({ hash: 'block-123', epochNumber: 999 });
 
       const result = await indexer.indexBlock(mockTx as any, 'block-123');
@@ -608,7 +608,7 @@ describe('CardanoIndexer', () => {
       });
       mockClient.getEpoch.mockRejectedValue(new Error('Epoch not available'));
 
-      const mapBlock = vi.mocked((await import('../../srv/utils/mappers')).mapBlock);
+      const mapBlock = vi.mocked((await import('../../srv/utils/mappers.js')).mapBlock);
       mapBlock.mockReturnValue({ hash: 'latest-block', epochNumber: 1000 });
 
       const result = await indexer.indexLatestBlock(mockTx as any);
@@ -620,7 +620,7 @@ describe('CardanoIndexer', () => {
     it('does not persist a header-only tip and returns the stored row of that hash', async () => {
       mockClient.getLatestBlock.mockResolvedValue({ hash: 'tip', epoch: 1000, height: 200, slot: 60000, headerOnly: true });
       mockClient.getEpoch.mockRejectedValue(new Error('Epoch not available'));
-      const mapBlock = vi.mocked((await import('../../srv/utils/mappers')).mapBlock);
+      const mapBlock = vi.mocked((await import('../../srv/utils/mappers.js')).mapBlock);
       mapBlock.mockReturnValue({ hash: 'tip', size: 0 });
       const upsertInto = vi.mocked((await import('@sap/cds')).ql.UPSERT.into);
       upsertInto.mockClear();
@@ -635,7 +635,7 @@ describe('CardanoIndexer', () => {
     it('returns the header-only tip unpersisted when no row of that hash exists', async () => {
       mockClient.getLatestBlock.mockResolvedValue({ hash: 'tip', epoch: 1000, height: 200, slot: 60000, headerOnly: true });
       mockClient.getEpoch.mockRejectedValue(new Error('Epoch not available'));
-      const mapBlock = vi.mocked((await import('../../srv/utils/mappers')).mapBlock);
+      const mapBlock = vi.mocked((await import('../../srv/utils/mappers.js')).mapBlock);
       mapBlock.mockReturnValue({ hash: 'tip', size: 0 });
       const upsertInto = vi.mocked((await import('@sap/cds')).ql.UPSERT.into);
       upsertInto.mockClear();
@@ -729,7 +729,7 @@ describe('CardanoIndexer', () => {
         { txHash: 'c'.repeat(64), outputIndex: 0 }, { txHash: 'f'.repeat(64), outputIndex: 2 },
       ]);
       expect(mockClient.getCredentialUtxos).not.toHaveBeenCalled();
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       expect(mapAddressUtxos).toHaveBeenCalledWith(A1, expect.any(String), expect.any(String), [expect.objectContaining({ txHash: 'c'.repeat(64) })]);
       expect(mapAddressUtxos).not.toHaveBeenCalledWith(A2, expect.anything(), expect.anything(), expect.anything());
     });
@@ -744,7 +744,7 @@ describe('CardanoIndexer', () => {
 
       await indexer.indexCredentialUtxos(mockTx as any, CRED);
 
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       expect(mapAddressUtxos).toHaveBeenCalledWith(A1, expect.any(String), expect.any(String), [expect.objectContaining({
         txHash: 'c'.repeat(64), scriptRef: 'ab'.repeat(28), scriptRefCbor: '5901',
       })]);
@@ -760,7 +760,7 @@ describe('CardanoIndexer', () => {
       await indexer.indexCredentialUtxos(mockTx as any, CRED);
 
       expect(mockClient.getCredentialUtxos).not.toHaveBeenCalled();
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       expect(mapAddressUtxos).toHaveBeenCalledWith(A1, expect.any(String), expect.any(String), [expect.objectContaining({
         txHash: 'd'.repeat(64), outputIndex: 1, inlineDatum: 'd8799f',
         amount: [{ unit: 'lovelace', quantity: '7' }, { unit: 'e'.repeat(60), quantity: '3' }],
@@ -808,7 +808,7 @@ describe('CardanoIndexer', () => {
         { txHash: 'c'.repeat(64), outputIndex: 1, address: ADDR_WITH_STAKE, amount: [{ unit: 'lovelace', quantity: '3' }] },
       ]);
 
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       // Return one row per input UTxO so we can count grouping
       mapAddressUtxos.mockImplementation((addr: string, _vf: string, _vt: string, group: any[]) =>
         group.map((u: any) => ({ address_address: addr, hash: u.txHash, index: u.outputIndex, lovelace: u.amount[0].quantity }))
@@ -841,10 +841,10 @@ describe('CardanoIndexer', () => {
         },
       ]);
 
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       mapAddressUtxos.mockReturnValue([{ address_address: ADDR_WITH_STAKE, hash: 'a'.repeat(64), index: 0 }]);
 
-      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxoAssets);
+      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxoAssets);
       // Simulate a duplicate row to verify dedup logic runs
       mapAddressUtxoAssets.mockReturnValue([
         { utxo_address_address: ADDR_WITH_STAKE, utxo_hash: 'a'.repeat(64), utxo_index: 0, unit: ASSET },
@@ -863,7 +863,7 @@ describe('CardanoIndexer', () => {
       mockClient.getCredentialUtxos.mockResolvedValue([
         { txHash: 'a'.repeat(64), outputIndex: 0, address: ADDR_WITH_STAKE, amount: [{ unit: 'lovelace', quantity: '1' }] },
       ]);
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       mapAddressUtxos.mockReturnValue([{ address_address: ADDR_WITH_STAKE, hash: 'a'.repeat(64), index: 0 }]);
 
       // Verify parent Addresses entity is NEVER UPSERTed during credential indexing
@@ -882,9 +882,9 @@ describe('CardanoIndexer', () => {
 
     it('skips all UPSERTs and returns [] when the address holds no UTxOs', async () => {
       mockClient.getAddressUtxos.mockResolvedValue([]);
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       mapAddressUtxos.mockReturnValue([]);
-      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxoAssets);
+      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxoAssets);
       mapAddressUtxoAssets.mockReturnValue([]);
 
       const result = await indexer.indexAddressUtxos(mockTx as any, ADDR);
@@ -901,9 +901,9 @@ describe('CardanoIndexer', () => {
         { txHash: 'a'.repeat(64), outputIndex: 0, address: ADDR, amount: [{ unit: 'lovelace', quantity: '5' }, { unit: 'policy.tok', quantity: '1' }] },
       ]);
       const utxoRows = [{ address_address: ADDR, hash: 'a'.repeat(64), index: 0 }];
-      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxos);
+      const mapAddressUtxos = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxos);
       mapAddressUtxos.mockReturnValue(utxoRows);
-      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers')).mapAddressUtxoAssets);
+      const mapAddressUtxoAssets = vi.mocked((await import('../../srv/utils/mappers.js')).mapAddressUtxoAssets);
       // include a duplicate to exercise the dedup filter
       mapAddressUtxoAssets.mockReturnValue([
         { utxo_address_address: ADDR, utxo_hash: 'a'.repeat(64), utxo_index: 0, unit: 'policy.tok' },
@@ -955,7 +955,7 @@ describe('CardanoIndexer', () => {
     });
 
     it('takes the CIP-68 decimals of the reference datum over the registry value', async () => {
-      const { cip68Decimals } = await import('../../srv/blockchain/asset-decimals');
+      const { cip68Decimals } = await import('../../srv/blockchain/asset-decimals.js');
       vi.mocked(cip68Decimals).mockResolvedValueOnce(6);
       mockClient.getAssetInfo.mockResolvedValue({
         unit: UNIT, policyId: POLICY, assetNameHex: '484f534b59', assetName: 'HOSKY', fingerprint: 'asset1xyz', totalSupply: '1000',
@@ -1010,7 +1010,7 @@ describe('CardanoIndexer', () => {
     it('writes a transaction the provider lists twice only once', async () => {
       const row = { unit: UNIT, txHash: 'b'.repeat(64), action: 'mint', quantity: '1', blockTime: 1, blockHeight: 1 };
       mockClient.getAssetHistory.mockResolvedValue([row, row]);
-      const mapAssetHistory = vi.mocked((await import('../../srv/utils/mappers')).mapAssetHistory);
+      const mapAssetHistory = vi.mocked((await import('../../srv/utils/mappers.js')).mapAssetHistory);
       mapAssetHistory.mockReturnValueOnce([row, { ...row }] as any);
 
       const result = await indexer.indexAssetHistory(mockTx as any, UNIT, 25);

@@ -397,7 +397,7 @@ describe('engine: executeJob', () => {
     const deps = makeDeps();
     const worker = makeWorker(deps);
     const job = await seedJob();
-    const { TransactionValidationError } = await import('../../srv/utils/errors');
+    const { TransactionValidationError } = await import('../../srv/utils/errors.js');
     verifyOrThrow.mockImplementationOnce(() => { throw new TransactionValidationError('Missing required signer'); });
 
     await (worker as unknown as { executeJob: (j: WalletJobRow, s: unknown) => Promise<void> }).executeJob(job, deps.signer);
@@ -895,7 +895,7 @@ describe('engine: dispatch mapping and failure classification', () => {
     const worker = makeWorker(deps);
     const outputs = [{ address: 'addr_test1vqzqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqpqg3v3', lovelaceAmount: '2000000' }, { address: 'addr_test1vqzs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg9q5zs2pg342m23', lovelaceAmount: '3000000' }];
     // address validation needs the app context; this test is about the dispatch
-    const parser = await import('../../srv/utils/tx-request-parsers');
+    const parser = await import('../../srv/utils/tx-request-parsers.js');
     const parse = vi.spyOn(parser, 'parseOutputList').mockReturnValue({ parsed: outputs });
     const job = await seedJob('payout', JSON.stringify({ outputsJson: JSON.stringify(outputs) }));
 

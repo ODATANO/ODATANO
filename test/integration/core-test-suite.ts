@@ -1,6 +1,10 @@
 // Backend-specific environment is configured in the backend entry tests.
 import cds from '@sap/cds';
 import {
+  Accounts, AddressAssets, Addresses, AddressUTxOs, Blocks, Dreps, Epochs, LedgerProtocolParameters,
+  NetworkInformation_ as NetworkInformation, Pools, TransactionMetadata_ as TransactionMetadata, Transactions,
+} from '#cds-models/CardanoODataService';
+import {
   TestConfiguration,
   configureBackendForTest,
   TEST_FIXTURES,
@@ -63,8 +67,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         describe('NetworkInformation Entity Cold Indexing', () => {
 
           it('GET /NetworkInformation – cold read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { NetworkInformation } = CardanoService.entities
             const before = await cds.run(SELECT.from(NetworkInformation));
             expect(before.length).to.equal(0);
             const { status, data } = await test.get(`/odata/v4/cardano/NetworkInformation`);
@@ -75,8 +77,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetNetworkInformation – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { NetworkInformation } = CardanoService.entities
             const before = await cds.run(SELECT.from(NetworkInformation));
             expect(before.length).to.equal(0);
             const { status } = await test.post('/odata/v4/cardano/GetNetworkInformation', {});
@@ -89,8 +89,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         describe('NetworkInformation Entity Warm Reads', () => {
 
           it('GET /NetworkInformation – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { NetworkInformation } = CardanoService.entities;
             await cds.run(INSERT.into(NetworkInformation).entries({
               network: 'preview',
               validFrom: new Date().toISOString(),
@@ -113,8 +111,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetNetworkInformation – warm action read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { NetworkInformation } = CardanoService.entities;
             const now = Date.now();
 
             await cds.run(INSERT.into(NetworkInformation).entries({
@@ -161,8 +157,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Blocks Entity Cold Indexing', () => {
           it('GET /Blocks – cold read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Blocks } = CardanoService.entities;
             const before = await cds.run(SELECT.from(Blocks).where({ hash: TEST_FIXTURES.validBlockHash }));
             expect(before.length).to.equal(0);
             const { status } = await test.get(`/odata/v4/cardano/Blocks(hash='${TEST_FIXTURES.validBlockHash}')`);
@@ -172,8 +166,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetBlockByHash – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Blocks } = CardanoService.entities;
             const before = await cds.run(SELECT.from(Blocks).where({ hash: TEST_FIXTURES.validBlockHash }));
             expect(before.length).to.equal(0);
             const { status } = await test.post('/odata/v4/cardano/GetBlockByHash', { hash: TEST_FIXTURES.validBlockHash });
@@ -185,15 +177,13 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Blocks Entity Warm Reads', () => {
           it('GET /Blocks – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Blocks } = CardanoService.entities;
             await cds.run(INSERT.into(Blocks).entries({
               hash: TEST_FIXTURES.validBlockHash,
               height: 123456,
               slot: 78901234,
               epochNumber: 290,
               epochSlot: 12345,
-              time: Math.floor(Date.now() / 1000),
+              time: new Date().toISOString(),
               slotLeader: 'slot_leader_example',
               size: 123456,
               txCount: 10,
@@ -205,15 +195,13 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetBlockByHash – warm action read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Blocks } = CardanoService.entities;
             await cds.run(INSERT.into(Blocks).entries({
               hash: TEST_FIXTURES.validBlockHash,
               height: 123456,
               slot: 78901234,
               epochNumber: 290,
               epochSlot: 12345,
-              time: Math.floor(Date.now() / 1000),
+              time: new Date().toISOString(),
               slotLeader: 'slot_leader_example',
               size: 123456,
               txCount: 10,
@@ -275,8 +263,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Epochs Entity Cold Indexing', () => {
           it('GET /Epochs – cold read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Epochs } = CardanoService.entities;
             const before = await cds.run(SELECT.from(Epochs).where({ epoch: recentEpoch }));
             expect(before.length).to.equal(0);
             const { status } = await test.get(`/odata/v4/cardano/Epochs(epoch=${recentEpoch})`);
@@ -286,8 +272,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetEpochByNumber – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Epochs } = CardanoService.entities;
             const before = await cds.run(SELECT.from(Epochs).where({ epoch: coldEpoch }));
             expect(before.length).to.equal(0);
             const { status } = await test.post('/odata/v4/cardano/GetEpochByNumber', { epochNumber: coldEpoch });
@@ -299,12 +283,9 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Epochs Entity Warm Reads', () => {
           it('GET /Epochs – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Epochs } = CardanoService.entities;
 
             await cds.run(INSERT.into(Epochs).entries({
               epoch: 1,
-              validFrom: new Date().toISOString(),
               startTime: Math.floor(Date.now() / 1000),
               endTime: Math.floor(Date.now() / 1000) + 1000,
               firstBlockTime: Math.floor(Date.now() / 1000),
@@ -323,11 +304,8 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetEpochByNumber – warm action read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Epochs } = CardanoService.entities;
             await cds.run(INSERT.into(Epochs).entries({
               epoch: 2,
-              validFrom: new Date().toISOString(),
               startTime: Math.floor(Date.now() / 1000),
               endTime: Math.floor(Date.now() / 1000) + 1000,
               firstBlockTime: Math.floor(Date.now() / 1000),
@@ -376,8 +354,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Transactions Entity Cold Indexing', () => {
           it('POST /GetTransactionByHash – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions } = CardanoService.entities;
 
             const before = await cds.run(SELECT.from(Transactions).where({ hash: TEST_FIXTURES.validTxHash }));
             expect(before.length).to.equal(0);
@@ -388,8 +364,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('GET /Transactions(hash=…)/inputs – a cold navigation indexes the transaction and answers its rows', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions } = CardanoService.entities as any;
             expect(await cds.run(SELECT.from(Transactions).where({ hash: TEST_FIXTURES.validTxHash }))).to.have.length(0);
             const inputs = await test.get(`/odata/v4/cardano/Transactions(hash='${TEST_FIXTURES.validTxHash}')/inputs`);
             expect(inputs.status).to.equal(200);
@@ -405,8 +379,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('GET /Transactions(hash=…) – cold key read triggers indexing', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions } = CardanoService.entities as any;
 
             const before = await cds.run(SELECT.from(Transactions).where({ hash: TEST_FIXTURES.validTxHash }));
             expect(before.length).to.equal(0);
@@ -420,8 +392,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         describe('Transactions Entity Warm Reads', () => {
 
           it('POST /GetTransactionByHash – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions } = CardanoService.entities;
 
             await cds.run(
               INSERT.into(Transactions).entries({
@@ -439,8 +409,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('GET /Transactions(hash=…) – warm key read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions } = CardanoService.entities as any;
 
             await cds.run(INSERT.into(Transactions).entries({
               hash: TEST_FIXTURES.validTxHash,
@@ -541,8 +509,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         describe('TransactionMetadata Entity Cold Indexing', () => {
 
           it('POST /GetMetadataByTxHash – cold read by transaction triggers indexing', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { TransactionMetadata } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(TransactionMetadata).where({ tx_hash: TEST_FIXTURES.txWithMetadata }));
             expect(before.length).to.equal(0);
 
@@ -553,8 +519,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('TransactionMetadata Entity Warm Reads', () => {
           it('POST /GetMetadataByTxHash – warm read by transaction without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions, TransactionMetadata } = CardanoService.entities as any;
 
             await cds.run(
               INSERT.into(Transactions).entries({
@@ -583,8 +547,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('READ /TransactionMetadata(key) – warm key read without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Transactions, TransactionMetadata } = CardanoService.entities as any;
             await cds.run(
               INSERT.into(Transactions).entries({
                 hash: TEST_FIXTURES.validTxHash,
@@ -655,8 +617,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         describe('Addresses Entity Cold Indexing', () => {
 
           it('POST /GetUTxOsByAddress – cold read triggers UTxO indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { AddressUTxOs } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(AddressUTxOs).where({ address_address: TEST_FIXTURES.addressWithFunds }));
             expect(before.length).to.equal(0);
             const { status, data } = await test.post('/odata/v4/cardano/GetUTxOsByAddress', { address: TEST_FIXTURES.addressWithFunds });
@@ -674,8 +634,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetAssetsByAddress – cold read triggers Asset indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { AddressAssets } = CardanoService.entities as any;
 
             const before = await cds.run(SELECT.from(AddressAssets).where({ address_address: TEST_FIXTURES.addressWithFunds }));
             expect(before.length).to.equal(0);
@@ -690,8 +648,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetAddressByBech32 – cold read triggers Address indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Addresses } = CardanoService.entities as any;
 
 
             const before = await cds.run(SELECT.from(Addresses).where({ address: TEST_FIXTURES.addressWithFunds }));
@@ -708,8 +664,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         describe('Addresses Entity Warm Reads', () => {
 
           it('POST /GetUTxOsByAddress – warm read serves seeded DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { AddressUTxOs, Addresses } = CardanoService.entities as any;
 
             await cds.run(
               INSERT.into(Addresses).entries({
@@ -741,8 +695,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetAssetsByAddress – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { AddressAssets, Addresses } = CardanoService.entities as any;
 
             await cds.run(
               INSERT.into(Addresses).entries({
@@ -760,13 +712,11 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
                 unit: 'policy'.padEnd(56, '0') + 'asset',
                 validFrom: new Date().toISOString(),
                 validTo: new Date(Date.now() + 60000).toISOString(),
-                asset: {
-                  quantity: 1,
-                  policyId: '1'.repeat(56),
-                  assetNameHex: '74657374',
-                  assetName: 'test',
-                  fingerprint: 'asset1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
-                },
+                asset_quantity: '1',
+                asset_policyId: '1'.repeat(56),
+                asset_assetNameHex: '74657374',
+                asset_assetName: 'test',
+                asset_fingerprint: 'asset1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
               }),
             );
             const seeded = await cds.run(SELECT.from(AddressAssets).where({ address_address: TEST_FIXTURES.addressWithFunds }));
@@ -780,8 +730,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetAddressByBech32 – warm read of Address without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Addresses } = CardanoService.entities as any;
 
             await cds.run(
               INSERT.into(Addresses).entries({
@@ -801,8 +749,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('GET /Addresses – warm read serves seeded DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Addresses } = CardanoService.entities as any;
             await cds.run(
               INSERT.into(Addresses).entries({
                 address: TEST_FIXTURES.addressWithFunds,
@@ -891,8 +837,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Accounts Entity Cold Indexing', () => {
           it('POST /GetAccountByStakeAddress – cold read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Accounts } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(Accounts).where({ stakeAddress: TEST_FIXTURES.validStakeAddress }));
             expect(before.length).to.equal(0);
             const { status } = await test.post('/odata/v4/cardano/GetAccountByStakeAddress', { stakeAddress: TEST_FIXTURES.validStakeAddress });
@@ -902,8 +846,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('GET /Accounts(stakeAddress=…) – cold key read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Accounts } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(Accounts).where({ stakeAddress: TEST_FIXTURES.validStakeAddress }));
             expect(before.length).to.equal(0);
 
@@ -926,8 +868,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Accounts Entity Warm Reads', () => {
           it('POST /GetAccountByStakeAddress – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Accounts } = CardanoService.entities as any;
             await cds.run(INSERT.into(Accounts).entries({
               validFrom: new Date().toISOString(),
               validTo: new Date(Date.now() + 60000).toISOString(),
@@ -950,8 +890,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
           it('GET /Accounts(stakeAddress=…) – warm key read from DB without re-index', async () => {
 
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Accounts } = CardanoService.entities as any;
 
 
             await cds.run(INSERT.into(Accounts).entries({
@@ -1006,8 +944,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Pools Entity Cold Indexing', () => {
           it('GET /Pools(poolId=…) – cold key read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Pools } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(Pools).where({ poolId: TEST_FIXTURES.validPoolId }));
             expect(before.length).to.equal(0);
 
@@ -1018,8 +954,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetPoolById – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Pools } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(Pools).where({ poolId: TEST_FIXTURES.validPoolId }));
             expect(before.length).to.equal(0);
             const { status } = await test.post(`/odata/v4/cardano/GetPoolById`, { poolId: TEST_FIXTURES.validPoolId });
@@ -1031,8 +965,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Pools Entity Warm Reads', () => {
           it('GET /Pools(poolId=…) – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Pools } = CardanoService.entities as any;
             await cds.run(INSERT.into(Pools).entries({
               poolId: TEST_FIXTURES.validPoolId,
               vrfKeyHash: 'a'.repeat(64),
@@ -1047,8 +979,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetPoolById – warm action read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Pools } = CardanoService.entities as any;
 
             await cds.run(INSERT.into(Pools).entries({
               poolId: TEST_FIXTURES.validPoolId,
@@ -1094,8 +1024,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Dreps Entity Cold Indexing', () => {
           it('GET /Dreps(drepId=…) – cold key read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Dreps } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(Dreps).where({ drepId: TEST_FIXTURES.validDrepId }));
             expect(before.length).to.equal(0);
             const { status } = await test.get(`/odata/v4/cardano/Dreps(drepId='${TEST_FIXTURES.validDrepId}')`);
@@ -1104,8 +1032,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
             expect(after.length).to.equal(1);
           });
           it('POST /GetDrepById – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Dreps } = CardanoService.entities as any;
             const before = await cds.run(SELECT.from(Dreps).where({ drepId: TEST_FIXTURES.validDrepId }));
             expect(before.length).to.equal(0);
             const { status } = await test.post(`/odata/v4/cardano/GetDrepById`, { drepId: TEST_FIXTURES.validDrepId });
@@ -1117,12 +1043,9 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('Dreps Entity Warm Reads', () => {
           it('GET /Dreps(drepId=…) – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Dreps } = CardanoService.entities as any;
 
             await cds.run(INSERT.into(Dreps).entries({
               drepId: TEST_FIXTURES.validDrepId,
-              rewardAddress: 'addr1' + 'e'.repeat(94),
               validFrom: new Date().toISOString(),
               validTo: new Date(Date.now() + 60000).toISOString(),
             }));
@@ -1133,11 +1056,8 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetDrepById – warm action read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { Dreps } = CardanoService.entities as any;
             await cds.run(INSERT.into(Dreps).entries({
               drepId: TEST_FIXTURES.validDrepId,
-              rewardAddress: 'addr1' + 'f'.repeat(94),
               validFrom: new Date().toISOString(),
               validTo: new Date(Date.now() + 60000).toISOString(),
             }));
@@ -1176,8 +1096,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('ProtocolParameters Entity Cold Indexing', () => {
           it('GET /LedgerProtocolParameters – cold read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { LedgerProtocolParameters } = CardanoService.entities as any;
             const before = await cds.run(SELECT.one.from(LedgerProtocolParameters));
             expect(before).to.be.undefined;
             const { status } = await test.get(`/odata/v4/cardano/LedgerProtocolParameters`);
@@ -1187,8 +1105,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetLedgerProtocolParameters – cold action read triggers indexing and persists', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { LedgerProtocolParameters } = CardanoService.entities as any;
             const before = await cds.run(SELECT.one.from(LedgerProtocolParameters));
             expect(before).to.be.undefined;
             const { status } = await test.post(`/odata/v4/cardano/GetLedgerProtocolParameters`, {});
@@ -1200,8 +1116,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
         describe('LedgerProtocolParameters Entity Warm Reads', () => {
           it('GET /LedgerProtocolParameters – warm read from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { LedgerProtocolParameters } = CardanoService.entities as any;
             await cds.run(INSERT.into(LedgerProtocolParameters).entries({
               network: 'preview',
               epoch: 200,
@@ -1215,8 +1129,6 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
           });
 
           it('POST /GetLedgerProtocolParameters – warm action get from DB without re-index', async () => {
-            const CardanoService = await cds.connect.to('CardanoODataService');
-            const { LedgerProtocolParameters } = CardanoService.entities as any;
             await cds.run(INSERT.into(LedgerProtocolParameters).entries({
               network: 'preview',
               epoch: 200,

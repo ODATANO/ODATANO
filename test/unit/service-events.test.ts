@@ -19,7 +19,7 @@ vi.mock('@sap/cds', () => {
 
 let emitServiceEvent: (s: string, e: string, d: Record<string, unknown>) => void;
 beforeAll(async () => {
-  ({ emitServiceEvent } = await import('../../srv/utils/service-events'));
+  ({ emitServiceEvent } = await import('../../srv/utils/service-events.js'));
 });
 
 beforeEach(() => {

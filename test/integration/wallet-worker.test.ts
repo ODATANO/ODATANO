@@ -5,6 +5,7 @@
  */
 
 import cds from '@sap/cds';
+import { CardanoWalletJobs } from '#cds-models/odatano/cardano';
 // Native require: shares the module graph with the booted CAP server.
 const { createTestContext, resetAppContext } =
   require('../../srv/server') as typeof import('../../srv/server');
@@ -152,9 +153,9 @@ describe('wallet worker (integration: real CAP + real SQLite)', () => {
     // bob must never be handed alice's job as a "deduplicated" success.
     expect(bob.data.deduplicated).to.equal(false);
     expect(bob.data.jobId).to.not.equal(alice.data.jobId);
-    const rows = await cds.tx((tx) => tx.run(SELECT.from('odatano.cardano.CardanoWalletJobs')));
+    const rows = await cds.tx((tx) => tx.run(SELECT.from(CardanoWalletJobs)));
     expect(rows).to.have.length(2);
-    expect(rows.map((r: { idempotencyKey: string }) => r.idempotencyKey)).to.deep.equal([key, key]);
+    expect(rows.map((r) => r.idempotencyKey)).to.deep.equal([key, key]);
 
     // alice retrying is still deduplicated onto her own job.
     const again = await POST('/odata/v4/cardano-worker/SubmitWalletJob',

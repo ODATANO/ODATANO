@@ -292,7 +292,7 @@ temp folder and image, also when it fails.
 | 1 | The version is the same in `package.json`, both places of `package-lock.json` and `mta.yaml`. On a tag in CI the tag names it too |
 | 1b | The CHANGELOG has a `## [vX]` heading for the version, and no tag `vX` points at another commit |
 | 2 | No stale `**Version:**` header in the docs. During a release candidate line the headers carry `vX.Y.Z-rc.x`; the final version accepts only `vX.Y.Z` |
-| 3 | typecheck, lint, `npm audit`, the audits of `app/router` and `app/wallet`, `npm pack --dry-run`, and `scripts/smoke-consumer.mjs` (the tarball in an empty CAP project, also under `NODE_ENV=production`) |
+| 3 | typecheck, lint, `npm audit` of the production dependencies, the audits of the whole development tree, `app/router` and `app/wallet`, `npm pack --dry-run`, and `scripts/smoke-consumer.mjs` (the tarball in an empty CAP project, also under `NODE_ENV=production`) |
 | 3b | `scripts/check-login-package.mjs`: the range, the lockfile and the installed copy of `@odatano/cap-auth` read `trustProxy` |
 | 4 | `scripts/build/verify-btp-module.mjs`: the BTP module built as `mta.yaml` does, installed, every service implementation loaded as JavaScript, and audited |
 | 5 | Where docker runs: the image is built and passes `scripts/smoke-image.mjs` (logins, the one SQLite writer, a restart, development users refused) |

@@ -1,4 +1,5 @@
 import cds from '@sap/cds';
+import { TransactionBuilds, TransactionBuildInputs, TransactionBuildOutputs, TransactionSubmissions } from '#cds-models/CardanoTransactionService';
 // Native require: must share the module graph of the cds.test()-booted CAP
 // server, or the handlers never see the app context set by createTestContext.
 const { createTestContext, resetAppContext, getCardanoClient, shutdownAppContext } =
@@ -105,8 +106,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
           expect(data.unsignedTxCbor).to.match(/^[0-9a-f]+$/i); // Valid hex
         });
         it('POST /BuildSimpleAdaTransaction - verify build is persisted in DB', async () => {
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuilds } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildSimpleAdaTransaction', simpleRequestBody);
           expect(status).to.equal(200);
@@ -119,8 +118,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         });
 
         it('POST /BuildSimpleAdaTransaction - with inputs and outputs persisted', async () => {
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuildInputs, TransactionBuildOutputs } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildSimpleAdaTransaction', simpleRequestBody);
           expect(status).to.equal(200);
@@ -131,9 +128,9 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
           const outputs = await cds.run(SELECT.from(TransactionBuildOutputs).where({ build_id: data.id }));
           expect(outputs.length).to.be.greaterThan(0);
 
-          const recipientOutput = outputs.find((o: any) => o.address === TEST_FIXTURES.emptyAddress);
+          const recipientOutput = outputs.find((o) => o.address === TEST_FIXTURES.emptyAddress);
           expect(recipientOutput).to.exist;
-          expect(Number(recipientOutput.lovelace)).to.equal(Number(TEST_FIXTURES.lovelaceAmount)); // CAP 10: Lovelace → string
+          expect(Number(recipientOutput?.lovelace)).to.equal(Number(TEST_FIXTURES.lovelaceAmount)); // CAP 10: Lovelace → string
         });
 
         it('POST /BuildSimpleAdaTransaction - without change address (fallback to sender)', async () => {
@@ -147,8 +144,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         });
 
         it('POST /BuildSimpleAdaTransaction - forceInputsJson pins a specific sender UTxO as input', async () => {
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuildInputs } = TxService.entities;
 
           // Use one of the known mock sender UTxOs as the forced input
           const forcedRef = {
@@ -254,8 +249,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         it('POST /BuildMultiAssetTransaction - verify build is persisted in DB', async () => {
           setupUtxoMock(mockUtxosWithAssets);
 
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuilds } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildMultiAssetTransaction', multiAssetRequestBody);
           expect(status).to.equal(200);
@@ -270,8 +263,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         it('POST /BuildMultiAssetTransaction - correctly selects UTxOs containing required assets', async () => {
           setupUtxoMock(mockUtxosWithAssets);
 
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuildInputs } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildMultiAssetTransaction', multiAssetRequestBody);
           expect(status).to.equal(200);
@@ -284,8 +275,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         it('POST /BuildMultiAssetTransaction - handles change calculation with remaining assets', async () => {
           setupUtxoMock(mockUtxosWithAssets);
 
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuildOutputs } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildMultiAssetTransaction', multiAssetRequestBody);
           expect(status).to.equal(200);
@@ -384,8 +373,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         });
 
         it('POST /BuildMintTransaction - verify build is persisted in DB', async () => {
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuilds } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildMintTransaction', mintingRequestBody);
           expect(status).to.equal(200);
@@ -609,8 +596,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         it('POST /BuildPlutusSpendTransaction - verify build is persisted in DB', async () => {
           setupTxInfoMock(mockScriptTxInfo);
 
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuilds } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildPlutusSpendTransaction', plutusSpendRequestBody);
           expect(status).to.equal(200);
@@ -625,8 +610,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         it('POST /BuildPlutusSpendTransaction - with inputs and outputs persisted', async () => {
           setupTxInfoMock(mockScriptTxInfo);
 
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuildInputs, TransactionBuildOutputs } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildPlutusSpendTransaction', plutusSpendRequestBody);
           expect(status).to.equal(200);
@@ -839,8 +822,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         it('POST /BuildPlutusSpendTransaction - builds with two extra outputs and persists them in TransactionBuildOutputs', async () => {
           setupTxInfoMock(mockScriptTxInfo);
 
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuildOutputs } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildPlutusSpendTransaction', plutusSpendWithExtraOutputsRequestBody);
           expect(status).to.equal(200);
@@ -1117,8 +1098,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
 
       describe('CheckSubmissionStatus Action', () => {
         it('POST /CheckSubmissionStatus - retrieve submission status', async () => {
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionSubmissions } = TxService.entities;
 
           // Mock tx_info returning empty array (tx not yet confirmed on-chain)
           nock('https://preview.koios.rest')
@@ -1130,8 +1109,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
             signedTxCbor: 'dummycbor',
             txHash: 'dummyhash',
             status: 'submitted',
-            validFrom: new Date(),
-            validTo: new Date(Date.now() + 3600000),
           }));
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/TransactionSubmissions(12345678-1234-1234-1234-1234567890ab)/CardanoTransactionService.CheckSubmissionStatus', {});
@@ -1261,8 +1238,6 @@ export function createTxServiceTestSuite(testConfig: TestConfiguration) {
         });
 
         it('POST /BuildSimpleAdaTransaction - scriptAddress is persisted on the TransactionBuilds record', async () => {
-          const TxService = await cds.connect.to('CardanoTransactionService');
-          const { TransactionBuilds } = TxService.entities;
 
           const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildSimpleAdaTransaction', simpleLockOnScriptWithParamsRequestBody);
           expect(status).to.equal(200);

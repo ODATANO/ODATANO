@@ -35,7 +35,7 @@ const lovelace = (value: unknown): bigint => {
 };
 
 /** Page query of one source: stake addresses after `after`, in the order of the column's index. */
-function pageQuery(source: Source, after: string, limit: number) {
+function pageQuery(source: Source, after: string, limit: number): cds.ConstructedQuery<typeof LedgerAccounts | typeof TransactionCertificates> {
   const q = source === 'ledger'
     ? SELECT.from(LedgerAccounts).columns('stakeAddress').where({ stakeAddress: { '>': after } }).limit(limit)
     : SELECT.distinct.from(TransactionCertificates).columns('stakeAddress').where({ stakeAddress: { '>': after } }).limit(limit);
@@ -50,8 +50,8 @@ export function accountPageQuery(source: Source, after: string, limit: number): 
 }
 
 async function accountPage(source: Source, after: string, limit: number): Promise<string[]> {
-  const rows = await cds.tx((tx) => tx.run(pageQuery(source, after, limit))) as Array<{ stakeAddress: string }>;
-  return rows.map(r => r.stakeAddress);
+  const rows = await cds.tx((tx) => tx.run(pageQuery(source, after, limit)));
+  return rows.map(r => r.stakeAddress as string);
 }
 
 /** The accounts of `page` that the UTxO set does not list; those were asked in the first pass. */

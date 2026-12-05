@@ -400,7 +400,7 @@ describe('HsmSigner', () => {
 
 describe('HSM Signer Singleton', () => {
   it('should export getHsmSigner and setHsmSigner', async () => {
-    const { getHsmSigner, setHsmSigner } = await import('../../srv/blockchain/signing/hsm-signer');
+    const { getHsmSigner, setHsmSigner } = await import('../../srv/blockchain/signing/hsm-signer.js');
 
     expect(typeof getHsmSigner).toBe('function');
     expect(typeof setHsmSigner).toBe('function');

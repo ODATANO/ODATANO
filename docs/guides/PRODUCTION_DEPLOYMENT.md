@@ -164,7 +164,7 @@ BTP Cloud Foundry
   JavaScript, and `gen-srv-package.js` refuses a build whose sources have no compiled twin.
 - `gen-srv-package.js` writes the module's `package.json` with `@sap/cds`, the HANA adapter and
   `@sap/xssec` at the versions of the root `package-lock.json`, the root `overrides`, the optional
-  `pkcs11js` and Node.js `^22.5.0 || ^24.0.0`. It writes a lockfile, and the module installs with
+  `pkcs11js` and Node.js `^22.12.0 || ^24.0.0 || ^26.0.0`. It writes a lockfile, and the module installs with
   `npm ci --omit=dev`.
 - The build task (`.cdsrc.json`) is `nodejs`. It copies neither the root lockfile nor `.cdsrc.json` into
   `gen/srv`.

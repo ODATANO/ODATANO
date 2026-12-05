@@ -9,12 +9,11 @@ import { mockUtxosAdaOnly, mockProtocolParams, TEST_FIXTURES, SCRIPT_UTXO_ADDRES
 // unspent pre-check passes; every other address gets the configured sender UTxOs.
 // The backend pages these lists with `order`, `limit` and `offset`; a later page is empty.
 function addressUtxosReply(utxos: any[]) {
-  return function (uri: string, body: any) {
-    const offset = Number(new URL(uri, 'https://preview.koios.rest').searchParams.get('offset') ?? 0);
+  return async (request: Request) => {
+    const offset = Number(new URL(request.url).searchParams.get('offset') ?? 0);
     if (offset > 0) return [];
-    if (Array.isArray(body?._addresses) && body._addresses.includes(SCRIPT_UTXO_ADDRESS)) {
-      return [scriptUtxoKoiosEntry];
-    }
+    const body = await request.json() as { _addresses?: string[] };
+    if (body._addresses?.includes(SCRIPT_UTXO_ADDRESS)) return [scriptUtxoKoiosEntry];
     return utxos;
   };
 }

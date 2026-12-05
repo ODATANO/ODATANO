@@ -27,7 +27,7 @@ describe('srvPackage', () => {
   it('carries the optional HSM binding and closed Node.js lines the CF buildpack accepts without a warning', () => {
     const pkg = srvPackage(root, lock, cdsrc);
     expect(pkg.optionalDependencies).toEqual({ pkcs11js: '^2.1.6' });
-    expect(pkg.engines).toEqual({ node: '^22.5.0 || ^24.0.0' });
+    expect(pkg.engines).toEqual({ node: '^22.12.0 || ^24.0.0 || ^26.0.0' });
     expect(() => srvPackage({ ...root, engines: { node: '>=24' } }, lock, cdsrc)).toThrow(/does not cover/);
   });
 

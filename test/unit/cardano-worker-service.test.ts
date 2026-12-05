@@ -64,7 +64,7 @@ type Handler = (req: Record<string, unknown>) => Promise<unknown>;
 
 let registerHandlers: (srv: unknown) => void;
 beforeAll(async () => {
-  const serviceModule: any = await import('../../srv/cardano-worker-service');
+  const serviceModule: any = await import('../../srv/cardano-worker-service.js');
   registerHandlers = serviceModule.default ?? serviceModule;
 });
 
@@ -136,7 +136,7 @@ describe('CardanoWorkerService.SubmitWalletJob role gate', () => {
   });
 
   it('refuses a submitSigned job whose transaction has no expiry, and queues one that has', async () => {
-    const { TEST_FIXTURES } = await import('../integration/test-fixtures');
+    const { TEST_FIXTURES } = await import('../integration/test-fixtures.js');
     const handlers = boot();
     const submitSigned = (signedTxCbor: string) => ({ ...JOB_DATA, kind: 'submitSigned', requestJson: JSON.stringify({ signedTxCbor }) });
 
@@ -148,7 +148,7 @@ describe('CardanoWorkerService.SubmitWalletJob role gate', () => {
   });
 
   it('refuses a submitSigned job whose transaction expires more than 24 hours ahead', async () => {
-    const { withExpiry } = await import('../integration/test-fixtures');
+    const { withExpiry } = await import('../integration/test-fixtures.js');
     const handlers = boot();
     const far = { ...JOB_DATA, kind: 'submitSigned', requestJson: JSON.stringify({ signedTxCbor: withExpiry(25 * 3_600_000).cbor }) };
 

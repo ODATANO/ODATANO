@@ -85,8 +85,8 @@ export { applyScriptParameters, plutusScriptHash } from '../srv/utils/tx-build-h
 // Reads config from cds.env.requires["odatano-core"] or env vars.
 // Starts all blockchain components plus the optional crawler and wallet worker.
 export async function initialize(): Promise<void> {
-  const { initializeFromConfig, getAppContext } = await import('../srv/server');
-  const { loadConfigFromEnv, loadHsmConfigFromEnv } = await import('../srv/config');
+  const { initializeFromConfig, getAppContext } = server();
+  const { loadConfigFromEnv, loadHsmConfigFromEnv } = require('../srv/config') as typeof import('../srv/config');
   let alreadyInitialized = false;
   try {
     getAppContext();
@@ -102,7 +102,7 @@ export async function initialize(): Promise<void> {
   }
 
   // Optional subsystems; each is non-fatal.
-  const { startCrawlerIfConfigured, startWalletWorkerIfConfigured, redriveInterruptedSubmissionsIfConfigured } = await import('../srv/server');
+  const { startCrawlerIfConfigured, startWalletWorkerIfConfigured, redriveInterruptedSubmissionsIfConfigured } = server();
   await startCrawlerIfConfigured();
   await startWalletWorkerIfConfigured();
   await redriveInterruptedSubmissionsIfConfigured();
@@ -110,7 +110,7 @@ export async function initialize(): Promise<void> {
 
 /** Shut down the plugin and close all backend connections. */
 export async function shutdown(): Promise<void> {
-  const { shutdownAppContext } = await import('../srv/server');
+  const { shutdownAppContext } = server();
   await shutdownAppContext();
   logger.info('ODATANO core shutdown');
 }
@@ -118,8 +118,13 @@ export async function shutdown(): Promise<void> {
 /** Confirmations of a transaction; needs initialize(). See CardanoIndexer.resolveTransactionConfirmations. */
 export async function getTransactionConfirmations(txHash: string): Promise<TransactionConfirmations> {
   if (!isTxHash(txHash)) throw new TransactionValidationError(`Invalid transaction hash: ${txHash}`, undefined, ERROR_CODES.INVALID_INPUT);
-  const { getCardanoIndexer } = await import('../srv/server');
+  const { getCardanoIndexer } = server();
   return cds.tx((tx) => getCardanoIndexer().resolveTransactionConfirmations(tx, txHash));
+}
+
+// Loaded on first use, so importing the package does not start the server module.
+function server(): typeof import('../srv/server') {
+  return require('../srv/server') as typeof import('../srv/server');
 }
 
 /** Current plugin status. */

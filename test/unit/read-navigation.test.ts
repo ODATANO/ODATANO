@@ -99,7 +99,7 @@ beforeAll(async () => {
   await (cds as unknown as { deploy: (m: unknown) => { to: (d: unknown) => Promise<unknown> } }).deploy(csn).to(db);
   srv = new cds.ApplicationService(SRV, model as never);
   await srv.init();
-  const mod = await import('../../srv/cardano-service') as unknown as { default?: (s: cds.Service) => void } & ((s: cds.Service) => void);
+  const mod = await import('../../srv/cardano-service.js') as unknown as { default?: (s: cds.Service) => void } & ((s: cds.Service) => void);
   const impl = mod.default ?? mod;
   // ahead of CAP's own read handler
   srv.prepend(() => impl(srv));

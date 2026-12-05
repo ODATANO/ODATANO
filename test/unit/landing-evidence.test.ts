@@ -402,7 +402,7 @@ describe('failed records whose transaction is on chain', () => {
 
 describe('the worker ends a transaction without an expiry through its self-transfer', () => {
   it('fails the job as INVALIDATED once the self-transfer is past rollback depth, and the submission follows', async () => {
-    const { CardanoWalletWorker } = await import('../../srv/blockchain/wallet-worker/wallet-worker');
+    const { CardanoWalletWorker } = await import('../../srv/blockchain/wallet-worker/wallet-worker.js');
     await cds.tx((t) => jobs.upsertWalletRegistration(t, { walletId: 'w4', signerType: 'software', address: 'addr_test1w4', publicKeyHash: 'ef'.repeat(28) }));
     const old = tx([['f8'.repeat(32), 0]], null);
     const { jobId, txHash } = await submittedJob(old, undefined, 'w4');

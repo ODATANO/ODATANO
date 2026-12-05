@@ -47,7 +47,7 @@ vi.mock('../../srv/blockchain/stored-chain', () => stored);
 type Handler = (req: Record<string, unknown>) => Promise<unknown>;
 let handlers: Record<string, Handler> = {};
 beforeAll(async () => {
-  const mod: any = await import('../../srv/cardano-backend-service');
+  const mod: any = await import('../../srv/cardano-backend-service.js');
   const register = mod.default ?? mod;
   register({ on: (event: string, h: Handler) => { handlers[event] = h; }, after: () => undefined, before: () => undefined, prepend: (fn: () => void) => fn() });
 });

@@ -82,7 +82,7 @@ async function submittedJob(cbor: string, walletId: string, kind = 'submitSigned
 const job = async (jobId: string) => (await cds.tx((t) => jobs.getJobById(t, jobId)))!;
 
 function worker(client: unknown) {
-  return import('../../srv/blockchain/wallet-worker/wallet-worker').then(({ CardanoWalletWorker }) => new CardanoWalletWorker({
+  return import('../../srv/blockchain/wallet-worker/wallet-worker.js').then(({ CardanoWalletWorker }) => new CardanoWalletWorker({
     client: client as never, indexer, network: 'preview', instanceId: 'test',
     config: { enabled: true, wallets: [], maxConcurrentWallets: 1, confirmationDepth: 3, confirmationTimeoutMs: 0, pollIntervalMs: 100_000, defaultMaxAttempts: 3, resubmitOnRollback: false, maxOpenJobsPerWallet: 1000, maxOpenJobsPerUser: 100 },
   }));

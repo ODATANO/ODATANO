@@ -87,7 +87,7 @@ type Handler = (req: Record<string, unknown>) => Promise<unknown>;
 
 let registerHandlers: (srv: unknown) => void;
 beforeAll(async () => {
-  const serviceModule: any = await import('../../srv/cardano-indexer-service');
+  const serviceModule: any = await import('../../srv/cardano-indexer-service.js');
   registerHandlers = serviceModule.default ?? serviceModule;
 });
 

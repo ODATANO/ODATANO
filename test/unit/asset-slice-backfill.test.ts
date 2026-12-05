@@ -92,7 +92,7 @@ describe('backfillAssetSlices', () => {
 
 describe('the window walk of the transaction tables', () => {
   it('asks for an indexed hash join: key lookups take about 100 times longer for this fill on PostgreSQL', async () => {
-    const plan = await import('../../srv/blockchain/crawler/window-plan');
+    const plan = await import('../../srv/blockchain/crawler/window-plan.js');
     const walk = vi.spyOn(plan, 'walkSlotWindows');
     await backfillAssetSlices({ slotWindow: 1_000_000 });
     expect(walk.mock.calls.length).toBeGreaterThan(0);

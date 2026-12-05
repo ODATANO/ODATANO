@@ -20,11 +20,11 @@ jobs:
     # 45 min covers the 25 min sync gate plus the test suite.
     timeout-minutes: 45
     strategy:
-      # Let both node versions report, so one flaky runner does not hide the other's result.
+      # Let every node version report, so one flaky runner does not hide the others.
       fail-fast: false
       matrix:
-        # Both supported LTS lines are tested.
-        node-version: [22.x, 24.x]
+        # The supported LTS lines are tested.
+        node-version: [22.x, 24.x, 26.x]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5

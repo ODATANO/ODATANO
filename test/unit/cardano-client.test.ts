@@ -647,7 +647,7 @@ describe('CardanoClient Configuration', () => {
     });
 
     it('keeps the circuit closed on 4xx client errors but opens it on 5xx', async () => {
-      const { TransactionValidationError, RateLimitError, ProviderUnavailableError } = await import('../../srv/utils/errors');
+      const { TransactionValidationError, RateLimitError, ProviderUnavailableError } = await import('../../srv/utils/errors.js');
       const config = createTestConfig({ backends: ['koios'] });
       const client = new CardanoClient(config);
 
@@ -683,7 +683,7 @@ describe('CardanoClient Configuration', () => {
     });
 
     it('closes a half-open circuit when the probes answer 404, so the backend is not shut out', async () => {
-      const { NotFoundError, ProviderUnavailableError } = await import('../../srv/utils/errors');
+      const { NotFoundError, ProviderUnavailableError } = await import('../../srv/utils/errors.js');
       const config = createTestConfig({ backends: ['koios'], circuitBreaker: { resetTimeoutMs: 0 } });
       const client = new CardanoClient(config);
       const mockBackend = { name: 'koios', getAccount: vi.fn().mockRejectedValue(new ProviderUnavailableError('down', 'koios')) };
@@ -888,7 +888,7 @@ describe('CardanoClient Configuration', () => {
   // ============================================================================
   describe('batch methods - resilience', () => {
     it('fails over to the next batch-capable backend and records the failure', async () => {
-      const { ProviderUnavailableError } = await import('../../srv/utils/errors');
+      const { ProviderUnavailableError } = await import('../../srv/utils/errors.js');
       const config = createTestConfig({ backends: ['koios'] });
       const client = new CardanoClient(config);
 
@@ -1213,14 +1213,14 @@ describe('submitTransaction failover', () => {
   };
 
   it("stops at the node's rejection instead of submitting through another backend", async () => {
-    const { TransactionValidationError } = await import('../../srv/utils/errors');
+    const { TransactionValidationError } = await import('../../srv/utils/errors.js');
     const { client, koios } = setup(new TransactionValidationError('node rejected the transaction (3104): Extraneous scripts'));
     await expect(client.submitTransaction('84a4')).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('Extraneous') });
     expect(koios.submitTransaction).not.toHaveBeenCalled();
   });
 
   it('remembers a submitted transaction as pending, also when a backend reports it already submitted', async () => {
-    const { ProviderUnavailableError, TransactionAlreadySubmittedError } = await import('../../srv/utils/errors');
+    const { ProviderUnavailableError, TransactionAlreadySubmittedError } = await import('../../srv/utils/errors.js');
     const { client } = setup(new ProviderUnavailableError('Backend timeout', 'ogmios'));
     const record = vi.spyOn(client.pendingSpends, 'record');
     await client.submitTransaction('84a4');
@@ -1234,7 +1234,7 @@ describe('submitTransaction failover', () => {
   });
 
   it('fails over when the node is unavailable', async () => {
-    const { ProviderUnavailableError } = await import('../../srv/utils/errors');
+    const { ProviderUnavailableError } = await import('../../srv/utils/errors.js');
     const { client, koios } = setup(new ProviderUnavailableError('Backend timeout', 'ogmios'));
     await expect(client.submitTransaction('84a4')).resolves.toBe('ab'.repeat(32));
     expect(koios.submitTransaction).toHaveBeenCalled();
@@ -1283,7 +1283,7 @@ describe('CardanoClient: timeouts, init retries and failover', () => {
   };
 
   it('aborts the signal of a call that timed out, so its requests stop', async () => {
-    const { callSignal } = await import('../../srv/blockchain/backends/call-signal');
+    const { callSignal } = await import('../../srv/blockchain/backends/call-signal.js');
     let seen: AbortSignal | undefined;
     const slow = { name: 'koios', getNetworkInformation: vi.fn(() => { seen = callSignal(); return new Promise(() => {}); }) };
     const client = clientWith([slow], { fallbackTimeoutMs: 20 });
