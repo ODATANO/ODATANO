@@ -410,14 +410,20 @@ refused with 400 `ODATANO_QUERY_NOT_INDEXED`. The message names the fields a fil
 - `$count` needs an `eq` filter on an indexed field: `epoch eq 316` on `PoolEpochSnapshots`. `Blocks` also counts
   a range: `Blocks/$count?$filter=slot ge 0`.
 - `$search`, `$apply` (also `aggregate` without `groupby`) and functions such as `contains` are refused.
+- `$skip` is not limited, but PostgreSQL reads every skipped row, so a deep page runs into the read
+  timeout. Page through a large set with a range on an indexed field instead, such as
+  `txSeq ge … and txSeq lt …` on `Transactions`.
 - Reads by key, navigations such as `Transactions('…')/outputs` and `$expand` are not checked.
 - `TransactionMetadata` is filtered by `id`, the label as a number. `TransactionOutputAssets` is filtered by
   `output_txSeq`. `TransactionInputAssets` is a view and needs an `eq` filter on `input_txSeq`; the assets of
   one input are also at `TransactionInputs(txSeq=…,inputIndex=…)/assets`. The holders of an asset are in `LedgerUTxOAssets` and `LedgerAddressAssets`, its mints
   and burns in `AssetHistory`.
+- `Assets` lists only the rows that are valid now and needs an `eq` filter on `unit`. Read one asset by key,
+  `Assets('<unit>')`: that read fetches a unit that is missing or expired. `$filter=unit eq '…'` returns only
+  a stored row that is valid now.
 
 On PostgreSQL a read that runs longer than the read timeout (default 15 s) is cancelled with 503
-`ODATANO_QUERY_TIMEOUT`.
+`ODATANO_QUERY_TIMEOUT`. The message names the entity set.
 
 ---
 
@@ -641,6 +647,8 @@ curl -X POST http://localhost:4004/odata/v4/cardano-transaction/SubmitTransactio
 
 - The signed bytes need an expiry at most 24 hours ahead that has not passed, and `isValid` true; other
   bytes are refused with a 400.
+- A build can be read and submitted until its transaction expires, and for at least `INDEX_TTL_MS`.
+  `TransactionBuilds` lists only builds in that time.
 - `failed` means the transaction can never land, or landed with failing scripts. See
   [What a failed submit means](TRANSACTION_WORKFLOW.md#what-a-failed-submit-means).
 - A submit without a verdict answers 503 `ODATANO_SUBMIT_OUTCOME_UNKNOWN`. The record stays open and the

@@ -48,14 +48,14 @@ describe('installReadTimeout', () => {
 describe('limitApiReads', () => {
   const register = () => {
     const before: Array<(req: unknown) => void> = [];
-    const errors: Array<(err: Error) => void> = [];
+    const on = new Map<string, (...args: never[]) => unknown>();
     const srv = {
       prepend: (fn: () => void) => fn(),
       before: (_e: string, h: (req: unknown) => void) => before.push(h),
-      on: (_e: string, h: (err: Error) => void) => errors.push(h),
+      on: (event: string, ...rest: Array<(...args: never[]) => unknown>) => { on.set(event, rest[rest.length - 1]); },
     };
     limitApiReads(srv as never);
-    return { mark: before[0], onError: errors[0] };
+    return { mark: before[0], onError: on.get('error') as (err: Error) => void };
   };
 
   it('marks the context of an HTTP request, not an in-process call', () => {
@@ -80,6 +80,29 @@ describe('limitApiReads', () => {
     // $sanitize: false keeps code and message where CAP replaces a 5xx body
     expect(err).toMatchObject({ status: 503, statusCode: 503, code: ERROR_CODES.QUERY_TIMEOUT, $sanitize: false });
     expect(err.message).toContain(ERROR_CODES.QUERY_TIMEOUT);
+  });
+
+  it('names the entity set of a cancelled read, as an own handler does', async () => {
+    const model = cds.linked(cds.compile.for.nodejs(cds.parse.cdl('service S { entity E { key ID: Integer; } }')) as never);
+    const srv = new cds.Service('S', model as never);
+    // registered first, like the generic READ handler; the hook goes in front of it
+    srv.on('READ', '*', () => { throw cancelled(); });
+    limitApiReads(srv);
+    const err = await srv.read('S.E').then(() => null, (e: unknown) => e as Error);
+    expect(err).toMatchObject({ statusCode: 503, code: ERROR_CODES.QUERY_TIMEOUT, $sanitize: false });
+    expect(err?.message).toBe(`[${ERROR_CODES.QUERY_TIMEOUT}] S.E: ${queryTimeoutError(cancelled())?.message}`);
+  });
+
+  it('passes the result of a read and leaves other errors alone', async () => {
+    const model = cds.linked(cds.compile.for.nodejs(cds.parse.cdl('service S { entity E { key ID: Integer; } }')) as never);
+    const srv = new cds.Service('S', model as never);
+    srv.on('READ', '*', () => [{ ID: 1 }]);
+    limitApiReads(srv);
+    expect(await srv.read('S.E')).toEqual([{ ID: 1 }]);
+    const other = new cds.Service('S', model as never);
+    other.on('READ', '*', () => { throw Object.assign(new Error('duplicate key'), { code: '23505' }); });
+    limitApiReads(other);
+    expect(await other.read('S.E').then(() => null, (e: unknown) => e)).toMatchObject({ code: '23505', message: 'duplicate key' });
   });
 });
 

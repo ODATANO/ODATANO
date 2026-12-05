@@ -614,6 +614,8 @@ export type TxBuildResult = {
   referenceInputsUsed?: number;
   /** Execution units stamped on each redeemer (script builds). */
   redeemers?: Array<{ tag: string; index: number; mem: string; steps: string }>;
+  /** First slot in which the transaction is no longer valid (body key 3). */
+  ttlSlot?: number;
 };
 
 /** Supported external signer types */

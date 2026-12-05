@@ -842,9 +842,11 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
     inputRefs: Array<{ txHash: string; index: number }>;
     outputs: Array<{ address: string; lovelace: string }>;
     redeemers: NonNullable<TxBuildResult['redeemers']>;
+    ttlSlot?: number;
   } {
     const unsignedTxBytes = tx.toCbor();
     return {
+      ...(tx.body.ttl === undefined ? {} : { ttlSlot: Number(tx.body.ttl) }),
       unsignedTxCbor: toHex(unsignedTxBytes),
       txBodyHash: tx.hash.toString(),
       sizeBytes: unsignedTxBytes.length,
@@ -894,6 +896,7 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
       inputs,
       outputs: txDetails.outputs,
       ...(txDetails.redeemers.length > 0 ? { redeemers: txDetails.redeemers } : {}),
+      ...(txDetails.ttlSlot === undefined ? {} : { ttlSlot: txDetails.ttlSlot }),
       ...extra,
       warnings: [],
     };

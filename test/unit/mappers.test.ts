@@ -656,7 +656,7 @@ describe('mappers', () => {
         inputs: [{ txHash: 'in1', index: 0, lovelace: '5000000' }],
         outputs: [{ address: 'addr_test1out', lovelace: '3000000' }],
         warnings: [],
-      }, 3600000);
+      }, 3600000, 'preview');
 
       expect(result.id).toBe('test-uuid-1234');
       expect(result.builderEngine).toBe('buildooor');

@@ -28,7 +28,7 @@ describe('build row change address', () => {
   it('stores the request change address, and the body sends the change there', async () => {
     const req = request({ changeAddress: FOREIGN });
     const result = await builder.buildUnsignedTransfer(req, context());
-    const row = mapBuildResult(result, 3_600_000);
+    const row = mapBuildResult(result, 3_600_000, 'preview');
     expect(row.changeAddress).toBe(FOREIGN);
 
     const outputs = mapBuildOutputs(row.id!, result.outputs, req.changeAddress);
@@ -40,6 +40,32 @@ describe('build row change address', () => {
 
   it('stores the sender when the request names no change address', async () => {
     const result = await builder.buildUnsignedTransfer(request(), context());
-    expect(mapBuildResult(result, 3_600_000).changeAddress).toBe(SENDER);
+    expect(mapBuildResult(result, 3_600_000, 'preview').changeAddress).toBe(SENDER);
+  });
+});
+
+describe('build row validity', () => {
+  let builder: BuildooorTxBuilder;
+  beforeEach(async () => {
+    builder = new BuildooorTxBuilder();
+    await builder.init({ network: 'preview' } as never, PARAMS);
+  });
+
+  it('keeps the build readable until its transaction expires, beyond the cache time', async () => {
+    const endMs = Date.now() + 6 * 3_600_000;
+    const result = await builder.buildUnsignedTransfer(request({ validityEndMs: String(endMs) }), context());
+    expect(result.ttlSlot).toBe(Number(parseTransaction(result.unsignedTxCbor).validityEnd));
+    // the TTL is the slot holding endMs, and a preview slot lasts one second
+    const validTo = Date.parse(mapBuildResult(result, 600_000, 'preview').validTo!);
+    expect(endMs - validTo).toBeGreaterThanOrEqual(0);
+    expect(endMs - validTo).toBeLessThan(1000);
+  });
+
+  it('keeps at least the cache time when the transaction expires sooner', async () => {
+    const result = await builder.buildUnsignedTransfer(request({ validityEndMs: String(Date.now() + 60_000) }), context());
+    const before = Date.now();
+    const validTo = Date.parse(mapBuildResult(result, 3_600_000, 'preview').validTo!);
+    expect(validTo).toBeGreaterThanOrEqual(before + 3_600_000);
+    expect(validTo).toBeLessThanOrEqual(Date.now() + 3_600_000);
   });
 });

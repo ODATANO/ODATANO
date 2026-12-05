@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0-rc.64] - Assets read by key, builds valid as long as their transaction
+
+No schema change. `$metadata` changes only in the description of `TransactionBuilds.wasSubmitted`.
+
+### Fixed
+
+- A build was readable for `INDEX_TTL_MS` only (default one hour). A transaction built with a later
+  `validityEndMs`, or on a server with a shorter `INDEX_TTL_MS`, could no longer be submitted with
+  `SubmitTransaction` or signed through `CardanoSignService` once that time had passed: the build was not
+  found. A build now stays readable until its transaction expires, and for at least `INDEX_TTL_MS`.
+- PostgreSQL: `Assets` without a filter ran into the read timeout on a large catalogue. It lists only the
+  rows valid now, and no index holds that filter.
+
+### Changed
+
+- `Assets` answers 400 `ODATANO_QUERY_NOT_INDEXED` without an `eq` filter on `unit`. The message points to
+  the read by key, `Assets('<unit>')`, which fetches a unit that is missing or expired. A filter on
+  `validFrom` alone is refused too.
+- The 503 `ODATANO_QUERY_TIMEOUT` of an entity set without its own read handler names the set, as the other
+  answers do: `[ODATANO_QUERY_TIMEOUT] CardanoODataService.<Set>: …`.
+- `TransactionBuilds.wasSubmitted`: the description says that the submission may have failed, and that its
+  status has the outcome. The value is unchanged.
+
+### Documentation
+
+- User Guide: how to read `Assets`, how long a build can be submitted, the set in the timeout message,
+  paging a large set by a range instead of a deep `$skip`.
+- Developer Guide: the expiry of a build, the read guard on temporal entity sets.
+
+### Internal
+
+- Read guard: a guarded temporal entity set needs an `eq` filter on a field other than `validFrom`. The
+  refusal names no `validFrom` among the indexed fields.
+- The build result carries `ttlSlot`, the expiry of its transaction.
+
 ## [v2.0.0-rc.63] - first page without a filter served by the index
 
 No schema change and no change to `$metadata`.

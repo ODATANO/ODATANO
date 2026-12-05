@@ -79,6 +79,7 @@ import { BackendError, answerMessage } from './errors';
 import { ERROR_CODES } from './error-codes';
 import { queryTimeoutError } from './read-limits';
 import { ASSET_UNIT_REGEX, BECH32_MAX_LENGTH } from './const';
+import { slotToPosixMs } from './epoch-slots';
 
 /** Key of a transaction's input/output rows: chain position, ascending, below 2^53 for any real slot. */
 export const TX_SEQ_SLOT_FACTOR = 65536;
@@ -814,13 +815,15 @@ export function mapError(req: Request, err: unknown, ctx: string): never {
 }
 
 /** Build result to a temporal TransactionBuildRow with a fresh build id. */
-export function mapBuildResult(txbuildResult: TransactionBuildResult, max_age: number): TransactionBuildRow {
+export function mapBuildResult(txbuildResult: TransactionBuildResult, max_age: number, network: Parameters<typeof slotToPosixMs>[0]): TransactionBuildRow {
   const buildId = cds.utils.uuid();
   // one clock read (see mapPool)
   const nowMs = Date.now();
   const now = Math.floor(nowMs / 1000);
   const validFrom = new Date(nowMs).toISOString();
-  const validTo = new Date(nowMs + max_age).toISOString();
+  // The build stays readable for the submit until its transaction expires, and at least max_age.
+  const { ttlSlot } = txbuildResult;
+  const validTo = new Date(Math.max(nowMs + max_age, ttlSlot === undefined ? 0 : slotToPosixMs(network, ttlSlot))).toISOString();
   const hasInputs = Array.isArray(txbuildResult.inputs) && txbuildResult.inputs.length > 0;
   const hasOutputs = Array.isArray(txbuildResult.outputs) && txbuildResult.outputs.length > 0;
 

@@ -39,11 +39,16 @@ interface OrderColumn { name: string; desc: boolean; nullsFirst: boolean }
 
 const lower = (s: string) => s.toLowerCase();
 
+/** The validFrom column of a temporal entity, or none. */
+function validFromColumns(entity: EntityDef | undefined): string[] {
+  return Object.entries(entity?.elements ?? {}).filter(([, el]) => el['@cds.valid.from']).map(([name]) => name);
+}
+
 /** Primary key columns in table order; a managed association key becomes its foreign key columns. */
 export function keyColumns(entity: EntityDef | undefined): string[] {
   const elements = Object.entries(entity?.elements ?? {});
   // a temporal table's primary key starts with validFrom, which the model does not mark as key
-  const out: string[] = elements.filter(([, el]) => el['@cds.valid.from']).map(([name]) => name);
+  const out: string[] = validFromColumns(entity);
   for (const [name, el] of elements) {
     if (!el.key) continue;
     if (el.isAssociation) { for (const fk of el.keys ?? []) { const col = `${name}_${fk.ref.join('_')}`; if (!out.includes(col)) out.push(col); } }
@@ -184,6 +189,11 @@ export function unindexedReason(entityName: string, select: Select, entity: Enti
   if ((entity?.query || entity?.projection) && shape.narrowing.size === 0) {
     return 'this entity set is a view and needs an eq $filter on an indexed field';
   }
+  // No index holds the time filter of a temporal entity, and many rows share one validFrom.
+  const validFrom = new Set(validFromColumns(entity).map(lower));
+  if (validFrom.size && ![...shape.narrowing].some(c => !validFrom.has(c))) {
+    return 'this entity set is temporal and lists only rows valid now. Read a row by key, which fetches it when missing or expired, or use an eq $filter on an indexed field other than validFrom';
+  }
 
   const counted = select.count === true || (select.columns?.some(c => c.func === 'count') ?? false);
   if (counted && !select.where?.length) return '$count needs a $filter on an indexed field';
@@ -202,7 +212,8 @@ export function unindexedReason(entityName: string, select: Select, entity: Enti
 
 /** The fields a filter may start with on `entityName`; named in the refusal. */
 export function filterableFields(entityName: string, entity: EntityDef | undefined): string[] {
-  const firsts = indexColumnLists(entityName, entity).map(l => l[0]);
+  const validFrom = new Set(validFromColumns(entity).map(lower));
+  const firsts = indexColumnLists(entityName, entity).map(l => l[0]).filter(c => !validFrom.has(c));
   return [...new Set(firsts)];
 }
 

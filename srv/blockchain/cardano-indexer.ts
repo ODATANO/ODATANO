@@ -2302,7 +2302,7 @@ export class CardanoIndexer {
     // The build talks to the backend: nothing is written before it returns.
     const protocolParams = await this.fetchProtocolParameters(tx);
     const txbuildResult = await buildFn(buildreq, protocolParams.row);
-    const buildResult = mapBuildResult(txbuildResult, this.client.max_age_ms);
+    const buildResult = mapBuildResult(txbuildResult, this.client.max_age_ms, this.client.network);
 
     await this.storeProtocolParameters(tx, protocolParams);
 

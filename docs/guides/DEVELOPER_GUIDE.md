@@ -77,7 +77,9 @@ Four things to know before touching the model:
 
 - **Temporal entities** carry `validFrom` and `validTo` and expire after `INDEX_TTL_MS`:
   NetworkInformation, Pools, Dreps, Assets, Accounts, Addresses, AddressAssets, AddressUTxOs, UTxOAssets and
-  TransactionBuilds. The other entities have neither field.
+  TransactionBuilds. A build expires with its transaction, and not before `INDEX_TTL_MS`. The other entities
+  have neither field. A read lists only the rows valid now; no index holds that filter, so the read guard
+  wants an `eq` filter on a guarded temporal set.
 - **Input and output rows are keyed by `txSeq`**, the chain position of their transaction
   (`slot * 65536 + txIndex`), not by its hash.
 - **`TransactionInputAssets` is a view.** An input has stored copies in `TransactionInputAssetCopies`, or a

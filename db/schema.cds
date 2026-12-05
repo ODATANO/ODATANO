@@ -1712,7 +1712,7 @@ entity TransactionBuilds : temporal {
         hasOutputs     : Boolean;
 
         @title      : 'Was Submitted'
-        @description: 'Indicates if the build was submitted'
+        @description: 'True once a submission of this build is recorded; that submission may have failed, its status has the outcome'
         wasSubmitted   : Boolean;
 
         @title      : 'Script Hash'

@@ -36,14 +36,14 @@ type ErrorFields = { status?: unknown; statusCode?: unknown; code?: unknown; mes
 
 // Rewrites a cancelled statement in place, so a generic read answers 503 instead of 500.
 // `$sanitize: false` keeps code and message in production, where CAP replaces a 5xx body.
-export function rewriteQueryTimeout(err: unknown): void {
+export function rewriteQueryTimeout(err: unknown, target?: string): void {
   const mapped = queryTimeoutError(err);
   if (!mapped || !(err instanceof Error)) return;
   const fields = err as unknown as ErrorFields;
   fields.status = mapped.statusCode;
   fields.statusCode = mapped.statusCode;
   fields.code = mapped.code;
-  fields.message = `[${mapped.code}] ${mapped.message}`;
+  fields.message = `[${mapped.code}] ${target ? `${target}: ` : ''}${mapped.message}`;
   fields.$sanitize = false;
 }
 
@@ -58,6 +58,15 @@ export function limitApiReads(srv: ServiceHooks): void {
     if (!context?.http) return;
     markLimited(context);
     markLimited(req);
+  }));
+  // The error hook sees no request, so a read names its entity set here, as an own handler does.
+  srv.prepend(() => srv.on('READ', '*', async (req, next) => {
+    try {
+      return await next();
+    } catch (err) {
+      rewriteQueryTimeout(err, req.target?.name);
+      throw err;
+    }
   }));
   srv.on('error', (err: Error) => rewriteQueryTimeout(err));
 }

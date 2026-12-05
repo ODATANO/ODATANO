@@ -127,6 +127,9 @@ describe('reads that pass', () => {
     '/TransactionInputAssets?$filter=input_txSeq eq 5',
     '/TransactionInputAssets?$filter=input_txSeq eq 5 and input_inputIndex eq 0&$orderby=unit',
     '/TransactionInputs(txSeq=5,inputIndex=0)/assets',
+    "/Assets('ab')",
+    "/Assets?$filter=unit eq 'ab'",
+    "/Assets?$filter=unit eq 'ab' and validFrom ge 2025-01-01T00:00:00Z&$orderby=validFrom desc",
     '/Blocks/$count?$filter=slot ge 0',
     '/PoolEpochSnapshots?$filter=epoch eq 316&$orderby=liveStake desc&$count=true',
     '/AccountEpochSnapshots?$filter=stakeAddress eq \'stake_test1x\'&$orderby=epoch desc',
@@ -148,6 +151,13 @@ describe('reads that would scan the table', () => {
     ['/TransactionInputAssets?$filter=input_txSeq ge 5&$top=1', 'is a view and needs an eq $filter'],
     ['/TransactionInputAssets?$orderby=input_txSeq desc&$top=1', 'is a view and needs an eq $filter'],
     ["/TransactionInputAssets?$filter=unit eq 'ab'", 'unit is not indexed'],
+    // temporal: the time filter is in no index, so the walk may pass every row before one is valid now
+    ['/Assets?$top=1', 'is temporal and lists only rows valid now'],
+    ["/Assets?$filter=unit ge 'ab'&$top=1", 'is temporal and lists only rows valid now'],
+    ['/Assets?$orderby=unit&$top=1', 'is temporal and lists only rows valid now'],
+    // every bare catalogue row carries the same validFrom
+    ['/Assets?$filter=validFrom eq 1970-01-01T00:00:00Z', 'other than validFrom'],
+    ["/Assets?$filter=policyId eq 'ab'", 'policyid is not indexed'],
     ['/Transactions?$count=true', '$count needs a $filter'],
     ['/Transactions/$count', '$count needs a $filter'],
     ['/Transactions?$filter=fees gt 0', 'fees is not indexed'],
@@ -194,6 +204,11 @@ describe('guardLargeReads', () => {
       expect(err).toMatchObject({ statusCode: 400, code: ERROR_CODES.QUERY_NOT_INDEXED });
       expect((err as Error).message).toContain('indexed: id, tx_hash');
     }
+  });
+
+  it('points a temporal set to the read by key and names no validFrom', () => {
+    const guard = register();
+    expect(() => guard(reqFor('/Assets?$top=1', 'Assets'))).toThrow(/Read a row by key, which fetches it.*\(indexed: unit\)$/);
   });
 
   it('passes an indexed read and an unguarded entity', () => {
