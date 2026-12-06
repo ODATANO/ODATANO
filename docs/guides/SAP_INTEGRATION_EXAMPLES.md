@@ -1,6 +1,6 @@
 # SAP Integration Examples
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 How SAP systems use the ODATANO services: BTP deployment, SAP Build Process Automation, the wallet viewer
 app and ABAP.

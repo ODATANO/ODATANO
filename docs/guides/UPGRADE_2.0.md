@@ -1,6 +1,6 @@
 # Upgrading from 1.x to 2.0
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 What a 1.x deployment and its API clients have to change for 2.0. The new features of 2.0 (chain
 crawler, wallet worker, agent grants, another ODATANO as backend) are off until configured and are

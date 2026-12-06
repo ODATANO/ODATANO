@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.0] - CAP 10, chain crawler, wallet worker, agent grants
+
+The 2.0 release. The code is that of v2.0.0-rc.66, and the schema and `$metadata` are unchanged. The
+entries for v2.0.0-rc.1 to rc.66 below list every change since v1.11.0. [Upgrading to
+2.0](docs/guides/UPGRADE_2.0.md) names what a 1.x deployment and its clients change.
+
+### Changed
+
+- The image tag `latest` carries 2.0.0. Release candidates never moved it.
+
+### Documentation
+
+- The version headers of the guides say v2.0.0.
+- Developer Guide: what the image smoke test checks.
+
+### Internal
+
+- The image smoke test fails when the image holds `@sap/cds-dk`, `tar` or `better-sqlite3`. `@sap/cds-dk`
+  is an optional peer of `@cap-js/postgres`, and the Dockerfile removes it before it installs the adapters.
+
 ## [v2.0.0-rc.66] - temporal tables read by index, $metadata in a test
 
 No schema change and no change to `$metadata`. The dependency ranges of the package are unchanged.

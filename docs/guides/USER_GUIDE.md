@@ -1,6 +1,6 @@
 # ODATANO User Guide
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 How to call the ODATANO services: reading chain data, building, signing and submitting transactions, and
 the optional crawler, wallet worker and agent grants.

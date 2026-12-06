@@ -1,6 +1,6 @@
 # Backend Configuration Guide
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 ## Architecture Overview
 

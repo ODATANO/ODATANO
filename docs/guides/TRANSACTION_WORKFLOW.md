@@ -1,6 +1,6 @@
 # Transaction Workflow Guide
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 How to build, sign and submit a Cardano transaction through the ODATANO API.
 

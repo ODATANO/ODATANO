@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `node scripts/smoke-image.mjs <image>`: starts the image, probes it and leaves nothing behind.
-// Passes when it answers, asks for credentials, refuses every development user, reaches its database
-// on one SQLite connection, keeps the code of a 5xx and comes back after a restart on the same volume.
+// Passes when it answers, asks for credentials, refuses every development user, reaches its database on one
+// SQLite connection, keeps the code of a 5xx, holds no development tool and comes back after a restart.
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -48,6 +48,28 @@ const fail = (what) => { console.error('FAIL ' + what); process.exit(1); };
 })().catch((err) => fail(err.message));
 `;
 const BLOCKS = '/odata/v4/cardano/Blocks?$top=1';
+
+// Development tools the image must not hold. @sap/cds-dk is an optional peer of @cap-js/postgres and brings tar.
+const DEVELOPMENT_PACKAGES = ['@sap/cds-dk', 'tar', 'better-sqlite3'];
+// Prints the folder of every installed copy of the packages named as arguments, bundled copies included.
+const PACKAGE_COPIES = `
+const fs = require('fs');
+const path = require('path');
+const wanted = new Set(process.argv.slice(1));
+const found = [];
+const folders = (modules) => fs.existsSync(modules) ? fs.readdirSync(modules).filter((n) => !n.startsWith('.'))
+  .flatMap((n) => n.startsWith('@') ? fs.readdirSync(path.join(modules, n)).map((m) => path.join(modules, n, m)) : [path.join(modules, n)]) : [];
+const walk = (modules) => {
+  for (const folder of folders(modules)) {
+    let name;
+    try { name = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')).name; } catch { continue; }
+    if (wanted.has(name)) found.push(folder);
+    walk(path.join(folder, 'node_modules'));
+  }
+};
+walk('/app/node_modules');
+console.log(found.join('\\n'));
+`;
 
 const started = [];
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -99,6 +121,11 @@ function keepsOneSqliteWriter(name) {
   }
 }
 
+function holdsNoDevelopmentTools(name) {
+  const found = docker('exec', name, 'node', '-e', PACKAGE_COPIES, ...DEVELOPMENT_PACKAGES);
+  if (found) fail(`the image holds development tools: ${found.split('\n').join(', ')}`);
+}
+
 // In production CAP replaces the body of a 5xx that does not opt out. The image has no HSM,
 // so an HSM action answers 503 without any network call.
 async function keepsErrorCodes(url, label) {
@@ -130,6 +157,8 @@ try {
   await probe(main.url(), 'first start');
   keepsOneSqliteWriter(main.name);
   ok('SQLite runs on one connection: a second transaction waits for the first');
+  holdsNoDevelopmentTools(main.name);
+  ok(`no development tool in the image: ${DEVELOPMENT_PACKAGES.join(', ')}`);
   docker('restart', main.name);
   await probe(main.url(), 'restart on the same volume');
 

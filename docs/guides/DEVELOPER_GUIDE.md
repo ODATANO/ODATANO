@@ -1,6 +1,6 @@
 # ODATANO Developer Guide
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 How the code is laid out, how the plugin starts, and which patterns a change has to follow. What the
 services do for a client is in the [User Guide](USER_GUIDE.md).
@@ -297,7 +297,7 @@ temp folder and image, also when it fails.
 | 3 | typecheck, lint, `npm audit` of the production dependencies, the audits of the whole development tree, `app/router` and `app/wallet`, `npm pack --dry-run`, and `scripts/smoke-consumer.mjs` (the tarball in an empty CAP project, also under `NODE_ENV=production`) |
 | 3b | `scripts/check-login-package.mjs`: the range, the lockfile and the installed copy of `@odatano/cap-auth` read `trustProxy` |
 | 4 | `scripts/build/verify-btp-module.mjs`: the BTP module built as `mta.yaml` does, installed, every service implementation loaded as JavaScript, and audited |
-| 5 | Where docker runs: the image is built and passes `scripts/smoke-image.mjs` (logins, the one SQLite writer, a restart, development users refused) |
+| 5 | Where docker runs: the image is built and passes `scripts/smoke-image.mjs` (logins, the one SQLite writer, a restart, development users refused, no `@sap/cds-dk`, `tar` or `better-sqlite3` in the image) |
 
 `.github/workflows/release.yml` runs the same gates on a tag, checks that the tag names the version, and pushes the
 image it tested. Typecheck and lint are part of the Tests run. For the test suite it

@@ -1,6 +1,6 @@
 # Indexing
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 ODATANO stores chain data in its database in two ways:
 

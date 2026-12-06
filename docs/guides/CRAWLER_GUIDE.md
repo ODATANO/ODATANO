@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.0.0-rc.x
+**Version:** v2.0.0
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
