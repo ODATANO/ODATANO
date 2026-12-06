@@ -78,8 +78,10 @@ Four things to know before touching the model:
 - **Temporal entities** carry `validFrom` and `validTo` and expire after `INDEX_TTL_MS`:
   NetworkInformation, Pools, Dreps, Assets, Accounts, Addresses, AddressAssets, AddressUTxOs, UTxOAssets and
   TransactionBuilds. A build expires with its transaction, and not before `INDEX_TTL_MS`. The other entities
-  have neither field. A read lists only the rows valid now; no index holds that filter, so the read guard
-  wants an `eq` filter on a guarded temporal set.
+  have neither field. A read lists only the rows valid now, and expired rows stay in the table. The primary
+  key starts with `validFrom`, so every temporal table has an index on its business key
+  (`srv/utils/db-indexes.ts`). A table that clients may list without a key filter also has one on `validTo`.
+  Assets has none, and the read guard wants an `eq` filter there.
 - **Input and output rows are keyed by `txSeq`**, the chain position of their transaction
   (`slot * 65536 + txIndex`), not by its hash.
 - **`TransactionInputAssets` is a view.** An input has stored copies in `TransactionInputAssetCopies`, or a
@@ -634,6 +636,9 @@ The body of an error carries the `ODATANO_*` code in `error.code`.
 - `npm run test:unit` needs no network.
 - `npm test` runs everything. The pretest creates `db.sqlite` new.
 - The test setup makes a request without credentials privileged, so a test needs no login.
+- `test/unit/odata-metadata.test.ts` compares the `$metadata` of all seven services with the files in
+  `test/unit/__snapshots__/metadata/`. A change to the model, an annotation or the CDS compiler shows there
+  as a diff. After an intended change, run the test with `-u` and commit the files.
 
 An integration test starts the server with `cds.test` and replaces the app context:
 

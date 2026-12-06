@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://sap.github.io/odata-vocabularies/vocabularies/Common.xml">
+    <edmx:Include Alias="Common" Namespace="com.sap.vocabularies.Common.v1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Alias="Core" Namespace="Org.OData.Core.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Validation.V1.xml">
+    <edmx:Include Alias="Validation" Namespace="Org.OData.Validation.V1"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="CardanoBackendService" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <Annotation Term="Core.Links">
+        <Collection>
+          <Record>
+            <PropertyValue Property="rel" String="author"/>
+            <PropertyValue Property="href" String="https://cap.cloud.sap"/>
+          </Record>
+        </Collection>
+      </Annotation>
+      <EntityContainer Name="EntityContainer">
+        <ActionImport Name="GetTransaction" Action="CardanoBackendService.GetTransaction"/>
+        <ActionImport Name="GetTransactionsBatch" Action="CardanoBackendService.GetTransactionsBatch"/>
+        <ActionImport Name="GetTransactionMetadata" Action="CardanoBackendService.GetTransactionMetadata"/>
+        <ActionImport Name="GetBlock" Action="CardanoBackendService.GetBlock"/>
+        <ActionImport Name="GetBlockByHeight" Action="CardanoBackendService.GetBlockByHeight"/>
+        <ActionImport Name="GetNextBlocks" Action="CardanoBackendService.GetNextBlocks"/>
+        <ActionImport Name="GetBlockTransactions" Action="CardanoBackendService.GetBlockTransactions"/>
+        <ActionImport Name="GetLatestBlock" Action="CardanoBackendService.GetLatestBlock"/>
+        <ActionImport Name="GetCurrentSlot" Action="CardanoBackendService.GetCurrentSlot"/>
+        <ActionImport Name="GetEpoch" Action="CardanoBackendService.GetEpoch"/>
+        <ActionImport Name="GetLatestEpoch" Action="CardanoBackendService.GetLatestEpoch"/>
+        <ActionImport Name="GetAddress" Action="CardanoBackendService.GetAddress"/>
+        <ActionImport Name="GetAddressUtxos" Action="CardanoBackendService.GetAddressUtxos"/>
+        <ActionImport Name="GetAddressTransactions" Action="CardanoBackendService.GetAddressTransactions"/>
+        <ActionImport Name="GetAddressTransactionHashes" Action="CardanoBackendService.GetAddressTransactionHashes"/>
+        <ActionImport Name="GetCredentialUtxos" Action="CardanoBackendService.GetCredentialUtxos"/>
+        <ActionImport Name="IsUtxoUnspent" Action="CardanoBackendService.IsUtxoUnspent"/>
+        <ActionImport Name="GetUnspentOutputs" Action="CardanoBackendService.GetUnspentOutputs"/>
+        <ActionImport Name="GetAccount" Action="CardanoBackendService.GetAccount"/>
+        <ActionImport Name="IsRewardAccountRegistered" Action="CardanoBackendService.IsRewardAccountRegistered"/>
+        <ActionImport Name="GetPool" Action="CardanoBackendService.GetPool"/>
+        <ActionImport Name="GetPoolIds" Action="CardanoBackendService.GetPoolIds"/>
+        <ActionImport Name="GetPools" Action="CardanoBackendService.GetPools"/>
+        <ActionImport Name="GetDrep" Action="CardanoBackendService.GetDrep"/>
+        <ActionImport Name="GetDrepIds" Action="CardanoBackendService.GetDrepIds"/>
+        <ActionImport Name="GetDreps" Action="CardanoBackendService.GetDreps"/>
+        <ActionImport Name="GetAssetInfo" Action="CardanoBackendService.GetAssetInfo"/>
+        <ActionImport Name="GetAssetHistory" Action="CardanoBackendService.GetAssetHistory"/>
+        <ActionImport Name="GetNetworkInformation" Action="CardanoBackendService.GetNetworkInformation"/>
+        <ActionImport Name="GetProtocolParameters" Action="CardanoBackendService.GetProtocolParameters"/>
+        <ActionImport Name="EvaluateTransaction" Action="CardanoBackendService.EvaluateTransaction"/>
+        <ActionImport Name="SubmitTransaction" Action="CardanoBackendService.SubmitTransaction"/>
+      </EntityContainer>
+      <Action Name="GetTransaction" IsBound="false">
+        <Parameter Name="hash" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetTransactionsBatch" IsBound="false">
+        <Parameter Name="hashes" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetTransactionMetadata" IsBound="false">
+        <Parameter Name="hash" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetBlock" IsBound="false">
+        <Parameter Name="hash" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetBlockByHeight" IsBound="false">
+        <Parameter Name="height" Type="Edm.Int64"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetNextBlocks" IsBound="false">
+        <Parameter Name="afterHash" Type="Edm.String"/>
+        <Parameter Name="count" Type="Edm.Int32"/>
+        <Parameter Name="afterHeight" Type="Edm.Int64"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetBlockTransactions" IsBound="false">
+        <Parameter Name="blockHash" Type="Edm.String"/>
+        <Parameter Name="txCount" Type="Edm.Int32"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetLatestBlock" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetCurrentSlot" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetEpoch" IsBound="false">
+        <Parameter Name="epoch" Type="Edm.Int32"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetLatestEpoch" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAddress" IsBound="false">
+        <Parameter Name="address" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAddressUtxos" IsBound="false">
+        <Parameter Name="address" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAddressTransactions" IsBound="false">
+        <Parameter Name="address" Type="Edm.String"/>
+        <Parameter Name="limit" Type="Edm.Int32"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAddressTransactionHashes" IsBound="false">
+        <Parameter Name="address" Type="Edm.String"/>
+        <Parameter Name="limit" Type="Edm.Int32"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetCredentialUtxos" IsBound="false">
+        <Parameter Name="credential" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="IsUtxoUnspent" IsBound="false">
+        <Parameter Name="txHash" Type="Edm.String"/>
+        <Parameter Name="outputIndex" Type="Edm.Int32"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetUnspentOutputs" IsBound="false">
+        <Parameter Name="refs" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAccount" IsBound="false">
+        <Parameter Name="stakeAddress" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="IsRewardAccountRegistered" IsBound="false">
+        <Parameter Name="stakeAddress" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetPool" IsBound="false">
+        <Parameter Name="poolId" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetPoolIds" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetPools" IsBound="false">
+        <Parameter Name="ids" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetDrep" IsBound="false">
+        <Parameter Name="drepId" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetDrepIds" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetDreps" IsBound="false">
+        <Parameter Name="ids" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAssetInfo" IsBound="false">
+        <Parameter Name="unit" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetAssetHistory" IsBound="false">
+        <Parameter Name="unit" Type="Edm.String"/>
+        <Parameter Name="limit" Type="Edm.Int32"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetNetworkInformation" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="GetProtocolParameters" IsBound="false">
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="EvaluateTransaction" IsBound="false">
+        <Parameter Name="cbor" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Action Name="SubmitTransaction" IsBound="false">
+        <Parameter Name="cbor" Type="Edm.String"/>
+        <ReturnType Type="Edm.String"/>
+      </Action>
+      <Annotations Target="CardanoBackendService.GetBlockByHeight()/height">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetNextBlocks()/count">
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="500"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetNextBlocks()/afterHeight">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetBlockTransactions()/txCount">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetEpoch()/epoch">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetAddressTransactions()/limit">
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="100"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetAddressTransactionHashes()/limit">
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="100"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.IsUtxoUnspent()/outputIndex">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.IsRewardAccountRegistered()">
+        <Annotation Term="Core.Description" String="Whether the stake address is registered, as this instance decides: true, false, or null when no source can tell."/>
+      </Annotations>
+      <Annotations Target="CardanoBackendService.GetAssetHistory()/limit">
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="100"/>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

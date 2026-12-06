@@ -1,0 +1,1095 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Capabilities.V1.xml">
+    <edmx:Include Alias="Capabilities" Namespace="Org.OData.Capabilities.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://sap.github.io/odata-vocabularies/vocabularies/Common.xml">
+    <edmx:Include Alias="Common" Namespace="com.sap.vocabularies.Common.v1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Alias="Core" Namespace="Org.OData.Core.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Validation.V1.xml">
+    <edmx:Include Alias="Validation" Namespace="Org.OData.Validation.V1"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="CardanoIndexerService" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <Annotation Term="Core.Links">
+        <Collection>
+          <Record>
+            <PropertyValue Property="rel" String="author"/>
+            <PropertyValue Property="href" String="https://cap.cloud.sap"/>
+          </Record>
+        </Collection>
+      </Annotation>
+      <EntityContainer Name="EntityContainer">
+        <EntitySet Name="SyncState" EntityType="CardanoIndexerService.SyncState"/>
+        <EntitySet Name="ReorgLog" EntityType="CardanoIndexerService.ReorgLog"/>
+        <FunctionImport Name="getStatus" Function="CardanoIndexerService.getStatus"/>
+        <FunctionImport Name="getLiveness" Function="CardanoIndexerService.getLiveness"/>
+        <FunctionImport Name="getReadiness" Function="CardanoIndexerService.getReadiness"/>
+        <ActionImport Name="pauseCrawler" Action="CardanoIndexerService.pauseCrawler"/>
+        <ActionImport Name="resumeCrawler" Action="CardanoIndexerService.resumeCrawler"/>
+        <ActionImport Name="importUtxoSet" Action="CardanoIndexerService.importUtxoSet"/>
+        <ActionImport Name="backfillCertificates" Action="CardanoIndexerService.backfillCertificates"/>
+        <ActionImport Name="backfillTransactions" Action="CardanoIndexerService.backfillTransactions"/>
+        <ActionImport Name="backfillPaymentCredentials" Action="CardanoIndexerService.backfillPaymentCredentials"/>
+        <ActionImport Name="backfillOutputDatums" Action="CardanoIndexerService.backfillOutputDatums"/>
+        <ActionImport Name="backfillMetadataPositions" Action="CardanoIndexerService.backfillMetadataPositions"/>
+        <ActionImport Name="backfillAssetSlices" Action="CardanoIndexerService.backfillAssetSlices"/>
+        <ActionImport Name="recheckFailedSubmits" Action="CardanoIndexerService.recheckFailedSubmits"/>
+        <ActionImport Name="backfillEpochs" Action="CardanoIndexerService.backfillEpochs"/>
+        <ActionImport Name="pruneInputAssetCopies" Action="CardanoIndexerService.pruneInputAssetCopies"/>
+        <ActionImport Name="restoreInputAssetCopies" Action="CardanoIndexerService.restoreInputAssetCopies"/>
+        <ActionImport Name="cancelMaintenance" Action="CardanoIndexerService.cancelMaintenance"/>
+        <ActionImport Name="backfillAssetDecimals" Action="CardanoIndexerService.backfillAssetDecimals"/>
+        <ActionImport Name="backfillAssetRegistry" Action="CardanoIndexerService.backfillAssetRegistry"/>
+        <ActionImport Name="importEpochData" Action="CardanoIndexerService.importEpochData"/>
+      </EntityContainer>
+      <EntityType Name="SyncState">
+        <Key>
+          <PropertyRef Name="ID"/>
+        </Key>
+        <Property Name="ID" Type="Edm.String" MaxLength="10" Nullable="false" DefaultValue="SINGLETON"/>
+        <Property Name="network" Type="Edm.String" MaxLength="10"/>
+        <Property Name="startSlot" Type="Edm.Int64"/>
+        <Property Name="startBlockHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="lastSlot" Type="Edm.Int64" DefaultValue="0"/>
+        <Property Name="lastBlockHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="lastHeight" Type="Edm.Int64" DefaultValue="0"/>
+        <Property Name="lastIndexedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="tipSlot" Type="Edm.Int64"/>
+        <Property Name="tipHeight" Type="Edm.Int64"/>
+        <Property Name="syncStatus" Type="Edm.String" MaxLength="12" DefaultValue="stopped"/>
+        <Property Name="lastError" Type="Edm.String" MaxLength="500"/>
+        <Property Name="lastErrorAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="consecutiveErrors" Type="Edm.Int32" DefaultValue="0"/>
+        <Property Name="desiredRunning" Type="Edm.Boolean" DefaultValue="true"/>
+        <Property Name="leaseOwner" Type="Edm.String" MaxLength="128"/>
+        <Property Name="utxoSetStatus" Type="Edm.String" MaxLength="20" DefaultValue="none"/>
+        <Property Name="utxoAnchorSlot" Type="Edm.Int64"/>
+        <Property Name="utxoAnchorHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="utxoSetImportedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="utxoAppliedSlot" Type="Edm.Int64"/>
+        <Property Name="utxoSetLovelace" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="assetSupplyHeight" Type="Edm.Int64"/>
+        <Property Name="utxoSetError" Type="Edm.String" MaxLength="500"/>
+        <Property Name="leaseUntil" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="nodeBehindSince" Type="Edm.DateTimeOffset" Precision="7"/>
+      </EntityType>
+      <EntityType Name="ReorgLog">
+        <Key>
+          <PropertyRef Name="ID"/>
+        </Key>
+        <Property Name="ID" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="detectedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="forkSlot" Type="Edm.Int64"/>
+        <Property Name="forkHeight" Type="Edm.Int64"/>
+        <Property Name="oldTipHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="newTipHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="blocksRolledBack" Type="Edm.Int32"/>
+        <Property Name="status" Type="Edm.String" MaxLength="12"/>
+      </EntityType>
+      <ComplexType Name="CrawlerStatus">
+        <Property Name="running" Type="Edm.Boolean"/>
+        <Property Name="syncStatus" Type="Edm.String"/>
+        <Property Name="source" Type="Edm.String"/>
+        <Property Name="lastSlot" Type="Edm.String"/>
+        <Property Name="lastHeight" Type="Edm.String"/>
+        <Property Name="tipHeight" Type="Edm.String"/>
+        <Property Name="syncProgress" Type="Edm.String"/>
+        <Property Name="consecutiveErrors" Type="Edm.Int32"/>
+        <Property Name="lastIndexedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="stalled" Type="Edm.Boolean"/>
+        <Property Name="nodeBehindSince" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="utxoSet" Type="CardanoIndexerService.UtxoSetStatus"/>
+        <Property Name="certificateBackfill" Type="CardanoIndexerService.CertificateBackfillStatus"/>
+        <Property Name="transactionBackfill" Type="CardanoIndexerService.TransactionBackfillStatus"/>
+        <Property Name="credentialBackfill" Type="CardanoIndexerService.CredentialBackfillStatus"/>
+        <Property Name="decimalsBackfill" Type="CardanoIndexerService.DecimalsBackfillStatus"/>
+        <Property Name="registryBackfill" Type="CardanoIndexerService.RegistryBackfillStatus"/>
+        <Property Name="epochDataImport" Type="CardanoIndexerService.EpochDataImportStatus"/>
+        <Property Name="datumBackfill" Type="CardanoIndexerService.DatumBackfillStatus"/>
+        <Property Name="metadataBackfill" Type="CardanoIndexerService.MetadataBackfillStatus"/>
+        <Property Name="sliceBackfill" Type="CardanoIndexerService.AssetSliceBackfillStatus"/>
+        <Property Name="epochBackfill" Type="CardanoIndexerService.EpochBackfillStatus"/>
+        <Property Name="failedRecheck" Type="CardanoIndexerService.FailedRecheckStatus"/>
+        <Property Name="copyPrune" Type="CardanoIndexerService.InputCopyPruneStatus"/>
+        <Property Name="copyRestore" Type="CardanoIndexerService.InputCopyRestoreStatus"/>
+        <Property Name="epochSnapshots" Type="CardanoIndexerService.EpochSnapshotStatus"/>
+      </ComplexType>
+      <ComplexType Name="UtxoSetStatus">
+        <Property Name="enabled" Type="Edm.Boolean"/>
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="anchorSlot" Type="Edm.String"/>
+        <Property Name="anchorHash" Type="Edm.String"/>
+        <Property Name="importedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="CertificateBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="fromSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="atSlot" Type="Edm.String"/>
+        <Property Name="blocks" Type="Edm.Int64"/>
+        <Property Name="transactions" Type="Edm.Int64"/>
+        <Property Name="certificates" Type="Edm.Int64"/>
+        <Property Name="withdrawals" Type="Edm.Int64"/>
+        <Property Name="removed" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="TransactionBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="fromSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="atSlot" Type="Edm.String"/>
+        <Property Name="blocks" Type="Edm.Int64"/>
+        <Property Name="transactions" Type="Edm.Int64"/>
+        <Property Name="inputs" Type="Edm.Int64"/>
+        <Property Name="outputs" Type="Edm.Int64"/>
+        <Property Name="redeemers" Type="Edm.Int64"/>
+        <Property Name="datums" Type="Edm.Int64"/>
+        <Property Name="rewritten" Type="Edm.Int64"/>
+        <Property Name="skipped" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="CredentialBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="table" Type="Edm.String"/>
+        <Property Name="outputs" Type="Edm.Int64"/>
+        <Property Name="inputs" Type="Edm.Int64"/>
+        <Property Name="ledgerUtxos" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="DecimalsBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="scanned" Type="Edm.Int64"/>
+        <Property Name="candidates" Type="Edm.Int64"/>
+        <Property Name="filled" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="RegistryBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="units" Type="Edm.Int64"/>
+        <Property Name="processed" Type="Edm.Int64"/>
+        <Property Name="filled" Type="Edm.Int64"/>
+        <Property Name="failed" Type="Edm.Int64"/>
+        <Property Name="absent" Type="Edm.Int64"/>
+        <Property Name="skipped" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="EpochDataImportStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="lines" Type="Edm.Int64"/>
+        <Property Name="parameters" Type="Edm.Int64"/>
+        <Property Name="stakeEpochs" Type="Edm.Int64"/>
+        <Property Name="pools" Type="Edm.Int64"/>
+        <Property Name="kept" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="DatumBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="scanned" Type="Edm.Int64"/>
+        <Property Name="candidates" Type="Edm.Int64"/>
+        <Property Name="transactions" Type="Edm.Int64"/>
+        <Property Name="missing" Type="Edm.Int64"/>
+        <Property Name="outputs" Type="Edm.Int64"/>
+        <Property Name="inputs" Type="Edm.Int64"/>
+        <Property Name="ledgerUtxos" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="MetadataBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="atSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="rows" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="AssetSliceBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="table" Type="Edm.String"/>
+        <Property Name="outputs" Type="Edm.Int64"/>
+        <Property Name="inputs" Type="Edm.Int64"/>
+        <Property Name="ledgerUtxos" Type="Edm.Int64"/>
+        <Property Name="ledgerAddresses" Type="Edm.Int64"/>
+        <Property Name="utxoSlices" Type="Edm.Int64"/>
+        <Property Name="addressSlices" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="EpochBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="atEpoch" Type="Edm.Int32"/>
+        <Property Name="toEpoch" Type="Edm.Int32"/>
+        <Property Name="updated" Type="Edm.Int32"/>
+        <Property Name="created" Type="Edm.Int32"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="FailedRecheckStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="submissions" Type="Edm.Int32"/>
+        <Property Name="requests" Type="Edm.Int32"/>
+        <Property Name="jobs" Type="Edm.Int32"/>
+        <Property Name="restored" Type="Edm.Int32"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="InputCopyPruneStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="atSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="referenced" Type="Edm.Int64"/>
+        <Property Name="kept" Type="Edm.Int64"/>
+        <Property Name="deleted" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="InputCopyRestoreStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="atSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="restored" Type="Edm.Int64"/>
+        <Property Name="rows" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="EpochSnapshotStatus">
+        <Property Name="enabled" Type="Edm.Boolean"/>
+        <Property Name="source" Type="Edm.String"/>
+        <Property Name="lastEpoch" Type="Edm.Int32"/>
+        <Property Name="lastSource" Type="Edm.String"/>
+        <Property Name="lastSlot" Type="Edm.String"/>
+        <Property Name="accounts" Type="Edm.Boolean"/>
+        <Property Name="lastAccountEpoch" Type="Edm.Int32"/>
+        <Property Name="lastAccountCount" Type="Edm.Int32"/>
+      </ComplexType>
+      <ComplexType Name="BackfillResult">
+        <Property Name="accepted" Type="Edm.Boolean"/>
+        <Property Name="message" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="CertificateBackfillResult">
+        <Property Name="accepted" Type="Edm.Boolean"/>
+        <Property Name="fromSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="message" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="UtxoSetImportResult">
+        <Property Name="accepted" Type="Edm.Boolean"/>
+        <Property Name="anchorSlot" Type="Edm.String"/>
+        <Property Name="anchorHash" Type="Edm.String"/>
+        <Property Name="message" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="Liveness">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="timestamp" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="uptime" Type="Edm.Int32"/>
+        <Property Name="version" Type="Edm.String"/>
+        <Property Name="network" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="Readiness">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="timestamp" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="context" Type="Edm.Boolean"/>
+        <Property Name="database" Type="Edm.Boolean"/>
+        <Property Name="hsm" Type="Edm.Boolean"/>
+      </ComplexType>
+      <TypeDefinition Name="MaintenanceRun" UnderlyingType="Edm.String"/>
+      <Function Name="getStatus" IsBound="false" IsComposable="false">
+        <ReturnType Type="CardanoIndexerService.CrawlerStatus"/>
+      </Function>
+      <Function Name="getLiveness" IsBound="false" IsComposable="false">
+        <ReturnType Type="CardanoIndexerService.Liveness"/>
+      </Function>
+      <Function Name="getReadiness" IsBound="false" IsComposable="false">
+        <ReturnType Type="CardanoIndexerService.Readiness"/>
+      </Function>
+      <Action Name="pauseCrawler" IsBound="false">
+        <ReturnType Type="Edm.Boolean"/>
+      </Action>
+      <Action Name="resumeCrawler" IsBound="false">
+        <ReturnType Type="Edm.Boolean"/>
+      </Action>
+      <Action Name="importUtxoSet" IsBound="false">
+        <Parameter Name="source" Type="Edm.String" MaxLength="12"/>
+        <Parameter Name="filePath" Type="Edm.String"/>
+        <Parameter Name="anchorSlot" Type="Edm.Int64"/>
+        <Parameter Name="anchorHash" Type="Edm.String"/>
+        <ReturnType Type="CardanoIndexerService.UtxoSetImportResult"/>
+      </Action>
+      <Action Name="backfillCertificates" IsBound="false">
+        <Parameter Name="fromSlot" Type="Edm.Int64"/>
+        <Parameter Name="toSlot" Type="Edm.Int64"/>
+        <ReturnType Type="CardanoIndexerService.CertificateBackfillResult"/>
+      </Action>
+      <Action Name="backfillTransactions" IsBound="false">
+        <Parameter Name="fromSlot" Type="Edm.Int64"/>
+        <Parameter Name="toSlot" Type="Edm.Int64"/>
+        <ReturnType Type="CardanoIndexerService.CertificateBackfillResult"/>
+      </Action>
+      <Action Name="backfillPaymentCredentials" IsBound="false">
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillOutputDatums" IsBound="false">
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillMetadataPositions" IsBound="false">
+        <Parameter Name="fromSlot" Type="Edm.Int64"/>
+        <Parameter Name="toSlot" Type="Edm.Int64"/>
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillAssetSlices" IsBound="false">
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="recheckFailedSubmits" IsBound="false">
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillEpochs" IsBound="false">
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="pruneInputAssetCopies" IsBound="false">
+        <Parameter Name="fromSlot" Type="Edm.Int64" Nullable="false"/>
+        <Parameter Name="toSlot" Type="Edm.Int64" Nullable="false"/>
+        <Parameter Name="slotWindow" Type="Edm.Int32"/>
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="restoreInputAssetCopies" IsBound="false">
+        <Parameter Name="fromSlot" Type="Edm.Int64" Nullable="false"/>
+        <Parameter Name="toSlot" Type="Edm.Int64" Nullable="false"/>
+        <Parameter Name="slotWindow" Type="Edm.Int32"/>
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="cancelMaintenance" IsBound="false">
+        <Parameter Name="run" Type="CardanoIndexerService.MaintenanceRun" Nullable="false"/>
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillAssetDecimals" IsBound="false">
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillAssetRegistry" IsBound="false">
+        <Parameter Name="source" Type="Edm.String" MaxLength="12"/>
+        <Parameter Name="path" Type="Edm.String"/>
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="importEpochData" IsBound="false">
+        <Parameter Name="path" Type="Edm.String" Nullable="false"/>
+        <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Annotations Target="CardanoIndexerService.SyncState">
+        <Annotation Term="Common.Label" String="Sync State"/>
+        <Annotation Term="Core.Description" String="Singleton crawl cursor: pre-sync progress, tip lag, status, errors"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.EntityContainer/SyncState">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/ID">
+        <Annotation Term="Common.Label" String="Cursor Id (Key)"/>
+        <Annotation Term="Core.Description" String="Singleton key, always the literal string SINGLETON"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/network">
+        <Annotation Term="Common.Label" String="Network"/>
+        <Annotation Term="Core.Description" String="The Cardano network this cursor tracks (mainnet | preprod | preview)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/startSlot">
+        <Annotation Term="Common.Label" String="Start Slot"/>
+        <Annotation Term="Core.Description" String="Absolute slot of the configured pre-sync origin (immutable once syncing starts)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/startBlockHash">
+        <Annotation Term="Common.Label" String="Start Block Hash"/>
+        <Annotation Term="Core.Description" String="Block hash of the configured pre-sync origin"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/lastSlot">
+        <Annotation Term="Common.Label" String="Last Slot"/>
+        <Annotation Term="Core.Description" String="Absolute slot of the last indexed block (resume point)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/lastBlockHash">
+        <Annotation Term="Common.Label" String="Last Block Hash"/>
+        <Annotation Term="Core.Description" String="Hash of the last indexed block, used for the reorg parent-hash check"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/lastHeight">
+        <Annotation Term="Common.Label" String="Last Height"/>
+        <Annotation Term="Core.Description" String="Block height of the last indexed block"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/lastIndexedAt">
+        <Annotation Term="Common.Label" String="Last Indexed At"/>
+        <Annotation Term="Core.Description" String="Wall-clock timestamp of the last successful block persist"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/tipSlot">
+        <Annotation Term="Common.Label" String="Tip Slot"/>
+        <Annotation Term="Core.Description" String="Latest known chain-tip slot, for lag/progress calculation"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/tipHeight">
+        <Annotation Term="Common.Label" String="Tip Height"/>
+        <Annotation Term="Core.Description" String="Latest known chain-tip height"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/syncStatus">
+        <Annotation Term="Common.Label" String="Sync Status"/>
+        <Annotation Term="Core.Description" String="Current crawler state (stopped | syncing | synced | error)"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="stopped"/>
+              <PropertyValue Property="Value" String="stopped"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="syncing"/>
+              <PropertyValue Property="Value" String="syncing"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="synced"/>
+              <PropertyValue Property="Value" String="synced"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="error"/>
+              <PropertyValue Property="Value" String="error"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/lastError">
+        <Annotation Term="Common.Label" String="Last Error"/>
+        <Annotation Term="Core.Description" String="Message of the most recent crawler error (null when healthy)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/lastErrorAt">
+        <Annotation Term="Common.Label" String="Last Error At"/>
+        <Annotation Term="Core.Description" String="Timestamp of the most recent crawler error"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/consecutiveErrors">
+        <Annotation Term="Common.Label" String="Consecutive Errors"/>
+        <Annotation Term="Core.Description" String="Count of back-to-back failures; trips the circuit breaker past its threshold"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/desiredRunning">
+        <Annotation Term="Common.Label" String="Crawler Desired Running State"/>
+        <Annotation Term="Core.Description" String="Cluster-wide operator intent. False fences every crawler instance before its next write."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/leaseOwner">
+        <Annotation Term="Common.Label" String="Crawler Lease Owner"/>
+        <Annotation Term="Core.Description" String="Opaque process identifier of the single crawler instance currently allowed to write"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoSetStatus">
+        <Annotation Term="Common.Label" String="UTxO Set Status"/>
+        <Annotation Term="Core.Description" String="Crawler-fed ledger state (crawler.utxoSet): none | importing | active | invalid"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoAnchorSlot">
+        <Annotation Term="Common.Label" String="UTxO Set Anchor Slot"/>
+        <Annotation Term="Core.Description" String="Absolute slot the imported UTxO set describes; blocks after it are applied to the ledger tables"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoAnchorHash">
+        <Annotation Term="Common.Label" String="UTxO Set Anchor Hash"/>
+        <Annotation Term="Core.Description" String="Block hash of the anchor point"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoSetImportedAt">
+        <Annotation Term="Common.Label" String="UTxO Set Imported At"/>
+        <Annotation Term="Core.Description" String="When the snapshot import completed"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoAppliedSlot">
+        <Annotation Term="Common.Label" String="UTxO Set Applied Slot"/>
+        <Annotation Term="Core.Description" String="Slot of the last block applied to the ledger tables; a cursor ahead of it means blocks were crawled without the set (mode off, invalidated) and the set is stale"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoSetLovelace">
+        <Annotation Term="Common.Label" String="UTxO Set Lovelace"/>
+        <Annotation Term="Core.Description" String="Sum of lovelace over the unspent LedgerUTxOs rows, kept by the import and every applied or rolled-back block; null until computed"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/assetSupplyHeight">
+        <Annotation Term="Common.Label" String="Asset Supply Height"/>
+        <Annotation Term="Core.Description" String="Block height up to which AssetSupply counts the AssetHistory rows; null until computed"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/utxoSetError">
+        <Annotation Term="Common.Label" String="UTxO Set Error"/>
+        <Annotation Term="Core.Description" String="Why the set is invalid (reorg past the anchor, failed import)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/leaseUntil">
+        <Annotation Term="Common.Label" String="Crawler Lease Expiry"/>
+        <Annotation Term="Core.Description" String="Lease deadline renewed by the active crawler; another instance may take over only after this time"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.SyncState/nodeBehindSince">
+        <Annotation Term="Common.Label" String="Node Behind Since"/>
+        <Annotation Term="Core.Description" String="Since when the node behind chain-sync is behind the cursor and its rollback was refused; null while it follows"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog">
+        <Annotation Term="Common.Label" String="Reorg Log"/>
+        <Annotation Term="Core.Description" String="Audit trail of chain rollbacks handled by the crawler"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.EntityContainer/ReorgLog">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/ID">
+        <Annotation Term="Common.Label" String="Reorg Id (Key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier of the reorg event"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/detectedAt">
+        <Annotation Term="Common.Label" String="Detected At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the rollback was detected"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/forkSlot">
+        <Annotation Term="Common.Label" String="Fork Slot"/>
+        <Annotation Term="Core.Description" String="Absolute slot of the common ancestor the chain rolled back to"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/forkHeight">
+        <Annotation Term="Common.Label" String="Fork Height"/>
+        <Annotation Term="Core.Description" String="Block height of the common ancestor the chain rolled back to"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/oldTipHash">
+        <Annotation Term="Common.Label" String="Old Tip Hash"/>
+        <Annotation Term="Core.Description" String="Hash of the abandoned tip before the rollback"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/newTipHash">
+        <Annotation Term="Common.Label" String="New Tip Hash"/>
+        <Annotation Term="Core.Description" String="Hash of the block the chain rolled back to"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/blocksRolledBack">
+        <Annotation Term="Common.Label" String="Blocks Rolled Back"/>
+        <Annotation Term="Core.Description" String="Number of blocks (and their child rows) deleted during rollback"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.ReorgLog/status">
+        <Annotation Term="Common.Label" String="Status"/>
+        <Annotation Term="Core.Description" String="Lifecycle of the reorg handling (detected | rolling_back | reindexing | completed)"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="detected"/>
+              <PropertyValue Property="Value" String="detected"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="rolling_back"/>
+              <PropertyValue Property="Value" String="rolling_back"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="reindexing"/>
+              <PropertyValue Property="Value" String="reindexing"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="completed"/>
+              <PropertyValue Property="Value" String="completed"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus">
+        <Annotation Term="Common.Label" String="Crawler Status"/>
+        <Annotation Term="Core.Description" String="Live crawler status summary (numeric fields as strings, CAP-10 aligned)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/utxoSet">
+        <Annotation Term="Common.Label" String="UTxO Set Status"/>
+        <Annotation Term="Core.Description" String="State of the crawler-maintained UTxO set (crawler.utxoSet)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/certificateBackfill">
+        <Annotation Term="Common.Label" String="Certificate Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the certificate/withdrawal backfill started with backfillCertificates; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/transactionBackfill">
+        <Annotation Term="Common.Label" String="Transaction Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the backfill started with backfillTransactions; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/credentialBackfill">
+        <Annotation Term="Common.Label" String="Credential Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the payment-credential fill started with backfillPaymentCredentials; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/decimalsBackfill">
+        <Annotation Term="Common.Label" String="Decimals Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the CIP-68 decimals fill started with backfillAssetDecimals; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/registryBackfill">
+        <Annotation Term="Common.Label" String="Registry Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the CIP-26 registry fill started with backfillAssetRegistry; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/epochDataImport">
+        <Annotation Term="Common.Label" String="Epoch Data Import Status"/>
+        <Annotation Term="Core.Description" String="Progress of the import started with importEpochData; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/datumBackfill">
+        <Annotation Term="Common.Label" String="Datum Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the output datum repair started with backfillOutputDatums; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/metadataBackfill">
+        <Annotation Term="Common.Label" String="Metadata Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the chain-position fill started with backfillMetadataPositions; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/sliceBackfill">
+        <Annotation Term="Common.Label" String="Asset Slice Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the fill started with backfillAssetSlices; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/epochBackfill">
+        <Annotation Term="Common.Label" String="Epoch Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the walk started with backfillEpochs; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/failedRecheck">
+        <Annotation Term="Common.Label" String="Failed Re-check Status"/>
+        <Annotation Term="Core.Description" String="Progress of the run started with recheckFailedSubmits; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/copyPrune">
+        <Annotation Term="Common.Label" String="Input Copy Prune Status"/>
+        <Annotation Term="Core.Description" String="Progress of the walk started with pruneInputAssetCopies; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/copyRestore">
+        <Annotation Term="Common.Label" String="Input Copy Restore Status"/>
+        <Annotation Term="Core.Description" String="Progress of the walk started with restoreInputAssetCopies; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/epochSnapshots">
+        <Annotation Term="Common.Label" String="Epoch Snapshot Status"/>
+        <Annotation Term="Core.Description" String="Latest epoch snapshot and the source this process would use for the next one"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.UtxoSetStatus">
+        <Annotation Term="Common.Label" String="UTxO Set Status"/>
+        <Annotation Term="Core.Description" String="State of the crawler-maintained UTxO set (crawler.utxoSet)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CertificateBackfillStatus">
+        <Annotation Term="Common.Label" String="Certificate Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the certificate/withdrawal backfill started with backfillCertificates; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.TransactionBackfillStatus">
+        <Annotation Term="Common.Label" String="Transaction Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the backfill started with backfillTransactions; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CredentialBackfillStatus">
+        <Annotation Term="Common.Label" String="Credential Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the payment-credential fill started with backfillPaymentCredentials; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.DecimalsBackfillStatus">
+        <Annotation Term="Common.Label" String="Decimals Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the CIP-68 decimals fill started with backfillAssetDecimals; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.RegistryBackfillStatus">
+        <Annotation Term="Common.Label" String="Registry Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the CIP-26 registry fill started with backfillAssetRegistry; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.EpochDataImportStatus">
+        <Annotation Term="Common.Label" String="Epoch Data Import Status"/>
+        <Annotation Term="Core.Description" String="Progress of the import started with importEpochData; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.DatumBackfillStatus">
+        <Annotation Term="Common.Label" String="Datum Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the output datum repair started with backfillOutputDatums; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.MetadataBackfillStatus">
+        <Annotation Term="Common.Label" String="Metadata Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the chain-position fill started with backfillMetadataPositions; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.AssetSliceBackfillStatus">
+        <Annotation Term="Common.Label" String="Asset Slice Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the fill started with backfillAssetSlices; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.EpochBackfillStatus">
+        <Annotation Term="Common.Label" String="Epoch Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the walk started with backfillEpochs; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.FailedRecheckStatus">
+        <Annotation Term="Common.Label" String="Failed Re-check Status"/>
+        <Annotation Term="Core.Description" String="Progress of the run started with recheckFailedSubmits; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.InputCopyPruneStatus">
+        <Annotation Term="Common.Label" String="Input Copy Prune Status"/>
+        <Annotation Term="Core.Description" String="Progress of the walk started with pruneInputAssetCopies; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.InputCopyRestoreStatus">
+        <Annotation Term="Common.Label" String="Input Copy Restore Status"/>
+        <Annotation Term="Core.Description" String="Progress of the walk started with restoreInputAssetCopies; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.EpochSnapshotStatus">
+        <Annotation Term="Common.Label" String="Epoch Snapshot Status"/>
+        <Annotation Term="Core.Description" String="Latest epoch snapshot and the source this process would use for the next one"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.BackfillResult">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.CertificateBackfillResult">
+        <Annotation Term="Common.Label" String="Certificate Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.UtxoSetImportResult">
+        <Annotation Term="Common.Label" String="UTxO Set Import Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.getStatus()">
+        <Annotation Term="Common.Label" String="Get Crawler Status"/>
+        <Annotation Term="Core.Description" String="Return the current crawler run state and sync progress"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.getStatus()/$ReturnType">
+        <Annotation Term="Common.Label" String="Crawler Status"/>
+        <Annotation Term="Core.Description" String="Live crawler status summary (numeric fields as strings, CAP-10 aligned)"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.Liveness">
+        <Annotation Term="Common.Label" String="Liveness"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.getLiveness()">
+        <Annotation Term="Common.Label" String="Get Liveness"/>
+        <Annotation Term="Core.Description" String="Unauthenticated liveness probe: 200 while the process answers. The Docker HEALTHCHECK uses this."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.getLiveness()/$ReturnType">
+        <Annotation Term="Common.Label" String="Liveness"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.Readiness">
+        <Annotation Term="Common.Label" String="Readiness"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.getReadiness()">
+        <Annotation Term="Common.Label" String="Get Readiness"/>
+        <Annotation Term="Core.Description" String="Unauthenticated readiness probe: 200 when this instance can serve requests, 503 with the same body while the app context, the database or a configured HSM is missing. Load balancers and upstream gateways use this to decide whether to route requests here."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.getReadiness()/$ReturnType">
+        <Annotation Term="Common.Label" String="Readiness"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.pauseCrawler()">
+        <Annotation Term="Common.Label" String="Pause Crawler"/>
+        <Annotation Term="Core.Description" String="Stop the crawler (closes the chain-sync stream). Resume continues from the cursor."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.resumeCrawler()">
+        <Annotation Term="Common.Label" String="Resume Crawler"/>
+        <Annotation Term="Core.Description" String="Start/restart the crawler from the persisted cursor using the configured source."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.importUtxoSet()">
+        <Annotation Term="Common.Label" String="Import UTxO Set"/>
+        <Annotation Term="Core.Description" String="One-off import of the UTxO set that anchors crawler.utxoSet. Pause the crawler first. source=ogmios acquires the set at the crawler cursor (crawl must be at the tip); source=file loads a cardano-cli query utxo --whole-utxo dump (.json, or .ndjson from jq -c to_entries[]) taken at anchorSlot/anchorHash. source=aggregates rebuilds only the sums (LedgerAddresses, LedgerAddressAssets, LedgerAccounts) from the rows an earlier import left, e.g. after its aggregate phase failed; a cursor past the anchor is set back to it. source=scripts fills the reference-script columns (utxo_referenceScriptHash, utxo_referenceScriptSize, utxo_referenceScriptType) of rows an earlier import left empty: from the same dump (filePath), or without filePath from Ogmios for the unspent rows that hold a hash but no size; the set stays active. Runs in the background; progress via getStatus().utxoSet and the log."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.importUtxoSet()/source">
+        <Annotation Term="Common.Label" String="UTxO Set Import Source"/>
+        <Annotation Term="Core.Description" String="Enum type for where importUtxoSet reads the UTxO set from"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="ogmios"/>
+              <PropertyValue Property="Value" String="ogmios"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="file"/>
+              <PropertyValue Property="Value" String="file"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="aggregates"/>
+              <PropertyValue Property="Value" String="aggregates"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="scripts"/>
+              <PropertyValue Property="Value" String="scripts"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.importUtxoSet()/anchorSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.importUtxoSet()/$ReturnType">
+        <Annotation Term="Common.Label" String="UTxO Set Import Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillCertificates()">
+        <Annotation Term="Common.Label" String="Backfill Certificates"/>
+        <Annotation Term="Core.Description" String="Fill TransactionCertificates and TransactionWithdrawals for blocks the crawl already holds, from a second chain-sync stream (Ogmios), and remove the rows stored for a transaction whose script phase failed. fromSlot defaults to the crawl start, toSlot to the cursor. Writes only those two tables; the crawler may keep running. Runs in the background; progress via getStatus().certificateBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillCertificates()/fromSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillCertificates()/toSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillCertificates()/$ReturnType">
+        <Annotation Term="Common.Label" String="Certificate Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillTransactions()">
+        <Annotation Term="Common.Label" String="Backfill Transactions"/>
+        <Annotation Term="Core.Description" String="Complete transactions the crawl already holds from a second chain-sync stream (Ogmios): input outpoints, the spent output datum and reference-script hash, missing input addresses, empty datum and reference-script fields of stored outputs, TransactionRedeemers and TransactionDatums. Fills empty fields only; a transaction whose stored inputs differ from the stream is skipped. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().transactionBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillTransactions()/fromSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillTransactions()/toSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillTransactions()/$ReturnType">
+        <Annotation Term="Common.Label" String="Certificate Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillPaymentCredentials()">
+        <Annotation Term="Common.Label" String="Backfill Payment Credentials"/>
+        <Annotation Term="Core.Description" String="Fill utxo.paymentCredential on TransactionOutputs, TransactionInputs and LedgerUTxOs rows written before the column existed, decoded from the stored address. Walks each table once in key order; rows that carry a credential are left alone, so a second run is a no-op. No backend call; the crawler may keep running. Runs in the background; progress via getStatus().credentialBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillPaymentCredentials()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillOutputDatums()">
+        <Annotation Term="Common.Label" String="Backfill Output Datums"/>
+        <Annotation Term="Core.Description" String="Repair stored outputs that hold a datum hash and no inline datum: their transactions are read again from a backend that serves transactions (Koios or a remote ODATANO), and the inline datum and the reference-script fields it returns are written to the output, to the inputs that spent it and to its UTxO set row. Only empty fields change. An output whose datum is hash-only stays as it is and is read again on a repeat. With Ogmios as the only backend use backfillTransactions, which fills the same fields from the node. Runs in the background; progress via getStatus().datumBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillOutputDatums()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPositions()">
+        <Annotation Term="Common.Label" String="Backfill Metadata Positions"/>
+        <Annotation Term="Core.Description" String="Write the chain position (txSeq) of its transaction to every TransactionMetadata row whose position is empty or differs from it, so GetMetadataByLabel returns rows stored before the column existed. Walks the stored transactions by slot window, between fromSlot and toSlot when given. No backend call; the crawler may keep running; a repeat changes nothing. Runs in the background; progress via getStatus().metadataBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPositions()/fromSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPositions()/toSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPositions()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetSlices()">
+        <Annotation Term="Common.Label" String="Backfill Asset Slices"/>
+        <Annotation Term="Core.Description" String="Write policy id, asset name in hex and decoded, and CIP-14 fingerprint of every stored asset row (TransactionOutputAssets, TransactionInputAssetCopies, LedgerUTxOAssets, LedgerAddressAssets, and every slice of UTxOAssets and AddressAssets) as derived from its unit. Rows that already agree are left alone; a repeat changes nothing. No backend call; the crawler may keep running. Runs in the background; progress via getStatus().sliceBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetSlices()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.recheckFailedSubmits()">
+        <Annotation Term="Common.Label" String="Re-check Failed Submits"/>
+        <Annotation Term="Core.Description" String="Read every submission, signing request and wallet job (failed as TX_DROPPED or SUBMIT_REJECTED) with status failed again against the chain. One whose transaction is on chain with passing scripts (crawled chain inside its coverage, or a backend lookup that reports the script validity) goes back to submitted, with a resolution note; a signing request without a submission record gets one, a job goes on to confirm by depth and its submission follows. A lookup without an answer, or without the script validity, leaves the row failed. Runs detached; poll getStatus().failedRecheck. May be repeated."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.recheckFailedSubmits()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillEpochs()">
+        <Annotation Term="Common.Label" String="Backfill Epochs"/>
+        <Annotation Term="Core.Description" String="Write block count, transaction count, fees and the first and last block time of every epoch the crawl covers in full, from the stored blocks. An epoch that has no row gets one; output and active stake of an existing row stay. No backend. Runs detached; poll getStatus().epochBackfill. May be repeated."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillEpochs()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.pruneInputAssetCopies()">
+        <Annotation Term="Common.Label" String="Prune Input Asset Copies"/>
+        <Annotation Term="Core.Description" String="Move the transaction inputs between fromSlot and toSlot (slot of the spending transaction) from stored asset copies to the output they spent. An input moves only when that output is stored and holds exactly the assets of its copy; its copy is deleted and it reads from the output. Answers stay the same; a long range of inputs reads slower. Disk space is free once the copy table is rewritten. restoreInputAssetCopies undoes it. slotWindow: slots per transaction, default 20000. PostgreSQL and SQLite. Runs detached; poll getStatus().copyPrune."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.pruneInputAssetCopies()/fromSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.pruneInputAssetCopies()/toSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.pruneInputAssetCopies()/slotWindow">
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="1000000"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.pruneInputAssetCopies()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.restoreInputAssetCopies()">
+        <Annotation Term="Common.Label" String="Restore Input Asset Copies"/>
+        <Annotation Term="Core.Description" String="Move the transaction inputs between fromSlot and toSlot (slot of the spending transaction) back to stored asset copies, written from the outputs they spent. slotWindow: slots per transaction, default 20000. PostgreSQL and SQLite. Runs detached; poll getStatus().copyRestore."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.restoreInputAssetCopies()/fromSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.restoreInputAssetCopies()/toSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.restoreInputAssetCopies()/slotWindow">
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="1000000"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.restoreInputAssetCopies()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.MaintenanceRun">
+        <Annotation Term="Common.Label" String="Maintenance Run"/>
+        <Annotation Term="Core.Description" String="A backfill or walk cancelMaintenance can stop, named as in getStatus()"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="certificateBackfill"/>
+              <PropertyValue Property="Value" String="certificateBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="transactionBackfill"/>
+              <PropertyValue Property="Value" String="transactionBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="credentialBackfill"/>
+              <PropertyValue Property="Value" String="credentialBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="decimalsBackfill"/>
+              <PropertyValue Property="Value" String="decimalsBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="registryBackfill"/>
+              <PropertyValue Property="Value" String="registryBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="epochDataImport"/>
+              <PropertyValue Property="Value" String="epochDataImport"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="datumBackfill"/>
+              <PropertyValue Property="Value" String="datumBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="metadataBackfill"/>
+              <PropertyValue Property="Value" String="metadataBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="epochBackfill"/>
+              <PropertyValue Property="Value" String="epochBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failedRecheck"/>
+              <PropertyValue Property="Value" String="failedRecheck"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="sliceBackfill"/>
+              <PropertyValue Property="Value" String="sliceBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="copyPrune"/>
+              <PropertyValue Property="Value" String="copyPrune"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="copyRestore"/>
+              <PropertyValue Property="Value" String="copyRestore"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.cancelMaintenance()">
+        <Annotation Term="Common.Label" String="Cancel Maintenance"/>
+        <Annotation Term="Core.Description" String="Ask a backfill or walk running in this process to stop at its next window, page or batch. What it wrote so far stays; the status turns cancelled. accepted is false when the run is not running in this process. A new start begins again at its first slot or key."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.cancelMaintenance()/run">
+        <Annotation Term="Common.Label" String="Maintenance Run"/>
+        <Annotation Term="Core.Description" String="A backfill or walk cancelMaintenance can stop, named as in getStatus()"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="certificateBackfill"/>
+              <PropertyValue Property="Value" String="certificateBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="transactionBackfill"/>
+              <PropertyValue Property="Value" String="transactionBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="credentialBackfill"/>
+              <PropertyValue Property="Value" String="credentialBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="decimalsBackfill"/>
+              <PropertyValue Property="Value" String="decimalsBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="registryBackfill"/>
+              <PropertyValue Property="Value" String="registryBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="epochDataImport"/>
+              <PropertyValue Property="Value" String="epochDataImport"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="datumBackfill"/>
+              <PropertyValue Property="Value" String="datumBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="metadataBackfill"/>
+              <PropertyValue Property="Value" String="metadataBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="epochBackfill"/>
+              <PropertyValue Property="Value" String="epochBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failedRecheck"/>
+              <PropertyValue Property="Value" String="failedRecheck"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="sliceBackfill"/>
+              <PropertyValue Property="Value" String="sliceBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="copyPrune"/>
+              <PropertyValue Property="Value" String="copyPrune"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="copyRestore"/>
+              <PropertyValue Property="Value" String="copyRestore"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.cancelMaintenance()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetDecimals()">
+        <Annotation Term="Common.Label" String="Backfill Asset Decimals"/>
+        <Annotation Term="Core.Description" String="Fill Assets.decimals from the CIP-68 reference datum for every catalogue unit with label 333 or 444: the reference NFT is followed from its mint through the crawled transactions to the output that holds it now, and the decimals of that datum are written to every slice of the unit. No backend call; the crawler may keep running; a repeat refreshes the values. Runs in the background; progress via getStatus().decimalsBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetDecimals()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetRegistry()">
+        <Annotation Term="Common.Label" String="Backfill Asset Registry"/>
+        <Annotation Term="Core.Description" String="Fill the CIP-26 registry fields (registryName, registryTicker, registryDecimals, registryDescription, registryUrl, registryLogo) on every slice of every Assets unit the token registry lists, and decimals where it is still empty. source koios (default): each unit is read from the backend (needs Koios), rate limited. source file: path names a folder on the server with the entry files of the registry repository (mappings of cardano-token-registry, registry of metadata-registry-testnet); units without an Assets row are counted, not created; no backend. The crawler may keep running; a repeat refreshes the values. Runs in the background; progress via getStatus().registryBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetRegistry()/source">
+        <Annotation Term="Common.Label" String="Asset Registry Source"/>
+        <Annotation Term="Core.Description" String="Enum type for where backfillAssetRegistry reads the token registry from"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="koios"/>
+              <PropertyValue Property="Value" String="koios"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="file"/>
+              <PropertyValue Property="Value" String="file"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillAssetRegistry()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.importEpochData()">
+        <Annotation Term="Common.Label" String="Import Epoch Data"/>
+        <Annotation Term="Core.Description" String="Load epoch parameters and stake per pool for epochs the crawler has not observed, from a JSON lines file on the server (path). A line is either {&quot;epoch&quot;:E,&quot;maxTxSize&quot;:N,&quot;nonce&quot;:&quot;&lt;hex>&quot;} with the parameters of epoch E, or {&quot;epoch&quot;:E,&quot;pool&quot;:&quot;&lt;pool key hash hex>&quot;,&quot;amount&quot;:&quot;&lt;lovelace>&quot;} with the stake of one pool in the distribution epoch E uses. Stake lines of one epoch must stand together. An epoch the crawler stored keeps its rows; a repeat replaces imported epochs. The crawler may keep running. Runs in the background; progress via getStatus().epochDataImport."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.importEpochData()/$ReturnType">
+        <Annotation Term="Common.Label" String="Backfill Result"/>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

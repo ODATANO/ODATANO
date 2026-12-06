@@ -7,12 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [v2.0.0-rc.65] - current dependencies, Node 26 image
+## [v2.0.0-rc.66] - temporal tables read by index, $metadata in a test
 
 No schema change and no change to `$metadata`. The dependency ranges of the package are unchanged.
 
+### Fixed
+
+- A read of a temporal entity set without a key filter read the whole table, because expired rows stay and
+  no index held `validTo`. NetworkInformation, Pools, Dreps, Addresses, AddressAssets, AddressUTxOs,
+  UTxOAssets, Accounts and TransactionBuilds get an index on `validTo`. It is created at start, like the
+  other secondary indexes.
+- The primary key of a temporal table starts with `validFrom`. A build read by its `id` (SubmitTransaction,
+  GetBuildDetails, the sign service) and NetworkInformation read by `network` had no index. Both get one.
+
+### Documentation
+
+- Developer Guide: the indexes of the temporal entities, and the `$metadata` test.
+
+### Internal
+
+- `test/unit/odata-metadata.test.ts` compares the `$metadata` of all seven services with committed files.
+- A unit test checks that every temporal table has an index on its business key, and one on `validTo`
+  unless the read guard covers the table.
+
+## [v2.0.0-rc.65] - current dependencies, Node 26 image
+
+No schema change. The dependency ranges of the package are unchanged.
+
 ### Changed
 
+- `$metadata` of the read service: `ParsedTransaction.requiredSigners` has the type
+  `Collection(CardanoODataService.Blake2b224)`, was `Collection(Edm.String)`. The new type definition is
+  `Edm.String` with MaxLength 56, a label and a description. `@sap/cds-compiler` 7.2 keeps the annotations
+  of a type defined outside the service. The JSON answer is unchanged.
 - Docker image: Node.js 26 (`node:26.14.0-alpine`, was 22). The package still runs on Node.js 22.5 or later.
 - The image and the BTP module install the current releases: `@sap/cds` 10.2.2, `@cap-js/sqlite` and
   `@cap-js/postgres` 3.1.3, `@cap-js/hana` 3.2.0, `@sap/xssec` 4.16.0, axios 1.22.0,

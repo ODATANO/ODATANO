@@ -1,0 +1,1630 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Capabilities.V1.xml">
+    <edmx:Include Alias="Capabilities" Namespace="Org.OData.Capabilities.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://sap.github.io/odata-vocabularies/vocabularies/Common.xml">
+    <edmx:Include Alias="Common" Namespace="com.sap.vocabularies.Common.v1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Alias="Core" Namespace="Org.OData.Core.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Validation.V1.xml">
+    <edmx:Include Alias="Validation" Namespace="Org.OData.Validation.V1"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="CardanoSignService" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <Annotation Term="Core.Links">
+        <Collection>
+          <Record>
+            <PropertyValue Property="rel" String="author"/>
+            <PropertyValue Property="href" String="https://cap.cloud.sap"/>
+          </Record>
+        </Collection>
+      </Annotation>
+      <EntityContainer Name="EntityContainer">
+        <EntitySet Name="SignatureVerifications" EntityType="CardanoSignService.SignatureVerifications">
+          <NavigationPropertyBinding Path="signingRequest" Target="SigningRequests"/>
+        </EntitySet>
+        <EntitySet Name="SigningRequests" EntityType="CardanoSignService.SigningRequests">
+          <NavigationPropertyBinding Path="build" Target="TransactionBuilds"/>
+          <NavigationPropertyBinding Path="verifications" Target="SignatureVerifications"/>
+          <NavigationPropertyBinding Path="submission" Target="TransactionSubmissions"/>
+        </EntitySet>
+        <EntitySet Name="TransactionBuilds" EntityType="CardanoSignService.TransactionBuilds">
+          <NavigationPropertyBinding Path="inputs" Target="TransactionBuildInputs"/>
+          <NavigationPropertyBinding Path="outputs" Target="TransactionBuildOutputs"/>
+          <NavigationPropertyBinding Path="redeemers" Target="TransactionBuildRedeemers"/>
+          <NavigationPropertyBinding Path="submission" Target="TransactionSubmissions"/>
+        </EntitySet>
+        <EntitySet Name="TransactionBuildInputs" EntityType="CardanoSignService.TransactionBuildInputs">
+          <NavigationPropertyBinding Path="build" Target="TransactionBuilds"/>
+          <NavigationPropertyBinding Path="assets" Target="TransactionBuildInputAssets"/>
+        </EntitySet>
+        <EntitySet Name="TransactionBuildInputAssets" EntityType="CardanoSignService.TransactionBuildInputAssets">
+          <NavigationPropertyBinding Path="input" Target="TransactionBuildInputs"/>
+        </EntitySet>
+        <EntitySet Name="TransactionBuildOutputs" EntityType="CardanoSignService.TransactionBuildOutputs">
+          <NavigationPropertyBinding Path="build" Target="TransactionBuilds"/>
+          <NavigationPropertyBinding Path="assets" Target="TransactionBuildOutputAssets"/>
+        </EntitySet>
+        <EntitySet Name="TransactionBuildOutputAssets" EntityType="CardanoSignService.TransactionBuildOutputAssets">
+          <NavigationPropertyBinding Path="output" Target="TransactionBuildOutputs"/>
+        </EntitySet>
+        <EntitySet Name="TransactionBuildRedeemers" EntityType="CardanoSignService.TransactionBuildRedeemers">
+          <NavigationPropertyBinding Path="build" Target="TransactionBuilds"/>
+        </EntitySet>
+        <EntitySet Name="TransactionSubmissions" EntityType="CardanoSignService.TransactionSubmissions">
+          <NavigationPropertyBinding Path="build" Target="TransactionBuilds"/>
+          <NavigationPropertyBinding Path="errors" Target="TransactionSubmissionErrors"/>
+        </EntitySet>
+        <EntitySet Name="TransactionSubmissionErrors" EntityType="CardanoSignService.TransactionSubmissionErrors">
+          <NavigationPropertyBinding Path="submission" Target="TransactionSubmissions"/>
+        </EntitySet>
+        <EntitySet Name="AddressSigningRequests" EntityType="CardanoSignService.AddressSigningRequests">
+          <NavigationPropertyBinding Path="address" Target="Addresses"/>
+          <NavigationPropertyBinding Path="signingRequest" Target="SigningRequests"/>
+        </EntitySet>
+        <EntitySet Name="Addresses" EntityType="CardanoSignService.Addresses">
+          <NavigationPropertyBinding Path="transactions" Target="AddressTransactions"/>
+          <NavigationPropertyBinding Path="assets" Target="AddressAssets"/>
+          <NavigationPropertyBinding Path="utxos" Target="AddressUTxOs"/>
+        </EntitySet>
+        <EntitySet Name="AddressTransactions" EntityType="CardanoSignService.AddressTransactions">
+          <NavigationPropertyBinding Path="address" Target="Addresses"/>
+        </EntitySet>
+        <EntitySet Name="AddressAssets" EntityType="CardanoSignService.AddressAssets">
+          <NavigationPropertyBinding Path="address" Target="Addresses"/>
+        </EntitySet>
+        <EntitySet Name="AddressUTxOs" EntityType="CardanoSignService.AddressUTxOs">
+          <NavigationPropertyBinding Path="address" Target="Addresses"/>
+          <NavigationPropertyBinding Path="assets" Target="UTxOAssets"/>
+        </EntitySet>
+        <EntitySet Name="UTxOAssets" EntityType="CardanoSignService.UTxOAssets">
+          <NavigationPropertyBinding Path="utxo" Target="AddressUTxOs"/>
+        </EntitySet>
+        <ActionImport Name="VerifySignature" Action="CardanoSignService.VerifySignature" EntitySet="SignatureVerifications"/>
+        <ActionImport Name="SubmitVerifiedTransaction" Action="CardanoSignService.SubmitVerifiedTransaction" EntitySet="TransactionSubmissions"/>
+        <ActionImport Name="VerifyDataSignature" Action="CardanoSignService.VerifyDataSignature"/>
+        <ActionImport Name="CreateSigningRequest" Action="CardanoSignService.CreateSigningRequest" EntitySet="SigningRequests"/>
+        <ActionImport Name="GetSigningRequest" Action="CardanoSignService.GetSigningRequest" EntitySet="SigningRequests"/>
+        <ActionImport Name="GetSigningRequestsByAddress" Action="CardanoSignService.GetSigningRequestsByAddress" EntitySet="AddressSigningRequests"/>
+        <ActionImport Name="SignWithHsm" Action="CardanoSignService.SignWithHsm" EntitySet="SigningRequests"/>
+        <ActionImport Name="SignAndSubmitWithHsm" Action="CardanoSignService.SignAndSubmitWithHsm" EntitySet="TransactionSubmissions"/>
+        <ActionImport Name="ResolveSigningRequest" Action="CardanoSignService.ResolveSigningRequest" EntitySet="SigningRequests"/>
+        <ActionImport Name="GetHsmStatus" Action="CardanoSignService.GetHsmStatus"/>
+      </EntityContainer>
+      <EntityType Name="SignatureVerifications">
+        <Key>
+          <PropertyRef Name="id"/>
+        </Key>
+        <Property Name="id" Type="Edm.Guid" Nullable="false"/>
+        <NavigationProperty Name="signingRequest" Type="CardanoSignService.SigningRequests" Partner="verifications">
+          <ReferentialConstraint Property="signingRequest_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="signingRequest_id" Type="Edm.Guid"/>
+        <Property Name="signedTxCbor" Type="Edm.String"/>
+        <Property Name="isValid" Type="Edm.Boolean"/>
+        <Property Name="txBodyHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="witnessCount" Type="Edm.Int32"/>
+        <Property Name="signerKeyHashes" Type="Edm.String"/>
+        <Property Name="errorMessage" Type="Edm.String"/>
+        <Property Name="warnings" Type="Edm.String"/>
+        <Property Name="verifiedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+      </EntityType>
+      <EntityType Name="SigningRequests">
+        <Key>
+          <PropertyRef Name="id"/>
+        </Key>
+        <Property Name="id" Type="Edm.Guid" Nullable="false"/>
+        <NavigationProperty Name="build" Type="CardanoSignService.TransactionBuilds">
+          <ReferentialConstraint Property="build_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="build_id" Type="Edm.Guid"/>
+        <Property Name="txBodyHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="unsignedTxCbor" Type="Edm.String"/>
+        <Property Name="network" Type="Edm.String" MaxLength="10"/>
+        <Property Name="status" Type="Edm.String" MaxLength="20" DefaultValue="pending"/>
+        <Property Name="createdAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="expiresAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="signedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="submittedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="cardanoCliCommand" Type="Edm.String"/>
+        <Property Name="cip30TxCbor" Type="Edm.String"/>
+        <Property Name="signedTxCbor" Type="Edm.String"/>
+        <Property Name="signerType" Type="Edm.String" MaxLength="20"/>
+        <Property Name="signerInfo" Type="Edm.String" MaxLength="100"/>
+        <Property Name="hsmKeyId" Type="Edm.String" MaxLength="40"/>
+        <NavigationProperty Name="verifications" Type="Collection(CardanoSignService.SignatureVerifications)" Partner="signingRequest">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="submission" Type="CardanoSignService.TransactionSubmissions">
+          <ReferentialConstraint Property="submission_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="submission_id" Type="Edm.Guid"/>
+        <Property Name="errorMessage" Type="Edm.String"/>
+        <Property Name="resolution" Type="Edm.String" MaxLength="500"/>
+      </EntityType>
+      <EntityType Name="TransactionBuilds">
+        <Key>
+          <PropertyRef Name="id"/>
+        </Key>
+        <Property Name="validFrom" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="validTo" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="id" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="network" Type="Edm.String" MaxLength="10"/>
+        <Property Name="builderEngine" Type="Edm.String" MaxLength="20"/>
+        <Property Name="senderAddress" Type="Edm.String" MaxLength="120"/>
+        <Property Name="changeAddress" Type="Edm.String" MaxLength="120"/>
+        <Property Name="unsignedTxCbor" Type="Edm.String"/>
+        <Property Name="txBodyHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="fee" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="size" Type="Edm.Int32"/>
+        <Property Name="createdAt" Type="Edm.Int64"/>
+        <NavigationProperty Name="inputs" Type="Collection(CardanoSignService.TransactionBuildInputs)" Partner="build">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="outputs" Type="Collection(CardanoSignService.TransactionBuildOutputs)" Partner="build">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="redeemers" Type="Collection(CardanoSignService.TransactionBuildRedeemers)" Partner="build">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="submission" Type="CardanoSignService.TransactionSubmissions" Partner="build">
+          <ReferentialConstraint Property="id" ReferencedProperty="build_id"/>
+        </NavigationProperty>
+        <Property Name="hasInputs" Type="Edm.Boolean"/>
+        <Property Name="hasOutputs" Type="Edm.Boolean"/>
+        <Property Name="wasSubmitted" Type="Edm.Boolean"/>
+        <Property Name="scriptHash" Type="Edm.String" MaxLength="56"/>
+        <Property Name="mintScriptHash" Type="Edm.String" MaxLength="56"/>
+        <Property Name="fingerprint" Type="Edm.String" MaxLength="44"/>
+        <Property Name="scriptAddress" Type="Edm.String" MaxLength="120"/>
+        <Property Name="forcedInputsUsed" Type="Edm.Int32"/>
+        <Property Name="referenceInputsUsed" Type="Edm.Int32"/>
+        <Property Name="collateralAvailable" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="TransactionBuildInputs">
+        <Key>
+          <PropertyRef Name="build_id"/>
+          <PropertyRef Name="inputIndex"/>
+        </Key>
+        <NavigationProperty Name="build" Type="CardanoSignService.TransactionBuilds" Partner="inputs">
+          <ReferentialConstraint Property="build_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="build_id" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="inputIndex" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="txHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="outputIndex" Type="Edm.Int32"/>
+        <Property Name="address" Type="Edm.String" MaxLength="120"/>
+        <Property Name="lovelace" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <NavigationProperty Name="assets" Type="Collection(CardanoSignService.TransactionBuildInputAssets)" Partner="input">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <Property Name="hasAssets" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="TransactionBuildInputAssets">
+        <Key>
+          <PropertyRef Name="input_build_id"/>
+          <PropertyRef Name="input_inputIndex"/>
+          <PropertyRef Name="unit"/>
+        </Key>
+        <NavigationProperty Name="input" Type="CardanoSignService.TransactionBuildInputs" Partner="assets">
+          <ReferentialConstraint Property="input_build_id" ReferencedProperty="build_id"/>
+          <ReferentialConstraint Property="input_inputIndex" ReferencedProperty="inputIndex"/>
+        </NavigationProperty>
+        <Property Name="input_build_id" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="input_inputIndex" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="unit" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="asset_quantity" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="asset_policyId" Type="Edm.String" MaxLength="56"/>
+        <Property Name="asset_assetNameHex" Type="Edm.String" MaxLength="5000"/>
+        <Property Name="asset_assetName" Type="Edm.String" MaxLength="128"/>
+        <Property Name="asset_fingerprint" Type="Edm.String" MaxLength="44"/>
+      </EntityType>
+      <EntityType Name="TransactionBuildOutputs">
+        <Key>
+          <PropertyRef Name="build_id"/>
+          <PropertyRef Name="outputIndex"/>
+        </Key>
+        <NavigationProperty Name="build" Type="CardanoSignService.TransactionBuilds" Partner="outputs">
+          <ReferentialConstraint Property="build_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="build_id" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="outputIndex" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="address" Type="Edm.String" MaxLength="120"/>
+        <Property Name="lovelace" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="isChange" Type="Edm.Boolean"/>
+        <NavigationProperty Name="assets" Type="Collection(CardanoSignService.TransactionBuildOutputAssets)" Partner="output">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <Property Name="hasAssets" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="TransactionBuildOutputAssets">
+        <Key>
+          <PropertyRef Name="output_build_id"/>
+          <PropertyRef Name="output_outputIndex"/>
+          <PropertyRef Name="unit"/>
+        </Key>
+        <NavigationProperty Name="output" Type="CardanoSignService.TransactionBuildOutputs" Partner="assets">
+          <ReferentialConstraint Property="output_build_id" ReferencedProperty="build_id"/>
+          <ReferentialConstraint Property="output_outputIndex" ReferencedProperty="outputIndex"/>
+        </NavigationProperty>
+        <Property Name="output_build_id" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="output_outputIndex" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="unit" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="asset_quantity" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="asset_policyId" Type="Edm.String" MaxLength="56"/>
+        <Property Name="asset_assetNameHex" Type="Edm.String" MaxLength="5000"/>
+        <Property Name="asset_assetName" Type="Edm.String" MaxLength="128"/>
+        <Property Name="asset_fingerprint" Type="Edm.String" MaxLength="44"/>
+      </EntityType>
+      <EntityType Name="TransactionBuildRedeemers">
+        <Key>
+          <PropertyRef Name="build_id"/>
+          <PropertyRef Name="tag"/>
+          <PropertyRef Name="redeemerIndex"/>
+        </Key>
+        <NavigationProperty Name="build" Type="CardanoSignService.TransactionBuilds" Partner="redeemers">
+          <ReferentialConstraint Property="build_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="build_id" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="tag" Type="Edm.String" MaxLength="10" Nullable="false"/>
+        <Property Name="redeemerIndex" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="mem" Type="Edm.Int64"/>
+        <Property Name="steps" Type="Edm.Int64"/>
+      </EntityType>
+      <EntityType Name="TransactionSubmissions">
+        <Key>
+          <PropertyRef Name="id"/>
+        </Key>
+        <Property Name="id" Type="Edm.Guid" Nullable="false"/>
+        <NavigationProperty Name="build" Type="CardanoSignService.TransactionBuilds" Partner="submission">
+          <ReferentialConstraint Property="build_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="build_id" Type="Edm.Guid"/>
+        <Property Name="signedTxCbor" Type="Edm.String"/>
+        <Property Name="txHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="submittedAt" Type="Edm.Int64"/>
+        <Property Name="status" Type="Edm.String" MaxLength="20" DefaultValue="pending"/>
+        <Property Name="errorCode" Type="Edm.String" MaxLength="50"/>
+        <Property Name="errorMessage" Type="Edm.String"/>
+        <Property Name="resolution" Type="Edm.String" MaxLength="500"/>
+        <Property Name="retryCount" Type="Edm.Int32"/>
+        <NavigationProperty Name="errors" Type="Collection(CardanoSignService.TransactionSubmissionErrors)" Partner="submission">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <Property Name="hasErrors" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="TransactionSubmissionErrors">
+        <Key>
+          <PropertyRef Name="id"/>
+        </Key>
+        <Property Name="id" Type="Edm.Guid" Nullable="false"/>
+        <NavigationProperty Name="submission" Type="CardanoSignService.TransactionSubmissions" Partner="errors">
+          <ReferentialConstraint Property="submission_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="submission_id" Type="Edm.Guid"/>
+        <Property Name="occurredAt" Type="Edm.Int64"/>
+        <Property Name="errorType" Type="Edm.String" MaxLength="50"/>
+        <Property Name="errorCode" Type="Edm.String" MaxLength="50"/>
+        <Property Name="errorMessage" Type="Edm.String"/>
+        <Property Name="errorDetails" Type="Edm.String"/>
+        <Property Name="isRecoverable" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="AddressSigningRequests">
+        <Key>
+          <PropertyRef Name="address_address"/>
+          <PropertyRef Name="signingRequest_id"/>
+        </Key>
+        <NavigationProperty Name="address" Type="CardanoSignService.Addresses">
+          <ReferentialConstraint Property="address_address" ReferencedProperty="address"/>
+        </NavigationProperty>
+        <Property Name="address_address" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <NavigationProperty Name="signingRequest" Type="CardanoSignService.SigningRequests">
+          <ReferentialConstraint Property="signingRequest_id" ReferencedProperty="id"/>
+        </NavigationProperty>
+        <Property Name="signingRequest_id" Type="Edm.Guid" Nullable="false"/>
+      </EntityType>
+      <EntityType Name="Addresses">
+        <Key>
+          <PropertyRef Name="address"/>
+        </Key>
+        <Property Name="validFrom" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="validTo" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="address" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="stakeAddress" Type="Edm.String" MaxLength="120"/>
+        <Property Name="type" Type="Edm.String" MaxLength="20"/>
+        <Property Name="isScript" Type="Edm.Boolean"/>
+        <Property Name="totalLovelace" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="utxoCount" Type="Edm.Int32"/>
+        <NavigationProperty Name="transactions" Type="Collection(CardanoSignService.AddressTransactions)" Partner="address">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="assets" Type="Collection(CardanoSignService.AddressAssets)" Partner="address">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="utxos" Type="Collection(CardanoSignService.AddressUTxOs)" Partner="address">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <Property Name="hasTransactions" Type="Edm.Boolean"/>
+        <Property Name="hasAssets" Type="Edm.Boolean"/>
+        <Property Name="hasUTxOs" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="AddressTransactions">
+        <Key>
+          <PropertyRef Name="address_address"/>
+          <PropertyRef Name="tx_hash"/>
+        </Key>
+        <NavigationProperty Name="address" Type="CardanoSignService.Addresses" Partner="transactions">
+          <ReferentialConstraint Property="address_address" ReferencedProperty="address"/>
+        </NavigationProperty>
+        <Property Name="address_address" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="tx_hash" Type="Edm.String" MaxLength="64" Nullable="false"/>
+        <Property Name="netAmount" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="blockTime" Type="Edm.Int64"/>
+        <Property Name="netAssets" Type="Edm.String"/>
+        <Property Name="hasAssets" Type="Edm.Boolean" DefaultValue="false"/>
+      </EntityType>
+      <EntityType Name="AddressAssets">
+        <Key>
+          <PropertyRef Name="address_address"/>
+          <PropertyRef Name="unit"/>
+        </Key>
+        <Property Name="validFrom" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="validTo" Type="Edm.DateTimeOffset" Precision="7"/>
+        <NavigationProperty Name="address" Type="CardanoSignService.Addresses" Partner="assets">
+          <ReferentialConstraint Property="address_address" ReferencedProperty="address"/>
+        </NavigationProperty>
+        <Property Name="address_address" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="unit" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="asset_quantity" Type="Edm.Decimal" Precision="38" Scale="0"/>
+        <Property Name="asset_policyId" Type="Edm.String" MaxLength="56"/>
+        <Property Name="asset_assetNameHex" Type="Edm.String" MaxLength="5000"/>
+        <Property Name="asset_assetName" Type="Edm.String" MaxLength="128"/>
+        <Property Name="asset_fingerprint" Type="Edm.String" MaxLength="44"/>
+      </EntityType>
+      <EntityType Name="AddressUTxOs">
+        <Key>
+          <PropertyRef Name="address_address"/>
+          <PropertyRef Name="hash"/>
+          <PropertyRef Name="index"/>
+        </Key>
+        <Property Name="validFrom" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="validTo" Type="Edm.DateTimeOffset" Precision="7"/>
+        <NavigationProperty Name="address" Type="CardanoSignService.Addresses" Partner="utxos">
+          <ReferentialConstraint Property="address_address" ReferencedProperty="address"/>
+        </NavigationProperty>
+        <Property Name="address_address" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="hash" Type="Edm.String" MaxLength="64" Nullable="false"/>
+        <Property Name="index" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="blockHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="utxodata_dataHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="utxodata_inlineDatum" Type="Edm.String"/>
+        <Property Name="utxodata_referenceScriptHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="utxodata_referenceScriptSize" Type="Edm.Int32"/>
+        <Property Name="utxodata_referenceScriptType" Type="Edm.String" MaxLength="10"/>
+        <Property Name="utxodata_paymentCredential" Type="Edm.String" MaxLength="56"/>
+        <Property Name="lovelace" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <NavigationProperty Name="assets" Type="Collection(CardanoSignService.UTxOAssets)" Partner="utxo">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <Property Name="hasAssets" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="UTxOAssets">
+        <Key>
+          <PropertyRef Name="utxo_address_address"/>
+          <PropertyRef Name="utxo_hash"/>
+          <PropertyRef Name="utxo_index"/>
+          <PropertyRef Name="unit"/>
+        </Key>
+        <Property Name="validFrom" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="validTo" Type="Edm.DateTimeOffset" Precision="7"/>
+        <NavigationProperty Name="utxo" Type="CardanoSignService.AddressUTxOs" Partner="assets">
+          <ReferentialConstraint Property="utxo_address_address" ReferencedProperty="address_address"/>
+          <ReferentialConstraint Property="utxo_hash" ReferencedProperty="hash"/>
+          <ReferentialConstraint Property="utxo_index" ReferencedProperty="index"/>
+        </NavigationProperty>
+        <Property Name="utxo_address_address" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="utxo_hash" Type="Edm.String" MaxLength="64" Nullable="false"/>
+        <Property Name="utxo_index" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="unit" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="asset_quantity" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="asset_policyId" Type="Edm.String" MaxLength="56"/>
+        <Property Name="asset_assetNameHex" Type="Edm.String" MaxLength="5000"/>
+        <Property Name="asset_assetName" Type="Edm.String" MaxLength="128"/>
+        <Property Name="asset_fingerprint" Type="Edm.String" MaxLength="44"/>
+      </EntityType>
+      <ComplexType Name="return_CardanoSignService_VerifyDataSignature">
+        <Property Name="valid" Type="Edm.Boolean"/>
+        <Property Name="reason" Type="Edm.String"/>
+        <Property Name="signedPayload" Type="Edm.String"/>
+        <Property Name="signedPayloadHex" Type="Edm.String"/>
+        <Property Name="signerVkh" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="return_CardanoSignService_GetHsmStatus">
+        <Property Name="connected" Type="Edm.Boolean"/>
+        <Property Name="keyId" Type="Edm.String"/>
+        <Property Name="keyLabel" Type="Edm.String"/>
+        <Property Name="publicKeyHash" Type="Edm.String"/>
+        <Property Name="cardanoAddress" Type="Edm.String"/>
+      </ComplexType>
+      <Action Name="VerifySignature" IsBound="false">
+        <Parameter Name="signingRequestId" Type="Edm.Guid"/>
+        <Parameter Name="signedTxCbor" Type="Edm.String"/>
+        <Parameter Name="signerType" Type="Edm.String" MaxLength="20"/>
+        <Parameter Name="signerInfo" Type="Edm.String" MaxLength="100"/>
+        <Parameter Name="address" Type="Edm.String" MaxLength="120"/>
+        <ReturnType Type="CardanoSignService.SignatureVerifications"/>
+      </Action>
+      <Action Name="SubmitVerifiedTransaction" IsBound="false">
+        <Parameter Name="signingRequestId" Type="Edm.Guid"/>
+        <Parameter Name="signedTxCbor" Type="Edm.String"/>
+        <Parameter Name="signerType" Type="Edm.String" MaxLength="20"/>
+        <Parameter Name="signerInfo" Type="Edm.String" MaxLength="100"/>
+        <Parameter Name="address" Type="Edm.String" MaxLength="120"/>
+        <Parameter Name="deferSubmit" Type="Edm.Boolean"/>
+        <ReturnType Type="CardanoSignService.TransactionSubmissions"/>
+      </Action>
+      <Action Name="VerifyDataSignature" IsBound="false">
+        <Parameter Name="address" Type="Edm.String" MaxLength="120"/>
+        <Parameter Name="coseSignature" Type="Edm.String" MaxLength="65536"/>
+        <Parameter Name="coseKey" Type="Edm.String" MaxLength="512"/>
+        <Parameter Name="expectedPayload" Type="Edm.String" MaxLength="16384"/>
+        <ReturnType Type="CardanoSignService.return_CardanoSignService_VerifyDataSignature"/>
+      </Action>
+      <Action Name="CreateSigningRequest" IsBound="false">
+        <Parameter Name="buildId" Type="Edm.Guid"/>
+        <Parameter Name="message" Type="Edm.String"/>
+        <ReturnType Type="CardanoSignService.SigningRequests"/>
+      </Action>
+      <Action Name="GetSigningRequest" IsBound="false">
+        <Parameter Name="signingRequestId" Type="Edm.Guid"/>
+        <ReturnType Type="CardanoSignService.SigningRequests"/>
+      </Action>
+      <Action Name="GetSigningRequestsByAddress" IsBound="false">
+        <Parameter Name="address" Type="Edm.String" MaxLength="120"/>
+        <Parameter Name="limit" Type="Edm.Int32"/>
+        <Parameter Name="skip" Type="Edm.Int32"/>
+        <ReturnType Type="Collection(CardanoSignService.AddressSigningRequests)"/>
+      </Action>
+      <Action Name="SignWithHsm" IsBound="false">
+        <Parameter Name="buildId" Type="Edm.Guid"/>
+        <Parameter Name="address" Type="Edm.String" MaxLength="120"/>
+        <ReturnType Type="CardanoSignService.SigningRequests"/>
+      </Action>
+      <Action Name="SignAndSubmitWithHsm" IsBound="false">
+        <Parameter Name="buildId" Type="Edm.Guid"/>
+        <Parameter Name="address" Type="Edm.String" MaxLength="120"/>
+        <Parameter Name="deferSubmit" Type="Edm.Boolean"/>
+        <ReturnType Type="CardanoSignService.TransactionSubmissions"/>
+      </Action>
+      <Action Name="ResolveSigningRequest" IsBound="false">
+        <Parameter Name="signingRequestId" Type="Edm.Guid" Nullable="false"/>
+        <Parameter Name="outcome" Type="Edm.String" MaxLength="10" Nullable="false"/>
+        <Parameter Name="txHash" Type="Edm.String" MaxLength="64"/>
+        <Parameter Name="note" Type="Edm.String" MaxLength="300"/>
+        <ReturnType Type="CardanoSignService.SigningRequests"/>
+      </Action>
+      <Action Name="GetHsmStatus" IsBound="false">
+        <ReturnType Type="CardanoSignService.return_CardanoSignService_GetHsmStatus"/>
+      </Action>
+      <Annotations Target="CardanoSignService.SignatureVerifications">
+        <Annotation Term="Common.Label" String="Signature Verifications"/>
+        <Annotation Term="Core.Description" String="Projection for Signature Verifications - stores verification results"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.EntityContainer/SignatureVerifications">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/id">
+        <Annotation Term="Common.Label" String="Verification ID (key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier for the verification attempt"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/signingRequest">
+        <Annotation Term="Common.Label" String="Associated Signing Request"/>
+        <Annotation Term="Core.Description" String="Association to the parent signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/signingRequest_id">
+        <Annotation Term="Common.Label" String="Associated Signing Request"/>
+        <Annotation Term="Core.Description" String="Association to the parent signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/signedTxCbor">
+        <Annotation Term="Common.Label" String="Signed Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The signed transaction CBOR that was verified"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/isValid">
+        <Annotation Term="Common.Label" String="Is Valid"/>
+        <Annotation Term="Core.Description" String="Whether the signature is valid"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/txBodyHash">
+        <Annotation Term="Common.Label" String="Transaction Body Hash"/>
+        <Annotation Term="Core.Description" String="The verified transaction body hash"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/witnessCount">
+        <Annotation Term="Common.Label" String="Witness Count"/>
+        <Annotation Term="Core.Description" String="Number of signatures found"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/signerKeyHashes">
+        <Annotation Term="Common.Label" String="Signer Key Hashes"/>
+        <Annotation Term="Core.Description" String="JSON array of public key hashes that signed the transaction"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/errorMessage">
+        <Annotation Term="Common.Label" String="Error Message"/>
+        <Annotation Term="Core.Description" String="Error message if verification failed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/warnings">
+        <Annotation Term="Common.Label" String="Warnings"/>
+        <Annotation Term="Core.Description" String="JSON array of warning messages"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignatureVerifications/verifiedAt">
+        <Annotation Term="Common.Label" String="Verified At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the verification was performed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests">
+        <Annotation Term="Common.Label" String="Signing Requests"/>
+        <Annotation Term="Core.Description" String="Projection for Signing Requests - tracks signing workflow"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.EntityContainer/SigningRequests">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/id">
+        <Annotation Term="Common.Label" String="Signing Request ID (key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier for the signing request"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/build">
+        <Annotation Term="Common.Label" String="Associated Build"/>
+        <Annotation Term="Core.Description" String="Association to the transaction build being signed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/build_id">
+        <Annotation Term="Common.Label" String="Associated Build"/>
+        <Annotation Term="Core.Description" String="Association to the transaction build being signed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/txBodyHash">
+        <Annotation Term="Common.Label" String="Transaction Body Hash"/>
+        <Annotation Term="Core.Description" String="The hash of the transaction body (data to be signed)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/unsignedTxCbor">
+        <Annotation Term="Common.Label" String="Unsigned Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The unsigned transaction in CBOR hex format"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/network">
+        <Annotation Term="Common.Label" String="Network"/>
+        <Annotation Term="Core.Description" String="Cardano network (mainnet | preprod | preview)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/status">
+        <Annotation Term="Common.Label" String="Status"/>
+        <Annotation Term="Core.Description" String="Current status of the signing request"/>
+        <Annotation Term="Core.Computed" Bool="true"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="pending"/>
+              <PropertyValue Property="Value" String="pending"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="signed"/>
+              <PropertyValue Property="Value" String="signed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="verified"/>
+              <PropertyValue Property="Value" String="verified"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitting"/>
+              <PropertyValue Property="Value" String="submitting"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitted"/>
+              <PropertyValue Property="Value" String="submitted"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="expired"/>
+              <PropertyValue Property="Value" String="expired"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failed"/>
+              <PropertyValue Property="Value" String="failed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="unresolved"/>
+              <PropertyValue Property="Value" String="unresolved"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/createdAt">
+        <Annotation Term="Common.Label" String="Created At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the signing request was created"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/expiresAt">
+        <Annotation Term="Common.Label" String="Expires At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the signing request expires"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/signedAt">
+        <Annotation Term="Common.Label" String="Signed At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the signed transaction was claimed for submission"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/submittedAt">
+        <Annotation Term="Common.Label" String="Submitted At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the transaction was submitted"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/cardanoCliCommand">
+        <Annotation Term="Common.Label" String="Cardano CLI Command"/>
+        <Annotation Term="Core.Description" String="Example command to sign with Cardano CLI"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/cip30TxCbor">
+        <Annotation Term="Common.Label" String="CIP-30 CBOR"/>
+        <Annotation Term="Core.Description" String="Transaction CBOR for browser wallet signing (CIP-30)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/signedTxCbor">
+        <Annotation Term="Common.Label" String="Signed Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The full signed transaction CBOR, stored when the request is claimed for submission, so an interrupted or unresolved submit can be resolved later"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/signerType">
+        <Annotation Term="Common.Label" String="Signer Type"/>
+        <Annotation Term="Core.Description" String="Type of signer used (cardano-cli | browser-wallet | hardware-wallet | custom)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/signerInfo">
+        <Annotation Term="Common.Label" String="Signer Info"/>
+        <Annotation Term="Core.Description" String="Additional information about the signer (wallet name, etc.)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/hsmKeyId">
+        <Annotation Term="Common.Label" String="HSM Key ID"/>
+        <Annotation Term="Core.Description" String="PKCS#11 key identifier used for HSM signing (audit trail)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/verifications">
+        <Annotation Term="Common.Label" String="Signature Verifications"/>
+        <Annotation Term="Core.Description" String="Composition of signature verification attempts"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/submission">
+        <Annotation Term="Common.Label" String="Associated Submission"/>
+        <Annotation Term="Core.Description" String="Association to the transaction submission (if submitted)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/submission_id">
+        <Annotation Term="Common.Label" String="Associated Submission"/>
+        <Annotation Term="Core.Description" String="Association to the transaction submission (if submitted)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/errorMessage">
+        <Annotation Term="Common.Label" String="Error Message"/>
+        <Annotation Term="Core.Description" String="Error message if signing, verification or the submit failed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SigningRequests/resolution">
+        <Annotation Term="Common.Label" String="Resolution"/>
+        <Annotation Term="Core.Description" String="How an operator resolved an unresolved outcome: who, when, the outcome and the note. Null otherwise"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds">
+        <Annotation Term="Common.Label" String="Transaction Builds"/>
+        <Annotation Term="Core.Description" String="Projection for Transaction Builds - needed by CreateSigningRequest to look up build details"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.EntityContainer/TransactionBuilds">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/id">
+        <Annotation Term="Common.Label" String="Build ID (key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier for the transaction build attempt"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/network">
+        <Annotation Term="Common.Label" String="Network"/>
+        <Annotation Term="Core.Description" String="The Cardano network type mainnet | preprod | preview"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/builderEngine">
+        <Annotation Term="Common.Label" String="Builder Engine"/>
+        <Annotation Term="Core.Description" String="The transaction builder engine used for this build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/senderAddress">
+        <Annotation Term="Common.Label" String="Sender Address"/>
+        <Annotation Term="Core.Description" String="The sender/source address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/changeAddress">
+        <Annotation Term="Common.Label" String="Change Address"/>
+        <Annotation Term="Core.Description" String="The change address (defaults to sender address if not specified)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/unsignedTxCbor">
+        <Annotation Term="Common.Label" String="Unsigned Tx CBOR"/>
+        <Annotation Term="Core.Description" String="The unsigned transaction CBOR as hex string"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/txBodyHash">
+        <Annotation Term="Common.Label" String="Tx Body Hash"/>
+        <Annotation Term="Core.Description" String="The transaction body hash as hex string"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/fee">
+        <Annotation Term="Common.Label" String="Estimated Fee"/>
+        <Annotation Term="Core.Description" String="The estimated transaction fee in lovelace"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/size">
+        <Annotation Term="Common.Label" String="Transaction Size"/>
+        <Annotation Term="Core.Description" String="The transaction size in bytes"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/createdAt">
+        <Annotation Term="Common.Label" String="Build Created At"/>
+        <Annotation Term="Core.Description" String="The timestamp when the build was created"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/inputs">
+        <Annotation Term="Common.Label" String="Build Inputs"/>
+        <Annotation Term="Core.Description" String="The inputs used in the transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/outputs">
+        <Annotation Term="Common.Label" String="Build Outputs"/>
+        <Annotation Term="Core.Description" String="The outputs created in the transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/redeemers">
+        <Annotation Term="Common.Label" String="Redeemers"/>
+        <Annotation Term="Core.Description" String="Redeemers of a script build with the execution units stamped on them"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/submission">
+        <Annotation Term="Common.Label" String="Associated Submission"/>
+        <Annotation Term="Core.Description" String="Association to the transaction submission if submitted"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/hasInputs">
+        <Annotation Term="Common.Label" String="Has Inputs"/>
+        <Annotation Term="Core.Description" String="Indicates if the build has inputs"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/hasOutputs">
+        <Annotation Term="Common.Label" String="Has Outputs"/>
+        <Annotation Term="Core.Description" String="Indicates if the build has outputs"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/wasSubmitted">
+        <Annotation Term="Common.Label" String="Was Submitted"/>
+        <Annotation Term="Core.Description" String="True once a submission of this build is recorded; that submission may have failed, its status has the outcome"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/scriptHash">
+        <Annotation Term="Common.Label" String="Script Hash"/>
+        <Annotation Term="Core.Description" String="Blake2b-224 hash of the Plutus script used (= policy ID for minting transactions)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/mintScriptHash">
+        <Annotation Term="Common.Label" String="Mint Script Hash"/>
+        <Annotation Term="Core.Description" String="Blake2b-224 hash of the minting policy script (= policy ID) for combined spend+mint transactions. Only set when BuildPlutusSpendTransaction included mintActionsJson."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/fingerprint">
+        <Annotation Term="Common.Label" String="Asset Fingerprint"/>
+        <Annotation Term="Core.Description" String="CIP-14 fingerprint of the first minted asset (e.g. asset1...). Convenience field for single-asset mints."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/scriptAddress">
+        <Annotation Term="Common.Label" String="Script Address"/>
+        <Annotation Term="Core.Description" String="Enterprise script address derived from the applied script hash (bech32). Only set when lockOnScript=true."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/forcedInputsUsed">
+        <Annotation Term="Common.Label" String="Forced Inputs Used"/>
+        <Annotation Term="Core.Description" String="Number of forced inputs (from forceInputsJson) actually included in the built transaction. 0 when forceInputsJson was not provided."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/referenceInputsUsed">
+        <Annotation Term="Common.Label" String="Reference Inputs Used"/>
+        <Annotation Term="Core.Description" String="Number of CIP-31 reference inputs (from referenceInputsJson) included in the built transaction. 0 when referenceInputsJson was not provided."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuilds/collateralAvailable">
+        <Annotation Term="Common.Label" String="Collateral Available"/>
+        <Annotation Term="Core.Description" String="Indicates if collateral UTxOs were already available (SetCollateral only). When true, no transaction build was needed."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs">
+        <Annotation Term="Common.Label" String="Transaction Build Inputs"/>
+        <Annotation Term="Core.Description" String="Entity for storing transaction build input details"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/build">
+        <Annotation Term="Common.Label" String="Build (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/build_id">
+        <Annotation Term="Common.Label" String="Build (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/inputIndex">
+        <Annotation Term="Common.Label" String="Input Index (key)"/>
+        <Annotation Term="Core.Description" String="Index of the input in the transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/txHash">
+        <Annotation Term="Common.Label" String="UTxO Transaction Hash"/>
+        <Annotation Term="Core.Description" String="UTxO transaction hash"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/outputIndex">
+        <Annotation Term="Common.Label" String="UTxO Output Index"/>
+        <Annotation Term="Core.Description" String="UTxO output index"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/address">
+        <Annotation Term="Common.Label" String="Input Address"/>
+        <Annotation Term="Core.Description" String="UTxO address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/lovelace">
+        <Annotation Term="Common.Label" String="Input Lovelace Amount"/>
+        <Annotation Term="Core.Description" String="Lovelace amount of the input UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/assets">
+        <Annotation Term="Common.Label" String="Input Assets"/>
+        <Annotation Term="Core.Description" String="Assets associated with the input UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputs/hasAssets">
+        <Annotation Term="Common.Label" String="Input Has Assets"/>
+        <Annotation Term="Core.Description" String="Indicates if input has native assets"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets">
+        <Annotation Term="Common.Label" String="Transaction Build Input Assets"/>
+        <Annotation Term="Core.Description" String="Entity for storing assets associated with transaction build inputs"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/input">
+        <Annotation Term="Common.Label" String="Transaction Build Input (key)"/>
+        <Annotation Term="Core.Description" String="Build input association"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/input_build_id">
+        <Annotation Term="Common.Label" String="Transaction Build Input (key)"/>
+        <Annotation Term="Core.Description" String="Build input association"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/input_inputIndex">
+        <Annotation Term="Common.Label" String="Transaction Build Input (key)"/>
+        <Annotation Term="Core.Description" String="Build input association"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/unit">
+        <Annotation Term="Common.Label" String="Asset Unit (key)"/>
+        <Annotation Term="Core.Description" String="Asset unit (policyId + assetNameHex)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/asset_quantity">
+        <Annotation Term="Common.Label" String="Asset Quantity"/>
+        <Annotation Term="Core.Description" String="Quantity of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/asset_policyId">
+        <Annotation Term="Common.Label" String="Asset Policy Id"/>
+        <Annotation Term="Core.Description" String="Policy Id of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/asset_assetNameHex">
+        <Annotation Term="Common.Label" String="Asset Name Hex"/>
+        <Annotation Term="Core.Description" String="Asset Name as Hex String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/asset_assetName">
+        <Annotation Term="Common.Label" String="Asset Name"/>
+        <Annotation Term="Core.Description" String="Asset Name as UTF-8 String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildInputAssets/asset_fingerprint">
+        <Annotation Term="Common.Label" String="Asset Fingerprint"/>
+        <Annotation Term="Core.Description" String="CIP-14 Asset Fingerprint"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs">
+        <Annotation Term="Common.Label" String="Transaction Build Outputs"/>
+        <Annotation Term="Core.Description" String="Entity for storing transaction build output details"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/build">
+        <Annotation Term="Common.Label" String="Build (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/build_id">
+        <Annotation Term="Common.Label" String="Build (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/outputIndex">
+        <Annotation Term="Common.Label" String="Output Index (key)"/>
+        <Annotation Term="Core.Description" String="Index in outputs array"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/address">
+        <Annotation Term="Common.Label" String="Recipient Address"/>
+        <Annotation Term="Core.Description" String="Recipient address in bech32 format"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/lovelace">
+        <Annotation Term="Common.Label" String="Lovelace Amount"/>
+        <Annotation Term="Core.Description" String="Lovelace amount to send"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/isChange">
+        <Annotation Term="Common.Label" String="Is Change Output"/>
+        <Annotation Term="Core.Description" String="Indicates if this is the change output"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/assets">
+        <Annotation Term="Common.Label" String="Output Assets"/>
+        <Annotation Term="Core.Description" String="Assets associated with this output"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputs/hasAssets">
+        <Annotation Term="Common.Label" String="Has Assets"/>
+        <Annotation Term="Core.Description" String="Indicates if output has native assets"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets">
+        <Annotation Term="Common.Label" String="Transaction Build Output Assets"/>
+        <Annotation Term="Core.Description" String="Entity for storing assets associated with transaction build outputs"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/output">
+        <Annotation Term="Common.Label" String="Transaction Build Output (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build output"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/output_build_id">
+        <Annotation Term="Common.Label" String="Transaction Build Output (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build output"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/output_outputIndex">
+        <Annotation Term="Common.Label" String="Transaction Build Output (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build output"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/unit">
+        <Annotation Term="Common.Label" String="Asset Unit (key)"/>
+        <Annotation Term="Core.Description" String="Asset unit (policyId + assetNameHex)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/asset_quantity">
+        <Annotation Term="Common.Label" String="Asset Quantity"/>
+        <Annotation Term="Core.Description" String="Quantity of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/asset_policyId">
+        <Annotation Term="Common.Label" String="Asset Policy Id"/>
+        <Annotation Term="Core.Description" String="Policy Id of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/asset_assetNameHex">
+        <Annotation Term="Common.Label" String="Asset Name Hex"/>
+        <Annotation Term="Core.Description" String="Asset Name as Hex String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/asset_assetName">
+        <Annotation Term="Common.Label" String="Asset Name"/>
+        <Annotation Term="Core.Description" String="Asset Name as UTF-8 String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildOutputAssets/asset_fingerprint">
+        <Annotation Term="Common.Label" String="Asset Fingerprint"/>
+        <Annotation Term="Core.Description" String="CIP-14 Asset Fingerprint"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers">
+        <Annotation Term="Common.Label" String="Transaction Build Redeemers"/>
+        <Annotation Term="Core.Description" String="Redeemers of a script build (spend, mint, …) with the execution units stamped on them; compare with maxTxExecutionUnits of the protocol parameters"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers/build">
+        <Annotation Term="Common.Label" String="Build (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers/build_id">
+        <Annotation Term="Common.Label" String="Build (key)"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers/tag">
+        <Annotation Term="Common.Label" String="Tag (key)"/>
+        <Annotation Term="Core.Description" String="Redeemer purpose: Spend, Mint, Cert, Withdraw, Vote or Propose"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers/redeemerIndex">
+        <Annotation Term="Common.Label" String="Redeemer Index (key)"/>
+        <Annotation Term="Core.Description" String="Index within its purpose (spend: position of the input in the sorted inputs)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers/mem">
+        <Annotation Term="Common.Label" String="Memory Units"/>
+        <Annotation Term="Core.Description" String="Execution memory units stamped on the redeemer"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionBuildRedeemers/steps">
+        <Annotation Term="Common.Label" String="CPU Steps"/>
+        <Annotation Term="Core.Description" String="Execution CPU steps stamped on the redeemer"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions">
+        <Annotation Term="Common.Label" String="Transaction Submissions"/>
+        <Annotation Term="Core.Description" String="Projection for Transaction Submissions - stores submission results"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.EntityContainer/TransactionSubmissions">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/id">
+        <Annotation Term="Common.Label" String="Submission ID (key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier for the transaction submission"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/build">
+        <Annotation Term="Common.Label" String="Associated Build"/>
+        <Annotation Term="Core.Description" String="Association to the transaction build being submitted"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/build_id">
+        <Annotation Term="Common.Label" String="Associated Build"/>
+        <Annotation Term="Core.Description" String="Association to the transaction build being submitted"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/signedTxCbor">
+        <Annotation Term="Common.Label" String="Signged Tx CBOR"/>
+        <Annotation Term="Core.Description" String="The signed transaction CBOR as hex string"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/txHash">
+        <Annotation Term="Common.Label" String="Transaction Hash"/>
+        <Annotation Term="Core.Description" String="Actual transaction hash after signing"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/submittedAt">
+        <Annotation Term="Common.Label" String="Submission Time"/>
+        <Annotation Term="Core.Description" String="Submission time as unix timestamp"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/status">
+        <Annotation Term="Common.Label" String="Submission Status"/>
+        <Annotation Term="Core.Description" String="Current status of the transaction submission (pending, submitted, confirmed, failed, unresolved)"/>
+        <Annotation Term="Core.Computed" Bool="true"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="pending"/>
+              <PropertyValue Property="Value" String="pending"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitted"/>
+              <PropertyValue Property="Value" String="submitted"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="confirmed"/>
+              <PropertyValue Property="Value" String="confirmed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failed"/>
+              <PropertyValue Property="Value" String="failed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="unresolved"/>
+              <PropertyValue Property="Value" String="unresolved"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/errorCode">
+        <Annotation Term="Common.Label" String="Error Code"/>
+        <Annotation Term="Core.Description" String="Error code if failed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/errorMessage">
+        <Annotation Term="Common.Label" String="Error Message"/>
+        <Annotation Term="Core.Description" String="Detailed error message if failed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/resolution">
+        <Annotation Term="Common.Label" String="Resolution"/>
+        <Annotation Term="Core.Description" String="How an operator resolved an unresolved outcome: who, when, the outcome and the note. Null otherwise"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/retryCount">
+        <Annotation Term="Common.Label" String="Retry Count"/>
+        <Annotation Term="Core.Description" String="Number of retry attempts"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/errors">
+        <Annotation Term="Common.Label" String="Submission Errors"/>
+        <Annotation Term="Core.Description" String="Composition of errors associated with this submission"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissions/hasErrors">
+        <Annotation Term="Common.Label" String="Has Errors"/>
+        <Annotation Term="Core.Description" String="Indicates if submission has errors"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors">
+        <Annotation Term="Common.Label" String="Transaction Submission Errors"/>
+        <Annotation Term="Core.Description" String="Entity for storing errors encountered during transaction submission"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/id">
+        <Annotation Term="Common.Label" String="Error ID (key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier for the submission error"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/submission">
+        <Annotation Term="Common.Label" String="Associated Submission"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction submission"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/submission_id">
+        <Annotation Term="Common.Label" String="Associated Submission"/>
+        <Annotation Term="Core.Description" String="Association to parent transaction submission"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/occurredAt">
+        <Annotation Term="Common.Label" String="Error Occurred At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the error occurred as unix timestamp"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/errorType">
+        <Annotation Term="Common.Label" String="Error Type"/>
+        <Annotation Term="Core.Description" String="Type/category of the error encountered"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/errorCode">
+        <Annotation Term="Common.Label" String="Error Code"/>
+        <Annotation Term="Core.Description" String="Specific error code"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/errorMessage">
+        <Annotation Term="Common.Label" String="Error Message"/>
+        <Annotation Term="Core.Description" String="Detailed error message"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/errorDetails">
+        <Annotation Term="Common.Label" String="Error Details"/>
+        <Annotation Term="Core.Description" String="Additional error context as JSON"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.TransactionSubmissionErrors/isRecoverable">
+        <Annotation Term="Common.Label" String="Is Recoverable"/>
+        <Annotation Term="Core.Description" String="Indicates if error is recoverable via retry"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressSigningRequests">
+        <Annotation Term="Common.Label" String="Address Signing Requests"/>
+        <Annotation Term="Core.Description" String="Signing requests of an address, ordered by request id"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.EntityContainer/AddressSigningRequests">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressSigningRequests/address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressSigningRequests/address_address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressSigningRequests/signingRequest">
+        <Annotation Term="Common.Label" String="Signing Request (key)"/>
+        <Annotation Term="Core.Description" String="The associated signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressSigningRequests/signingRequest_id">
+        <Annotation Term="Common.Label" String="Signing Request (key)"/>
+        <Annotation Term="Core.Description" String="The associated signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses">
+        <Annotation Term="Common.Label" String="Address Entity"/>
+        <Annotation Term="Core.Description" String="Address information entity definition"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/address">
+        <Annotation Term="Common.Label" String="Bech32 Address (Key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address string"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/stakeAddress">
+        <Annotation Term="Common.Label" String="Associated Stake Address"/>
+        <Annotation Term="Core.Description" String="The associated stake address in bech32 format"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/type">
+        <Annotation Term="Common.Label" String="Address Type"/>
+        <Annotation Term="Core.Description" String="The CIP-19 kind of address (base | pointer | enterprise | reward | byron | unknown); a script payment credential shows in isScript"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/isScript">
+        <Annotation Term="Common.Label" String="Is Script Address"/>
+        <Annotation Term="Core.Description" String="Indicates if the address is a script address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/totalLovelace">
+        <Annotation Term="Common.Label" String="Total Lovelace"/>
+        <Annotation Term="Core.Description" String="Total lovelace on this address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/utxoCount">
+        <Annotation Term="Common.Label" String="UTxO Count"/>
+        <Annotation Term="Core.Description" String="Number of UTxOs at this address (pre-aggregated, no UTxO scan needed for status checks)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/transactions">
+        <Annotation Term="Common.Label" String="Address Transactions"/>
+        <Annotation Term="Core.Description" String="Composition of all transactions involving this address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/assets">
+        <Annotation Term="Common.Label" String="Address Assets"/>
+        <Annotation Term="Core.Description" String="Composition of all assets on this address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/utxos">
+        <Annotation Term="Common.Label" String="Address UTxOs"/>
+        <Annotation Term="Core.Description" String="Composition of all UTxOs on this address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/hasTransactions">
+        <Annotation Term="Common.Label" String="Address Has Transactions"/>
+        <Annotation Term="Core.Description" String="Indicates if address has transactions"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/hasAssets">
+        <Annotation Term="Common.Label" String="Address Has Assets"/>
+        <Annotation Term="Core.Description" String="Indicates if address has native assets"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.Addresses/hasUTxOs">
+        <Annotation Term="Common.Label" String="Address Has UTxOs"/>
+        <Annotation Term="Core.Description" String="Indicates if address has UTxOs"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions">
+        <Annotation Term="Common.Label" String="Address Transactions"/>
+        <Annotation Term="Core.Description" String="Association entity for transactions involving an address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the transaction"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/address_address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the transaction"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/tx_hash">
+        <Annotation Term="Common.Label" String="Transaction (key)"/>
+        <Annotation Term="Core.Description" String="The associated transaction"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/netAmount">
+        <Annotation Term="Common.Label" String="Net Amount (Lovelace)"/>
+        <Annotation Term="Core.Description" String="Net lovelace change for this address in this transaction (positive = received, negative = sent)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/blockTime">
+        <Annotation Term="Common.Label" String="Block Time"/>
+        <Annotation Term="Core.Description" String="Block time of the transaction (denormalized for sorting)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/netAssets">
+        <Annotation Term="Common.Label" String="Net Assets"/>
+        <Annotation Term="Core.Description" String="JSON array of net asset changes [{unit, policyId, assetName, quantity}] (positive = received, negative = sent)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressTransactions/hasAssets">
+        <Annotation Term="Common.Label" String="Has Assets"/>
+        <Annotation Term="Core.Description" String="Indicates if this transaction involves native assets for this address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets">
+        <Annotation Term="Common.Label" String="Address Assets"/>
+        <Annotation Term="Core.Description" String="Association entity for assets held by an address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/address_address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/unit">
+        <Annotation Term="Common.Label" String="Asset Unit (key)"/>
+        <Annotation Term="Core.Description" String="The unique identifier for the asset unit"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/asset_quantity">
+        <Annotation Term="Common.Label" String="Asset Quantity"/>
+        <Annotation Term="Core.Description" String="Quantity of the Asset summed over the outputs of the address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/asset_policyId">
+        <Annotation Term="Common.Label" String="Asset Policy Id"/>
+        <Annotation Term="Core.Description" String="Policy Id of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/asset_assetNameHex">
+        <Annotation Term="Common.Label" String="Asset Name Hex"/>
+        <Annotation Term="Core.Description" String="Asset Name as Hex String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/asset_assetName">
+        <Annotation Term="Common.Label" String="Asset Name"/>
+        <Annotation Term="Core.Description" String="Asset Name as UTF-8 String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressAssets/asset_fingerprint">
+        <Annotation Term="Common.Label" String="Asset Fingerprint"/>
+        <Annotation Term="Core.Description" String="CIP-14 Asset Fingerprint"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs">
+        <Annotation Term="Common.Label" String="Address UTxOs"/>
+        <Annotation Term="Core.Description" String="Association entity for UTxOs held by an address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/address_address">
+        <Annotation Term="Common.Label" String="Address (key)"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address associated with the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/hash">
+        <Annotation Term="Common.Label" String="UTxO Key (key)"/>
+        <Annotation Term="Core.Description" String="The unique identifier for the UTxO (tx hash + index)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/index">
+        <Annotation Term="Common.Label" String="UTxO Index (key)"/>
+        <Annotation Term="Core.Description" String="The output index of the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/blockHash">
+        <Annotation Term="Common.Label" String="Block Hash"/>
+        <Annotation Term="Core.Description" String="Block hash containing the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/utxodata_dataHash">
+        <Annotation Term="Common.Label" String="Datum Hash"/>
+        <Annotation Term="Core.Description" String="The datum hash associated with the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/utxodata_inlineDatum">
+        <Annotation Term="Common.Label" String="Inline Datum"/>
+        <Annotation Term="Core.Description" String="The inline datum associated with the UTxO as hex CBOR"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/utxodata_referenceScriptHash">
+        <Annotation Term="Common.Label" String="Reference Script Hash"/>
+        <Annotation Term="Core.Description" String="The reference script hash associated with the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/utxodata_referenceScriptSize">
+        <Annotation Term="Common.Label" String="Reference Script Size"/>
+        <Annotation Term="Core.Description" String="Size of the reference script in bytes as the ledger charges it (Conway reference-script fee); null when the source reports the hash only"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/utxodata_referenceScriptType">
+        <Annotation Term="Common.Label" String="Reference Script Type"/>
+        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/utxodata_paymentCredential">
+        <Annotation Term="Common.Label" String="Payment Credential"/>
+        <Annotation Term="Core.Description" String="Payment key or script hash of the output address (28 bytes hex); the same for every stake variant of an address. Null for Byron addresses"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/lovelace">
+        <Annotation Term="Common.Label" String="Lovelace Amount"/>
+        <Annotation Term="Core.Description" String="Lovelace amount in the UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/assets">
+        <Annotation Term="Common.Label" String="UTxO Assets"/>
+        <Annotation Term="Core.Description" String="Assets in this UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.AddressUTxOs/hasAssets">
+        <Annotation Term="Common.Label" String="UTxO Has Assets"/>
+        <Annotation Term="Core.Description" String="Indicates if utxo has assets"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets">
+        <Annotation Term="Common.Label" String="UTxO Assets"/>
+        <Annotation Term="Core.Description" String="Association entity for assets held by a UTxO"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/utxo">
+        <Annotation Term="Common.Label" String="UTxO (key)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/utxo_address_address">
+        <Annotation Term="Common.Label" String="UTxO (key)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/utxo_hash">
+        <Annotation Term="Common.Label" String="UTxO (key)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/utxo_index">
+        <Annotation Term="Common.Label" String="UTxO (key)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/unit">
+        <Annotation Term="Common.Label" String="Asset Unit (key)"/>
+        <Annotation Term="Core.Description" String="The unique identifier for the asset unit"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/asset_quantity">
+        <Annotation Term="Common.Label" String="Asset Quantity"/>
+        <Annotation Term="Core.Description" String="Quantity of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/asset_policyId">
+        <Annotation Term="Common.Label" String="Asset Policy Id"/>
+        <Annotation Term="Core.Description" String="Policy Id of the Asset"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/asset_assetNameHex">
+        <Annotation Term="Common.Label" String="Asset Name Hex"/>
+        <Annotation Term="Core.Description" String="Asset Name as Hex String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/asset_assetName">
+        <Annotation Term="Common.Label" String="Asset Name"/>
+        <Annotation Term="Core.Description" String="Asset Name as UTF-8 String"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.UTxOAssets/asset_fingerprint">
+        <Annotation Term="Common.Label" String="Asset Fingerprint"/>
+        <Annotation Term="Core.Description" String="CIP-14 Asset Fingerprint"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifySignature()">
+        <Annotation Term="Common.Label" String="Verify Signature"/>
+        <Annotation Term="Core.Description" String="Verify the signature of a signed transaction. Stores the verification result for audit trail."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifySignature()/signingRequestId">
+        <Annotation Term="Common.Label" String="Signing Request ID"/>
+        <Annotation Term="Core.Description" String="The unique identifier of the signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifySignature()/signedTxCbor">
+        <Annotation Term="Common.Label" String="Signed Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The signed transaction CBOR to verify"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifySignature()/signerType">
+        <Annotation Term="Common.Label" String="Signer Type"/>
+        <Annotation Term="Core.Description" String="Type of signer used (cardano-cli | browser-wallet | hardware-wallet | custom)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifySignature()/signerInfo">
+        <Annotation Term="Common.Label" String="Signer Info"/>
+        <Annotation Term="Core.Description" String="Additional signer information (wallet name, etc.)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifySignature()/address">
+        <Annotation Term="Common.Label" String="Sender Address"/>
+        <Annotation Term="Core.Description" String="Optional sender address for ownership verification. When provided, verifies the signing request belongs to this address."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()">
+        <Annotation Term="Common.Label" String="Submit Verified Transaction"/>
+        <Annotation Term="Core.Description" String="Verify and submit a signed transaction in one step. Updates the signing request status and creates submission record."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()/signingRequestId">
+        <Annotation Term="Common.Label" String="Signing Request ID"/>
+        <Annotation Term="Core.Description" String="The unique identifier of the signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()/signedTxCbor">
+        <Annotation Term="Common.Label" String="Signed Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The signed transaction CBOR"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()/signerType">
+        <Annotation Term="Common.Label" String="Signer Type"/>
+        <Annotation Term="Core.Description" String="Type of signer used"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()/signerInfo">
+        <Annotation Term="Common.Label" String="Signer Info"/>
+        <Annotation Term="Core.Description" String="Additional signer information"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()/address">
+        <Annotation Term="Common.Label" String="Sender Address"/>
+        <Annotation Term="Core.Description" String="Optional sender address for ownership verification. When provided, verifies the signing request belongs to this address."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SubmitVerifiedTransaction()/deferSubmit">
+        <Annotation Term="Common.Label" String="Defer Submit"/>
+        <Annotation Term="Core.Description" String="When true, verify + claim run on the caller's transaction and the network submit happens detached AFTER the caller's commit. Returns immediately with the tx hash (= tx body hash) and status 'pending'. Designed for in-process CAP consumers whose request transaction would otherwise deadlock the pooled sqlite connection. Track the outcome via the signing request / submission status."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifyDataSignature()">
+        <Annotation Term="Common.Label" String="Verify Data Signature (CIP-30 signData)"/>
+        <Annotation Term="Core.Description" String="Verify a COSE_Sign1 message signature against a bech32 address. Confirms EdDSA over an Ed25519 key, that the signed header names the given address, that the signer key hashes to its credential (payment credential, or stake credential of a reward address), the Ed25519 signature, and (optionally) that the signed payload matches an expected value."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifyDataSignature()/address">
+        <Annotation Term="Core.Description" String="Bech32 payment or reward address the wallet signed with"/>
+        <Annotation Term="Common.Label" String="Bech32 Address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifyDataSignature()/coseSignature">
+        <Annotation Term="Core.Description" String="Hex-encoded COSE_Sign1 CBOR (the `signature` field from CIP-30 signData)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifyDataSignature()/coseKey">
+        <Annotation Term="Core.Description" String="Hex-encoded COSE_Key CBOR (the `key` field from CIP-30 signData)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.VerifyDataSignature()/expectedPayload">
+        <Annotation Term="Core.Description" String="Optional expected UTF-8 payload; when set, the signed payload must equal it byte for byte (anti-replay). Required when the wallet signed the hash of the message. When omitted, the decoded payload is returned for the caller to check."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.CreateSigningRequest()">
+        <Annotation Term="Common.Label" String="Create Signing Request"/>
+        <Annotation Term="Core.Description" String="Create a signing request for external signing. Returns transaction details, signing instructions, and CLI commands. The request is persisted for audit trail."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.CreateSigningRequest()/buildId">
+        <Annotation Term="Common.Label" String="Build ID"/>
+        <Annotation Term="Core.Description" String="The unique identifier of the transaction build"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.CreateSigningRequest()/message">
+        <Annotation Term="Common.Label" String="Message to Signer"/>
+        <Annotation Term="Core.Description" String="A message to include for the signer"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetSigningRequest()">
+        <Annotation Term="Common.Label" String="Get Signing Request"/>
+        <Annotation Term="Core.Description" String="Retrieve an existing signing request by ID"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetSigningRequest()/signingRequestId">
+        <Annotation Term="Common.Label" String="Signing Request ID"/>
+        <Annotation Term="Core.Description" String="The unique identifier of the signing request"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetSigningRequestsByAddress()">
+        <Annotation Term="Common.Label" String="Address Signing Requests"/>
+        <Annotation Term="Core.Description" String="Projection for retrieving signing requests by address"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetSigningRequestsByAddress()/address">
+        <Annotation Term="Common.Label" String="Bech32 Address"/>
+        <Annotation Term="Core.Description" String="The Bech32 encoded address to retrieve signing requests for"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetSigningRequestsByAddress()/limit">
+        <Annotation Term="Common.Label" String="Limit"/>
+        <Annotation Term="Core.Description" String="Maximum number of rows (default 1000, at most 5000)"/>
+        <Annotation Term="Validation.Minimum" Int="1"/>
+        <Annotation Term="Validation.Maximum" Int="5000"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetSigningRequestsByAddress()/skip">
+        <Annotation Term="Common.Label" String="Skip"/>
+        <Annotation Term="Core.Description" String="Number of rows to skip (default 0)"/>
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignWithHsm()">
+        <Annotation Term="Common.Label" String="Sign with HSM"/>
+        <Annotation Term="Core.Description" String="Sign a transaction using the configured Hardware Security Module. Creates a signing request, signs with the HSM, and verifies the signature. Returns the signing request with status verified."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignWithHsm()/buildId">
+        <Annotation Term="Common.Label" String="Build ID"/>
+        <Annotation Term="Core.Description" String="The unique identifier of the transaction build to sign"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignWithHsm()/address">
+        <Annotation Term="Common.Label" String="Sender Address"/>
+        <Annotation Term="Core.Description" String="Optional sender address for ownership verification. When provided, verifies the build belongs to this address."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignAndSubmitWithHsm()">
+        <Annotation Term="Common.Label" String="Sign and Submit with HSM"/>
+        <Annotation Term="Core.Description" String="Sign a transaction using the HSM and submit it to the blockchain in one atomic operation. Returns the transaction submission details."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignAndSubmitWithHsm()/buildId">
+        <Annotation Term="Common.Label" String="Build ID"/>
+        <Annotation Term="Core.Description" String="The unique identifier of the transaction build to sign and submit"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignAndSubmitWithHsm()/address">
+        <Annotation Term="Common.Label" String="Sender Address"/>
+        <Annotation Term="Core.Description" String="Optional sender address for ownership verification. When provided, verifies the build belongs to this address."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.SignAndSubmitWithHsm()/deferSubmit">
+        <Annotation Term="Common.Label" String="Defer Submit"/>
+        <Annotation Term="Core.Description" String="When true, sign + verify + claim run on the caller's transaction and the network submit happens detached AFTER the caller's commit (see SubmitVerifiedTransaction.deferSubmit)."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.ResolveSigningRequest()">
+        <Annotation Term="Common.Label" String="Resolve Signing Request"/>
+        <Annotation Term="Core.Description" String="Settle an unresolved signing request after reading the chain: confirmed when its transaction is on chain with passing scripts (the submission record is then written), failed when it is not and can no longer land; failed is refused with 409 while the transaction is not expired and an input of it is unspent. txHash, when given, must be the request transaction."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.ResolveSigningRequest()/signingRequestId">
+        <Annotation Term="Common.Label" String="Signing Request ID"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.ResolveSigningRequest()/outcome">
+        <Annotation Term="Common.Label" String="Outcome"/>
+        <Annotation Term="Core.Description" String="What an operator read on the chain for an unresolved outcome"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="confirmed"/>
+              <PropertyValue Property="Value" String="confirmed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failed"/>
+              <PropertyValue Property="Value" String="failed"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoSignService.ResolveSigningRequest()/txHash">
+        <Annotation Term="Common.Label" String="Transaction Hash"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.ResolveSigningRequest()/note">
+        <Annotation Term="Common.Label" String="Note"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.GetHsmStatus()">
+        <Annotation Term="Common.Label" String="Get HSM Status"/>
+        <Annotation Term="Core.Description" String="Check the current status of the HSM connection and key availability."/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_VerifyDataSignature/valid">
+        <Annotation Term="Core.Description" String="Whether the signature is valid and all checks passed"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_VerifyDataSignature/reason">
+        <Annotation Term="Core.Description" String="Failure detail when not valid"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_VerifyDataSignature/signedPayload">
+        <Annotation Term="Core.Description" String="The signed message as text; empty when the payload is not UTF-8"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_VerifyDataSignature/signedPayloadHex">
+        <Annotation Term="Core.Description" String="The payload bytes as signed, hex; the blake2b-224 of the message when the wallet hashed it"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_VerifyDataSignature/signerVkh">
+        <Annotation Term="Core.Description" String="Hex blake2b-224 of the signer public key"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_GetHsmStatus/connected">
+        <Annotation Term="Common.Label" String="Connected"/>
+        <Annotation Term="Core.Description" String="Whether the HSM session is active"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_GetHsmStatus/keyId">
+        <Annotation Term="Common.Label" String="Key ID"/>
+        <Annotation Term="Core.Description" String="The PKCS#11 key identifier in use"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_GetHsmStatus/keyLabel">
+        <Annotation Term="Common.Label" String="Key Label"/>
+        <Annotation Term="Core.Description" String="The PKCS#11 key label in use"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_GetHsmStatus/publicKeyHash">
+        <Annotation Term="Common.Label" String="Public Key Hash"/>
+        <Annotation Term="Core.Description" String="Blake2b-224 hash of the HSM Ed25519 public key (= Cardano verification key hash)"/>
+      </Annotations>
+      <Annotations Target="CardanoSignService.return_CardanoSignService_GetHsmStatus/cardanoAddress">
+        <Annotation Term="Common.Label" String="Cardano Address"/>
+        <Annotation Term="Core.Description" String="Enterprise Cardano address derived from the HSM public key"/>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

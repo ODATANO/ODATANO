@@ -1,0 +1,563 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Capabilities.V1.xml">
+    <edmx:Include Alias="Capabilities" Namespace="Org.OData.Capabilities.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://sap.github.io/odata-vocabularies/vocabularies/Common.xml">
+    <edmx:Include Alias="Common" Namespace="com.sap.vocabularies.Common.v1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Alias="Core" Namespace="Org.OData.Core.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Validation.V1.xml">
+    <edmx:Include Alias="Validation" Namespace="Org.OData.Validation.V1"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="CardanoWorkerService" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <Annotation Term="Core.Links">
+        <Collection>
+          <Record>
+            <PropertyValue Property="rel" String="author"/>
+            <PropertyValue Property="href" String="https://cap.cloud.sap"/>
+          </Record>
+        </Collection>
+      </Annotation>
+      <EntityContainer Name="EntityContainer">
+        <EntitySet Name="WalletJobs" EntityType="CardanoWorkerService.WalletJobs"/>
+        <EntitySet Name="WorkerWallets" EntityType="CardanoWorkerService.WorkerWallets"/>
+        <ActionImport Name="SubmitWalletJob" Action="CardanoWorkerService.SubmitWalletJob"/>
+        <ActionImport Name="CancelJob" Action="CardanoWorkerService.CancelJob"/>
+        <FunctionImport Name="GetJobStatus" Function="CardanoWorkerService.GetJobStatus"/>
+        <FunctionImport Name="GetWorkerStatus" Function="CardanoWorkerService.GetWorkerStatus"/>
+        <ActionImport Name="ResolveJob" Action="CardanoWorkerService.ResolveJob"/>
+        <ActionImport Name="PauseWorker" Action="CardanoWorkerService.PauseWorker"/>
+        <ActionImport Name="ResumeWorker" Action="CardanoWorkerService.ResumeWorker"/>
+      </EntityContainer>
+      <EntityType Name="WalletJobs">
+        <Key>
+          <PropertyRef Name="ID"/>
+        </Key>
+        <Property Name="ID" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="walletId" Type="Edm.String" MaxLength="50"/>
+        <Property Name="kind" Type="Edm.String" MaxLength="12"/>
+        <Property Name="status" Type="Edm.String" MaxLength="12" DefaultValue="pending"/>
+        <Property Name="idempotencyKey" Type="Edm.String" MaxLength="100"/>
+        <Property Name="request" Type="Edm.String"/>
+        <Property Name="priority" Type="Edm.Int32" DefaultValue="100"/>
+        <Property Name="notBefore" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="attempt" Type="Edm.Int32" DefaultValue="0"/>
+        <Property Name="maxAttempts" Type="Edm.Int32" DefaultValue="3"/>
+        <Property Name="txHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="unsignedTxCbor" Type="Edm.String"/>
+        <Property Name="signedTxCbor" Type="Edm.String"/>
+        <Property Name="fee" Type="Edm.Decimal" Precision="20" Scale="0"/>
+        <Property Name="submittedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="confirmedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="confirmedSlot" Type="Edm.Int64"/>
+        <Property Name="confirmedHeight" Type="Edm.Int64"/>
+        <Property Name="errorCode" Type="Edm.String" MaxLength="50"/>
+        <Property Name="errorMessage" Type="Edm.String" MaxLength="500"/>
+        <Property Name="createdAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="createdBy" Type="Edm.String" MaxLength="100"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="resolution" Type="Edm.String" MaxLength="500"/>
+        <Property Name="invalidationTxHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="invalidationTxCbor" Type="Edm.String"/>
+        <Property Name="invalidationSentAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="spendsNoWalletUtxo" Type="Edm.Boolean"/>
+      </EntityType>
+      <EntityType Name="WorkerWallets">
+        <Key>
+          <PropertyRef Name="walletId"/>
+        </Key>
+        <Property Name="walletId" Type="Edm.String" MaxLength="50" Nullable="false"/>
+        <Property Name="signerType" Type="Edm.String" MaxLength="10"/>
+        <Property Name="address" Type="Edm.String" MaxLength="120"/>
+        <Property Name="publicKeyHash" Type="Edm.String" MaxLength="56"/>
+        <Property Name="requiresRole" Type="Edm.String" MaxLength="100"/>
+        <Property Name="enabled" Type="Edm.Boolean" DefaultValue="true"/>
+        <Property Name="lastJobAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="jobsConfirmed" Type="Edm.Int64" DefaultValue="0"/>
+        <Property Name="jobsFailed" Type="Edm.Int64" DefaultValue="0"/>
+      </EntityType>
+      <ComplexType Name="JobSubmissionResult">
+        <Property Name="jobId" Type="Edm.Guid"/>
+        <Property Name="status" Type="Edm.String" MaxLength="12"/>
+        <Property Name="deduplicated" Type="Edm.Boolean"/>
+      </ComplexType>
+      <ComplexType Name="JobStatus">
+        <Property Name="jobId" Type="Edm.Guid"/>
+        <Property Name="walletId" Type="Edm.String" MaxLength="50"/>
+        <Property Name="kind" Type="Edm.String" MaxLength="12"/>
+        <Property Name="status" Type="Edm.String" MaxLength="12"/>
+        <Property Name="attempt" Type="Edm.Int32"/>
+        <Property Name="txHash" Type="Edm.String" MaxLength="64"/>
+        <Property Name="fee" Type="Edm.String"/>
+        <Property Name="errorCode" Type="Edm.String" MaxLength="50"/>
+        <Property Name="errorMessage" Type="Edm.String" MaxLength="500"/>
+        <Property Name="submittedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="confirmedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="resolution" Type="Edm.String" MaxLength="500"/>
+        <Property Name="invalidationTxHash" Type="Edm.String" MaxLength="64"/>
+      </ComplexType>
+      <ComplexType Name="WorkerStatus">
+        <Property Name="running" Type="Edm.Boolean"/>
+        <Property Name="wallets" Type="Collection(Edm.String)" Nullable="true"/>
+        <Property Name="executing" Type="Collection(Edm.String)" Nullable="true"/>
+        <Property Name="awaitingConfirmation" Type="Edm.Int32"/>
+        <Property Name="pendingJobs" Type="Edm.Int32"/>
+        <Property Name="unresolvedJobs" Type="Edm.Int32"/>
+      </ComplexType>
+      <Action Name="SubmitWalletJob" IsBound="false">
+        <Parameter Name="walletId" Type="Edm.String" MaxLength="50"/>
+        <Parameter Name="kind" Type="Edm.String" MaxLength="12"/>
+        <Parameter Name="requestJson" Type="Edm.String"/>
+        <Parameter Name="idempotencyKey" Type="Edm.String" MaxLength="100"/>
+        <Parameter Name="priority" Type="Edm.Int32"/>
+        <Parameter Name="notBefore" Type="Edm.DateTimeOffset" Precision="7"/>
+        <ReturnType Type="CardanoWorkerService.JobSubmissionResult"/>
+      </Action>
+      <Action Name="CancelJob" IsBound="false">
+        <Parameter Name="jobId" Type="Edm.Guid"/>
+        <ReturnType Type="Edm.Boolean"/>
+      </Action>
+      <Function Name="GetJobStatus" IsBound="false" IsComposable="false">
+        <Parameter Name="jobId" Type="Edm.Guid"/>
+        <Parameter Name="waitMs" Type="Edm.Int32"/>
+        <ReturnType Type="CardanoWorkerService.JobStatus"/>
+      </Function>
+      <Function Name="GetWorkerStatus" IsBound="false" IsComposable="false">
+        <ReturnType Type="CardanoWorkerService.WorkerStatus"/>
+      </Function>
+      <Action Name="ResolveJob" IsBound="false">
+        <Parameter Name="jobId" Type="Edm.Guid" Nullable="false"/>
+        <Parameter Name="outcome" Type="Edm.String" MaxLength="10" Nullable="false"/>
+        <Parameter Name="txHash" Type="Edm.String" MaxLength="64"/>
+        <Parameter Name="note" Type="Edm.String" MaxLength="300"/>
+        <ReturnType Type="CardanoWorkerService.JobStatus"/>
+      </Action>
+      <Action Name="PauseWorker" IsBound="false">
+        <ReturnType Type="Edm.Boolean"/>
+      </Action>
+      <Action Name="ResumeWorker" IsBound="false">
+        <ReturnType Type="Edm.Boolean"/>
+      </Action>
+      <Annotations Target="CardanoWorkerService.WalletJobs">
+        <Annotation Term="Common.Label" String="Wallet Jobs"/>
+        <Annotation Term="Core.Description" String="Asynchronous wallet-worker jobs. Non-admin callers see their own jobs only."/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.EntityContainer/WalletJobs">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/ID">
+        <Annotation Term="Common.Label" String="Job Id (Key)"/>
+        <Annotation Term="Core.Description" String="Unique identifier of the job, returned by SubmitWalletJob"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/walletId">
+        <Annotation Term="Common.Label" String="Wallet Id"/>
+        <Annotation Term="Core.Description" String="The worker wallet this job executes from"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/kind">
+        <Annotation Term="Common.Label" String="Job Kind"/>
+        <Annotation Term="Core.Description" String="Transaction kind (simpleAda | metadata | multiAsset | mint | plutusSpend | payout | submitSigned)"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="simpleAda"/>
+              <PropertyValue Property="Value" String="simpleAda"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="metadata"/>
+              <PropertyValue Property="Value" String="metadata"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="multiAsset"/>
+              <PropertyValue Property="Value" String="multiAsset"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="mint"/>
+              <PropertyValue Property="Value" String="mint"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="plutusSpend"/>
+              <PropertyValue Property="Value" String="plutusSpend"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="payout"/>
+              <PropertyValue Property="Value" String="payout"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitSigned"/>
+              <PropertyValue Property="Value" String="submitSigned"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/status">
+        <Annotation Term="Common.Label" String="Status"/>
+        <Annotation Term="Core.Description" String="Job lifecycle state (pending | building | submitting | submitted | confirmed | failed | cancelled | unresolved)"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="pending"/>
+              <PropertyValue Property="Value" String="pending"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="building"/>
+              <PropertyValue Property="Value" String="building"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitting"/>
+              <PropertyValue Property="Value" String="submitting"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitted"/>
+              <PropertyValue Property="Value" String="submitted"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="confirmed"/>
+              <PropertyValue Property="Value" String="confirmed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failed"/>
+              <PropertyValue Property="Value" String="failed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="cancelled"/>
+              <PropertyValue Property="Value" String="cancelled"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="unresolved"/>
+              <PropertyValue Property="Value" String="unresolved"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/idempotencyKey">
+        <Annotation Term="Common.Label" String="Idempotency Key"/>
+        <Annotation Term="Core.Description" String="Optional caller-supplied dedup key: per user, one key names one job across all wallets and kinds. A retry with the same request gets that job back, another request under the key is refused with 409"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/request">
+        <Annotation Term="Common.Label" String="Request"/>
+        <Annotation Term="Core.Description" String="The build-action payload as JSON, verbatim (validated before insert; never contains key material)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/priority">
+        <Annotation Term="Common.Label" String="Priority"/>
+        <Annotation Term="Core.Description" String="Dispatch order within a wallet queue: lower runs sooner (default 100)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/notBefore">
+        <Annotation Term="Common.Label" String="Not Before"/>
+        <Annotation Term="Core.Description" String="Optional earliest execution time (one-shot scheduling)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/attempt">
+        <Annotation Term="Common.Label" String="Attempt"/>
+        <Annotation Term="Core.Description" String="Number of execution attempts made so far"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/maxAttempts">
+        <Annotation Term="Common.Label" String="Max Attempts"/>
+        <Annotation Term="Core.Description" String="Bound for transient-failure retries (build/submit); deterministic rejections fail immediately"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/txHash">
+        <Annotation Term="Common.Label" String="Transaction Hash"/>
+        <Annotation Term="Core.Description" String="Hash of the signed transaction, persisted before the submit call (status submitting), so a crash mid-submit stays reconcilable"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/unsignedTxCbor">
+        <Annotation Term="Common.Label" String="Unsigned Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The built unsigned transaction, kept for diagnosis until the job confirms"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/signedTxCbor">
+        <Annotation Term="Common.Label" String="Signed Transaction CBOR"/>
+        <Annotation Term="Core.Description" String="The signed transaction, stored before submission, reused verbatim for crash reconciliation and rollback re-submission (never rebuilt)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/fee">
+        <Annotation Term="Common.Label" String="Fee"/>
+        <Annotation Term="Core.Description" String="Transaction fee in lovelace, from the build result"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/submittedAt">
+        <Annotation Term="Common.Label" String="Submitted At"/>
+        <Annotation Term="Core.Description" String="Timestamp of the submission attempt (written with the signed tx, before it is sent), the base for the confirmation timeout"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/confirmedAt">
+        <Annotation Term="Common.Label" String="Confirmed At"/>
+        <Annotation Term="Core.Description" String="Timestamp when the configured confirmation depth was reached"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/confirmedSlot">
+        <Annotation Term="Common.Label" String="Confirmed Slot"/>
+        <Annotation Term="Core.Description" String="Absolute slot of the block containing the transaction, used for reorg checks"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/confirmedHeight">
+        <Annotation Term="Common.Label" String="Confirmed Height"/>
+        <Annotation Term="Core.Description" String="Block height of the block containing the transaction, used for depth calculation"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/errorCode">
+        <Annotation Term="Common.Label" String="Error Code"/>
+        <Annotation Term="Core.Description" String="Machine-readable code of the terminal failure (null while healthy)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/errorMessage">
+        <Annotation Term="Common.Label" String="Error Message"/>
+        <Annotation Term="Core.Description" String="Human-readable message of the terminal failure"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/createdAt">
+        <Annotation Term="Common.Label" String="Created At"/>
+        <Annotation Term="Core.Description" String="Timestamp the job was accepted"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/createdBy">
+        <Annotation Term="Common.Label" String="Created By"/>
+        <Annotation Term="Core.Description" String="User id of the caller that submitted the job"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/finishedAt">
+        <Annotation Term="Common.Label" String="Finished At"/>
+        <Annotation Term="Core.Description" String="Timestamp the job reached a terminal state (confirmed | failed | cancelled | unresolved)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/resolution">
+        <Annotation Term="Common.Label" String="Resolution"/>
+        <Annotation Term="Core.Description" String="How an operator resolved an unresolved outcome: who, when, the outcome and the note. Null otherwise"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/invalidationTxHash">
+        <Annotation Term="Common.Label" String="Invalidation Tx Hash"/>
+        <Annotation Term="Core.Description" String="Hash of the self-transfer that spends an input of a transaction without an expiry, so that transaction can never land. Null otherwise"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/invalidationTxCbor">
+        <Annotation Term="Common.Label" String="Invalidation Signed Tx CBOR"/>
+        <Annotation Term="Core.Description" String="Signed bytes of that self-transfer, stored before it is sent"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/invalidationSentAt">
+        <Annotation Term="Common.Label" String="Invalidation Sent At"/>
+        <Annotation Term="Core.Description" String="When that self-transfer was stored and sent"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WalletJobs/spendsNoWalletUtxo">
+        <Annotation Term="Common.Label" String="Spends No Wallet UTxO"/>
+        <Annotation Term="Core.Description" String="True when the job transaction has no expiry, has not landed and spends no UTxO the wallet holds. It cannot take the wallet funds, so it does not hold the wallet queue"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets">
+        <Annotation Term="Common.Label" String="Worker Wallets"/>
+        <Annotation Term="Core.Description" String="Registered server-side worker wallets (addresses and stats only; no key material, no lease internals)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.EntityContainer/WorkerWallets">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/walletId">
+        <Annotation Term="Common.Label" String="Wallet Id (Key)"/>
+        <Annotation Term="Core.Description" String="Stable operator-chosen handle used in job requests"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/signerType">
+        <Annotation Term="Common.Label" String="Signer Type"/>
+        <Annotation Term="Core.Description" String="How this wallet signs (hsm | software)"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="hsm"/>
+              <PropertyValue Property="Value" String="hsm"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="software"/>
+              <PropertyValue Property="Value" String="software"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/address">
+        <Annotation Term="Common.Label" String="Address"/>
+        <Annotation Term="Core.Description" String="Bech32 address derived from the signing key at worker init (informational)"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/publicKeyHash">
+        <Annotation Term="Common.Label" String="Public Key Hash"/>
+        <Annotation Term="Core.Description" String="Blake2b-224 hash of the wallet verification key"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/requiresRole">
+        <Annotation Term="Common.Label" String="Required Role"/>
+        <Annotation Term="Core.Description" String="Role a caller needs to queue jobs for this wallet, from the wallet config; null = any authenticated user"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/enabled">
+        <Annotation Term="Common.Label" String="Enabled"/>
+        <Annotation Term="Core.Description" String="Disabled wallets accept no new jobs and are skipped by the dispatch loop"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/lastJobAt">
+        <Annotation Term="Common.Label" String="Last Job At"/>
+        <Annotation Term="Core.Description" String="Timestamp of the most recent job execution for this wallet"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/jobsConfirmed">
+        <Annotation Term="Common.Label" String="Jobs Confirmed"/>
+        <Annotation Term="Core.Description" String="Rolling count of jobs that reached confirmed state"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerWallets/jobsFailed">
+        <Annotation Term="Common.Label" String="Jobs Failed"/>
+        <Annotation Term="Core.Description" String="Rolling count of jobs that reached failed state"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.JobSubmissionResult">
+        <Annotation Term="Common.Label" String="Wallet Job Submission Result"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.JobStatus">
+        <Annotation Term="Common.Label" String="Wallet Job Status"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.WorkerStatus">
+        <Annotation Term="Common.Label" String="Worker Status"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()">
+        <Annotation Term="Common.Label" String="Submit Wallet Job"/>
+        <Annotation Term="Core.Description" String="Queue an asynchronous transaction job for a worker wallet. Returns immediately with a jobId; poll GetJobStatus for the outcome. The request JSON is the same payload shape as the corresponding Build* action; senderAddress is always overridden with the wallet address. A retry with the same idempotencyKey and request returns the job that holds the key; another request under that key is a 409."/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/walletId">
+        <Annotation Term="Common.Label" String="Wallet Id"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/kind">
+        <Annotation Term="Common.Label" String="Job Kind"/>
+        <Annotation Term="Core.Description" String="Enum type for the transaction kind a wallet-worker job executes"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="simpleAda"/>
+              <PropertyValue Property="Value" String="simpleAda"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="metadata"/>
+              <PropertyValue Property="Value" String="metadata"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="multiAsset"/>
+              <PropertyValue Property="Value" String="multiAsset"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="mint"/>
+              <PropertyValue Property="Value" String="mint"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="plutusSpend"/>
+              <PropertyValue Property="Value" String="plutusSpend"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="payout"/>
+              <PropertyValue Property="Value" String="payout"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="submitSigned"/>
+              <PropertyValue Property="Value" String="submitSigned"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/requestJson">
+        <Annotation Term="Common.Label" String="Request JSON"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/idempotencyKey">
+        <Annotation Term="Common.Label" String="Idempotency Key"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/priority">
+        <Annotation Term="Common.Label" String="Priority"/>
+        <Annotation Term="Validation.Minimum" Int="0"/>
+        <Annotation Term="Validation.Maximum" Int="10000"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/notBefore">
+        <Annotation Term="Common.Label" String="Not Before"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.SubmitWalletJob()/$ReturnType">
+        <Annotation Term="Common.Label" String="Wallet Job Submission Result"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.CancelJob()">
+        <Annotation Term="Common.Label" String="Cancel Job"/>
+        <Annotation Term="Core.Description" String="Cancel a still-pending job. Jobs that started building may already reach the chain and cannot be cancelled."/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.CancelJob()/jobId">
+        <Annotation Term="Common.Label" String="Job Id"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.GetJobStatus(Edm.Guid,Edm.Int32)">
+        <Annotation Term="Common.Label" String="Get Job Status"/>
+        <Annotation Term="Core.Description" String="Current lifecycle state of a wallet job (non-admins: own jobs only). With waitMs the call answers as soon as the job is confirmed, failed, cancelled or unresolved, or after that time with the state it has then. Keep waitMs below the timeout of the proxies in front of the service."/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.GetJobStatus(Edm.Guid,Edm.Int32)/jobId">
+        <Annotation Term="Common.Label" String="Job Id"/>
+        <Annotation Term="Core.OptionalParameter">
+          <Record Type="Core.OptionalParameterType"/>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.GetJobStatus(Edm.Guid,Edm.Int32)/waitMs">
+        <Annotation Term="Common.Label" String="Wait (ms)"/>
+        <Annotation Term="Validation.Minimum" Int="0"/>
+        <Annotation Term="Validation.Maximum" Int="30000"/>
+        <Annotation Term="Core.OptionalParameter">
+          <Record Type="Core.OptionalParameterType"/>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.GetJobStatus(Edm.Guid,Edm.Int32)/$ReturnType">
+        <Annotation Term="Common.Label" String="Wallet Job Status"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.GetWorkerStatus()">
+        <Annotation Term="Common.Label" String="Get Worker Status"/>
+        <Annotation Term="Core.Description" String="Live worker summary: running state, wallets, in-flight executions, confirmation backlog, queue depth"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.GetWorkerStatus()/$ReturnType">
+        <Annotation Term="Common.Label" String="Worker Status"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResolveJob()">
+        <Annotation Term="Common.Label" String="Resolve Job"/>
+        <Annotation Term="Core.Description" String="Settle an unresolved job after reading the chain: confirmed when its transaction is on chain with passing scripts, failed when it is not and can no longer land. failed is refused with 409 while the transaction is not expired and an input of it is unspent. txHash, when given, must be the job transaction. The job and its submission record follow the outcome; the job keeps its idempotency key either way."/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResolveJob()/jobId">
+        <Annotation Term="Common.Label" String="Job Id"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResolveJob()/outcome">
+        <Annotation Term="Common.Label" String="Outcome"/>
+        <Annotation Term="Core.Description" String="What an operator read on the chain for an unresolved outcome"/>
+        <Annotation Term="Validation.AllowedValues">
+          <Collection>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="confirmed"/>
+              <PropertyValue Property="Value" String="confirmed"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="failed"/>
+              <PropertyValue Property="Value" String="failed"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResolveJob()/txHash">
+        <Annotation Term="Common.Label" String="Transaction Hash"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResolveJob()/note">
+        <Annotation Term="Common.Label" String="Note"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResolveJob()/$ReturnType">
+        <Annotation Term="Common.Label" String="Wallet Job Status"/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.PauseWorker()">
+        <Annotation Term="Common.Label" String="Pause Worker"/>
+        <Annotation Term="Core.Description" String="Stop the local worker instance (finishes in-flight steps; queued jobs stay pending)."/>
+      </Annotations>
+      <Annotations Target="CardanoWorkerService.ResumeWorker()">
+        <Annotation Term="Common.Label" String="Resume Worker"/>
+        <Annotation Term="Core.Description" String="Start/restart the local worker instance using the configured wallets."/>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

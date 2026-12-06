@@ -60,6 +60,34 @@ describe('index columns', () => {
   });
 });
 
+describe('indexes of the temporal tables', () => {
+  type TemporalDef = { kind?: string; query?: unknown; projection?: unknown; elements?: Record<string, { '@cds.valid.from'?: boolean }> };
+  const temporal = (): string[] => Object.entries((cds.model as unknown as { definitions: Record<string, TemporalDef> }).definitions)
+    .filter(([name, d]) => name.startsWith('odatano.cardano.') && d.kind === 'entity' && !d.query && !d.projection
+      && Object.values(d.elements ?? {}).some(e => e['@cds.valid.from']))
+    .map(([name]) => name.replace('odatano.cardano.', ''));
+  const indexesOf = (name: string): string[][] => DB_INDEXES.filter(i => i.table === `odatano_cardano_${name}`)
+    .map(i => i.columns.split(',').map(c => c.trim().split(' ')[0]));
+
+  it('finds the temporal tables', () => {
+    expect(temporal()).toEqual(expect.arrayContaining(['AddressUTxOs', 'AddressAssets', 'Assets', 'TransactionBuilds']));
+  });
+
+  // the primary key starts with validFrom and cannot serve a lookup by the business key
+  it('has an index that starts with the business key of every temporal table', () => {
+    for (const name of temporal()) {
+      const first = keyColumns(defOf(name)).find(c => !/validfrom$/i.test(c));
+      expect(indexesOf(name).map(columns => columns[0]), name).toContain(first);
+    }
+  });
+
+  it('has an index on validTo for every temporal table the guard lets clients list without a key filter', () => {
+    const unguarded = temporal().filter(name => !GUARDED_ENTITIES.includes(name));
+    expect(unguarded.length).toBeGreaterThan(5);
+    for (const name of unguarded) expect(indexesOf(name), name).toContainEqual(['validTo']);
+  });
+});
+
 describe('the order the guard expects', () => {
   // every column of the primary key and of a secondary index, spelled as the model spells it
   const indexedColumns = (name: string): string[] => {

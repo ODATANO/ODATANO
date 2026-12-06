@@ -5,3 +5,6 @@ config/preview/cardano-node/*.json eol=lf
 # Shell scripts and node entry scripts run inside Linux images (shebang breaks on CRLF)
 *.sh text eol=lf
 scripts/*.mjs text eol=lf
+
+# $metadata snapshots are compared byte for byte with the compiler's LF output
+test/unit/__snapshots__/metadata/*.xml text eol=lf

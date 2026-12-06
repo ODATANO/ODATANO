@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Capabilities.V1.xml">
+    <edmx:Include Alias="Capabilities" Namespace="Org.OData.Capabilities.V1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://sap.github.io/odata-vocabularies/vocabularies/Common.xml">
+    <edmx:Include Alias="Common" Namespace="com.sap.vocabularies.Common.v1"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Alias="Core" Namespace="Org.OData.Core.V1"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="CardanoAgentService" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <Annotation Term="Core.Links">
+        <Collection>
+          <Record>
+            <PropertyValue Property="rel" String="author"/>
+            <PropertyValue Property="href" String="https://cap.cloud.sap"/>
+          </Record>
+        </Collection>
+      </Annotation>
+      <EntityContainer Name="EntityContainer">
+        <EntitySet Name="AgentGrants" EntityType="CardanoAgentService.AgentGrants"/>
+        <FunctionImport Name="GetGrantStatus" Function="CardanoAgentService.GetGrantStatus"/>
+        <ActionImport Name="CreateAgentGrant" Action="CardanoAgentService.CreateAgentGrant"/>
+        <ActionImport Name="RevokeAgentGrant" Action="CardanoAgentService.RevokeAgentGrant"/>
+        <ActionImport Name="RotateAgentGrantToken" Action="CardanoAgentService.RotateAgentGrantToken"/>
+        <ActionImport Name="UpdateAgentGrant" Action="CardanoAgentService.UpdateAgentGrant"/>
+        <FunctionImport Name="GetGrantUsage" Function="CardanoAgentService.GetGrantUsage"/>
+      </EntityContainer>
+      <EntityType Name="AgentGrants">
+        <Key>
+          <PropertyRef Name="ID"/>
+        </Key>
+        <Property Name="ID" Type="Edm.Guid" Nullable="false"/>
+        <Property Name="userId" Type="Edm.String" MaxLength="200" Nullable="false"/>
+        <Property Name="agentLabel" Type="Edm.String" MaxLength="100"/>
+        <Property Name="allowedActions" Type="Edm.String" Nullable="false"/>
+        <Property Name="maxJobsPerDay" Type="Edm.Int32"/>
+        <Property Name="jobsUsedToday" Type="Edm.Int32" DefaultValue="0"/>
+        <Property Name="budgetWindow" Type="Edm.String" MaxLength="10"/>
+        <Property Name="validUntil" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="isActive" Type="Edm.Boolean" DefaultValue="true"/>
+        <Property Name="revokedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="createdAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="lastUsedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+      </EntityType>
+      <ComplexType Name="GrantStatus">
+        <Property Name="grantId" Type="Edm.Guid"/>
+        <Property Name="agentLabel" Type="Edm.String" MaxLength="100"/>
+        <Property Name="allowedActions" Type="Collection(Edm.String)" Nullable="true"/>
+        <Property Name="maxJobsPerDay" Type="Edm.Int32"/>
+        <Property Name="jobsUsedToday" Type="Edm.Int32"/>
+        <Property Name="budgetWindow" Type="Edm.String" MaxLength="10"/>
+        <Property Name="validUntil" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="isActive" Type="Edm.Boolean"/>
+      </ComplexType>
+      <ComplexType Name="IssuedGrant">
+        <Property Name="grantId" Type="Edm.Guid"/>
+        <Property Name="token" Type="Edm.String"/>
+        <Property Name="allowedActions" Type="Collection(Edm.String)" Nullable="true"/>
+        <Property Name="maxJobsPerDay" Type="Edm.Int32"/>
+        <Property Name="validUntil" Type="Edm.DateTimeOffset" Precision="7"/>
+      </ComplexType>
+      <ComplexType Name="RotatedGrant">
+        <Property Name="grantId" Type="Edm.Guid"/>
+        <Property Name="token" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="UpdatedGrant">
+        <Property Name="grantId" Type="Edm.Guid"/>
+        <Property Name="updated" Type="Collection(Edm.String)" Nullable="true"/>
+      </ComplexType>
+      <ComplexType Name="GrantUsageCall">
+        <Property Name="service" Type="Edm.String" MaxLength="60"/>
+        <Property Name="action" Type="Edm.String" MaxLength="100"/>
+        <Property Name="count" Type="Edm.Int32"/>
+        <Property Name="refunded" Type="Edm.Int32"/>
+      </ComplexType>
+      <ComplexType Name="GrantUsage">
+        <Property Name="grantId" Type="Edm.Guid"/>
+        <Property Name="since" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="until" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="calls" Type="Collection(CardanoAgentService.GrantUsageCall)" Nullable="true"/>
+        <Property Name="total" Type="Edm.Int32"/>
+        <Property Name="jobsUsedToday" Type="Edm.Int32"/>
+        <Property Name="maxJobsPerDay" Type="Edm.Int32"/>
+      </ComplexType>
+      <Function Name="GetGrantStatus" IsBound="false" IsComposable="false">
+        <ReturnType Type="CardanoAgentService.GrantStatus"/>
+      </Function>
+      <Action Name="CreateAgentGrant" IsBound="false">
+        <Parameter Name="allowedActions" Type="Collection(Edm.String)" Nullable="true"/>
+        <Parameter Name="maxJobsPerDay" Type="Edm.Int32"/>
+        <Parameter Name="validUntil" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Parameter Name="agentLabel" Type="Edm.String" MaxLength="100"/>
+        <ReturnType Type="CardanoAgentService.IssuedGrant"/>
+      </Action>
+      <Action Name="RevokeAgentGrant" IsBound="false">
+        <Parameter Name="grantId" Type="Edm.Guid"/>
+        <ReturnType Type="Edm.Boolean"/>
+      </Action>
+      <Action Name="RotateAgentGrantToken" IsBound="false">
+        <Parameter Name="grantId" Type="Edm.Guid"/>
+        <ReturnType Type="CardanoAgentService.RotatedGrant"/>
+      </Action>
+      <Action Name="UpdateAgentGrant" IsBound="false">
+        <Parameter Name="grantId" Type="Edm.Guid"/>
+        <Parameter Name="agentLabel" Type="Edm.String" MaxLength="100"/>
+        <Parameter Name="allowedActions" Type="Collection(Edm.String)" Nullable="true"/>
+        <Parameter Name="maxJobsPerDay" Type="Edm.Int32"/>
+        <Parameter Name="validUntil" Type="Edm.DateTimeOffset" Precision="7"/>
+        <ReturnType Type="CardanoAgentService.UpdatedGrant"/>
+      </Action>
+      <Function Name="GetGrantUsage" IsBound="false" IsComposable="false">
+        <Parameter Name="grantId" Type="Edm.Guid"/>
+        <Parameter Name="since" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Parameter Name="until" Type="Edm.DateTimeOffset" Precision="7"/>
+        <ReturnType Type="CardanoAgentService.GrantUsage"/>
+      </Function>
+      <Annotations Target="CardanoAgentService.AgentGrants">
+        <Annotation Term="Common.Label" String="Agent Grants"/>
+        <Annotation Term="Core.Description" String="Issued grants (token hash excluded). Admins see all, a token sees its own row."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.EntityContainer/AgentGrants">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/ID">
+        <Annotation Term="Common.Label" String="Grant Id (Key)"/>
+        <Annotation Term="Core.ComputedDefaultValue" Bool="true"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/userId">
+        <Annotation Term="Common.Label" String="Operator"/>
+        <Annotation Term="Core.Description" String="User id of the Admin that issued the grant (audit; the token never runs as this user)"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/agentLabel">
+        <Annotation Term="Common.Label" String="Agent Label"/>
+        <Annotation Term="Core.Description" String="Human-readable agent name, informational"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/allowedActions">
+        <Annotation Term="Common.Label" String="Allowed Actions"/>
+        <Annotation Term="Core.Description" String="JSON array of allow-listed action names (builds, signing-request lifecycle, submits)"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/maxJobsPerDay">
+        <Annotation Term="Common.Label" String="Max Jobs Per Day"/>
+        <Annotation Term="Core.Description" String="Daily budget of allow-listed action calls (UTC day); null = unlimited"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/jobsUsedToday">
+        <Annotation Term="Common.Label" String="Jobs Used Today"/>
+        <Annotation Term="Core.Description" String="Budget consumed inside budgetWindow"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/budgetWindow">
+        <Annotation Term="Common.Label" String="Budget Window"/>
+        <Annotation Term="Core.Description" String="UTC day YYYY-MM-DD the counter belongs to"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/validUntil">
+        <Annotation Term="Common.Label" String="Valid Until"/>
+        <Annotation Term="Core.Description" String="Expiry; null = no expiry"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/isActive">
+        <Annotation Term="Common.Label" String="Is Active"/>
+        <Annotation Term="Core.Description" String="False once revoked; a revoked token is an unknown token"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/revokedAt">
+        <Annotation Term="Common.Label" String="Revoked At"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/createdAt">
+        <Annotation Term="Common.Label" String="Created At"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.AgentGrants/lastUsedAt">
+        <Annotation Term="Common.Label" String="Last Used At"/>
+        <Annotation Term="Core.Description" String="Last request admitted under this token (updated at most once a minute)"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GrantStatus">
+        <Annotation Term="Common.Label" String="Grant Status"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.IssuedGrant">
+        <Annotation Term="Common.Label" String="Issued Grant"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantStatus()">
+        <Annotation Term="Common.Label" String="Get Grant Status"/>
+        <Annotation Term="Core.Description" String="The calling token's own grant: allow list, remaining daily budget, expiry. 400 without a token; an operator lists AgentGrants instead."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantStatus()/$ReturnType">
+        <Annotation Term="Common.Label" String="Grant Status"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.CreateAgentGrant()">
+        <Annotation Term="Common.Label" String="Create Agent Grant"/>
+        <Annotation Term="Core.Description" String="Issue a scoped bearer token for an agent. Admin only. The token is returned once and stored as SHA-256. allowedActions must be a non-empty subset of the grantable set, each named Service.operation (a name without its service means the operation of the transaction or the sign service). Worker wallets are closed to tokens."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.CreateAgentGrant()/allowedActions">
+        <Annotation Term="Common.Label" String="Allowed Actions"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.CreateAgentGrant()/maxJobsPerDay">
+        <Annotation Term="Common.Label" String="Max Jobs Per Day"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.CreateAgentGrant()/validUntil">
+        <Annotation Term="Common.Label" String="Valid Until"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.CreateAgentGrant()/agentLabel">
+        <Annotation Term="Common.Label" String="Agent Label"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.CreateAgentGrant()/$ReturnType">
+        <Annotation Term="Common.Label" String="Issued Grant"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.RevokeAgentGrant()">
+        <Annotation Term="Common.Label" String="Revoke Agent Grant"/>
+        <Annotation Term="Core.Description" String="Deactivate a grant. Admin only. Its token becomes an unknown token immediately."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.RevokeAgentGrant()/grantId">
+        <Annotation Term="Common.Label" String="Grant Id"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.RotatedGrant">
+        <Annotation Term="Common.Label" String="Rotated Grant"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.RotateAgentGrantToken()">
+        <Annotation Term="Common.Label" String="Rotate Agent Grant Token"/>
+        <Annotation Term="Core.Description" String="Replace the grant token; the old token is unknown from the next request. Budget, allow list and expiry survive. Admin only. 404 when the grant does not exist or is revoked."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.RotateAgentGrantToken()/grantId">
+        <Annotation Term="Common.Label" String="Grant Id"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.RotateAgentGrantToken()/$ReturnType">
+        <Annotation Term="Common.Label" String="Rotated Grant"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdatedGrant">
+        <Annotation Term="Common.Label" String="Updated Grant"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()">
+        <Annotation Term="Common.Label" String="Update Agent Grant"/>
+        <Annotation Term="Core.Description" String="Change label, allow list, daily budget or expiry of an active grant. An absent parameter stays as it is; an explicit null clears agentLabel, maxJobsPerDay or validUntil. allowedActions cannot be emptied. Admin only. 404 unknown grant, 409 GRANT_REVOKED."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()/grantId">
+        <Annotation Term="Common.Label" String="Grant Id"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()/agentLabel">
+        <Annotation Term="Common.Label" String="Agent Label"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()/allowedActions">
+        <Annotation Term="Common.Label" String="Allowed Actions"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()/maxJobsPerDay">
+        <Annotation Term="Common.Label" String="Max Jobs Per Day"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()/validUntil">
+        <Annotation Term="Common.Label" String="Valid Until"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.UpdateAgentGrant()/$ReturnType">
+        <Annotation Term="Common.Label" String="Updated Grant"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GrantUsageCall">
+        <Annotation Term="Common.Label" String="Grant Usage Call"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GrantUsage">
+        <Annotation Term="Common.Label" String="Grant Usage"/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantUsage(Edm.Guid,Edm.DateTimeOffset,Edm.DateTimeOffset)">
+        <Annotation Term="Common.Label" String="Get Grant Usage"/>
+        <Annotation Term="Core.Description" String="Admitted calls under a grant between since (default until - 30 days) and until (default now), at most 366 days, per UTC day, grouped by service and action. An Admin sees any grant (revoked ones keep their history); a token sees only its own."/>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantUsage(Edm.Guid,Edm.DateTimeOffset,Edm.DateTimeOffset)/grantId">
+        <Annotation Term="Common.Label" String="Grant Id"/>
+        <Annotation Term="Core.OptionalParameter">
+          <Record Type="Core.OptionalParameterType"/>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantUsage(Edm.Guid,Edm.DateTimeOffset,Edm.DateTimeOffset)/since">
+        <Annotation Term="Common.Label" String="Since"/>
+        <Annotation Term="Core.OptionalParameter">
+          <Record Type="Core.OptionalParameterType"/>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantUsage(Edm.Guid,Edm.DateTimeOffset,Edm.DateTimeOffset)/until">
+        <Annotation Term="Common.Label" String="Until"/>
+        <Annotation Term="Core.OptionalParameter">
+          <Record Type="Core.OptionalParameterType"/>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoAgentService.GetGrantUsage(Edm.Guid,Edm.DateTimeOffset,Edm.DateTimeOffset)/$ReturnType">
+        <Annotation Term="Common.Label" String="Grant Usage"/>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

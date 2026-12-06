@@ -52,6 +52,18 @@ export const DB_INDEXES: readonly IndexSpec[] = Object.freeze([
   { name: 'odatano_cardano_addressutxos_address', table: 'odatano_cardano_AddressUTxOs', columns: 'address_address' },
   { name: 'odatano_cardano_addressassets_address', table: 'odatano_cardano_AddressAssets', columns: 'address_address' },
   { name: 'odatano_cardano_utxoassets_address', table: 'odatano_cardano_UTxOAssets', columns: 'utxo_address_address' },
+  { name: 'odatano_cardano_networkinformation_network', table: 'odatano_cardano_NetworkInformation', columns: 'network' },
+  { name: 'odatano_cardano_transactionbuilds_id', table: 'odatano_cardano_TransactionBuilds', columns: 'id' },
+  // Expired rows stay in a temporal table. A read without a key filter finds the rows valid now by validTo.
+  { name: 'odatano_cardano_networkinformation_validto', table: 'odatano_cardano_NetworkInformation', columns: 'validTo' },
+  { name: 'odatano_cardano_pools_validto', table: 'odatano_cardano_Pools', columns: 'validTo' },
+  { name: 'odatano_cardano_dreps_validto', table: 'odatano_cardano_Dreps', columns: 'validTo' },
+  { name: 'odatano_cardano_addresses_validto', table: 'odatano_cardano_Addresses', columns: 'validTo' },
+  { name: 'odatano_cardano_addressassets_validto', table: 'odatano_cardano_AddressAssets', columns: 'validTo' },
+  { name: 'odatano_cardano_addressutxos_validto', table: 'odatano_cardano_AddressUTxOs', columns: 'validTo' },
+  { name: 'odatano_cardano_utxoassets_validto', table: 'odatano_cardano_UTxOAssets', columns: 'validTo' },
+  { name: 'odatano_cardano_accounts_validto', table: 'odatano_cardano_Accounts', columns: 'validTo' },
+  { name: 'odatano_cardano_transactionbuilds_validto', table: 'odatano_cardano_TransactionBuilds', columns: 'validTo' },
   // rollback `hash in` / `utxo_hash in`: the keys start with validFrom and the address
   { name: 'odatano_cardano_addressutxos_hash', table: 'odatano_cardano_AddressUTxOs', columns: 'hash' },
   { name: 'odatano_cardano_utxoassets_hash', table: 'odatano_cardano_UTxOAssets', columns: 'utxo_hash' },
