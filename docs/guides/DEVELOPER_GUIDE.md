@@ -1,6 +1,6 @@
 # ODATANO Developer Guide
 
-**Version:** v2.0.0
+**Version:** v2.0.1
 
 How the code is laid out, how the plugin starts, and which patterns a change has to follow. What the
 services do for a client is in the [User Guide](USER_GUIDE.md).

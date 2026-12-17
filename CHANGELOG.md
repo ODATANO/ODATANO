@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.0.1] - Node.js 26.15.1
+
+### Security
+
+- Docker image on `node:26.15.1-alpine`. Node.js 26.15.1 fixes CVE-2026-143945 in `JSON.parse()`: a malformed,
+  deeply nested document can crash the process or run code.
+
+### Internal
+
+- The release workflow leaves the text of an existing GitHub release alone.
+- Two more advisories of `tar` 7 in the development and build tooling get a dated exception; nothing from those
+  trees ships.
+
 ## [v2.0.0] - CAP 10, chain crawler, wallet worker, agent grants
 
 The 2.0 release. The code is that of v2.0.0-rc.66, and the schema and `$metadata` are unchanged. The

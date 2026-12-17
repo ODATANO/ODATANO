@@ -1,5 +1,5 @@
 # Simple Docker build for ODATANO - matches CI setup
-FROM node:26.14.0-alpine
+FROM node:26.15.1-alpine
 
 # Build arguments for the image labels. The release build passes the tag version.
 ARG VERSION=dev

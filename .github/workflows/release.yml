@@ -157,10 +157,10 @@ jobs:
           docker save ghcr.io/${{ steps.repo.outputs.repository_owner_lowercase }}/odatano:${{ steps.version.outputs.version }} -o odatano-${{ steps.version.outputs.version }}.tar
           gzip odatano-${{ steps.version.outputs.version }}.tar
       
+      # Leaves the text of an existing release alone; generated notes would replace it.
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
           files: odatano-${{ steps.version.outputs.version }}.tar.gz
-          generate_release_notes: true
           draft: false
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
