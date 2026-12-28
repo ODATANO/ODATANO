@@ -19,7 +19,7 @@ const doubleWrapped = (hex: string): string => Buffer.from(Cbor.encode(new CborB
 
 describe('normalizeScriptType', () => {
   it.each([
-    ['plutus:v1', 'plutusV1'], ['plutus:v3', 'plutusV3'], ['plutusV2', 'plutusV2'], ['PlutusScriptV3', 'plutusV3'],
+    ['plutus:v1', 'plutusV1'], ['plutus:v3', 'plutusV3'], ['plutusV2', 'plutusV2'], ['PlutusScriptV3', 'plutusV3'], ['plutus:v4', 'plutusV4'],
     ['native', 'native'], ['timelock', 'native'], ['multisig', 'native'], ['SimpleScriptLanguage', 'native'],
   ])('maps %s to %s', (raw, expected) => {
     expect(normalizeScriptType(raw)).toBe(expected);

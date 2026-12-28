@@ -5,7 +5,44 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v2.1.0] - Dijkstra era
+
+Support for the Dijkstra era (protocol version 12). The schema gets a column and a table, both additive.
+
+### Added
+
+- Nested transactions: each is a row of `Transactions` with its own inputs, outputs, certificates and mint.
+  `parentTxHash` names the transaction around it, `nestedTransactions` lists them. `txIndex` is the index of
+  the outer transaction, and `txSeq` counts nested ones.
+- `TransactionCredits`: what a transaction pays into reward accounts, with `CRAWLER_CERTIFICATES`. Koios does
+  not fill it. `backfillCertificates` does.
+- `plutusV4` as reference script type, `guard` as redeemer purpose.
+
+### Changed
+
+- `Transactions.deposit` and the mint derived for a crawl from another ODATANO balance a transaction together
+  with its nested ones.
+- `backfillCertificates` and `backfillTransactions` skip a block that is stored without its nested transactions.
+
+### Security
+
+- `app/router`: `@sap/approuter` 24.0.0 with axios 1.22.0 and ws 8.23.2, without overrides. Its session cookie is
+  now `__Host-JSESSIONID`, always `Secure`, and a request that did not arrive over HTTPS gets 403. Users log in
+  once more after the deployment.
+
+### Upgrade
+
+- Dijkstra needs an Ogmios that reads the blocks of cardano-node 12. Ogmios 7.0.0 stops at them.
+- An earlier version leaves nested transactions out. A database that crawled Dijkstra blocks with one is
+  crawled again.
+- With another ODATANO as backend, both run this version. An earlier remote leaves nested transactions out, and
+  an earlier client refuses the blocks that hold some.
+
+### Internal
+
+- `@sap/cds-dk` 10.2.2 brings the fixed tar and ws. The development tree has no advisory and no exception left.
+- `app/wallet`: overrides for css-what, domutils, glob, minimatch, pacote and parse5 under `@ui5/cli`. The built app
+  is the same. The exceptions for tar 7 stay, because pacote and cacache do not run with tar 8.
 
 ## [v2.0.1] - Node.js 26.15.1
 

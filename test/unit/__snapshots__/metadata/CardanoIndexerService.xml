@@ -820,7 +820,7 @@
       </Annotations>
       <Annotations Target="CardanoIndexerService.backfillCertificates()">
         <Annotation Term="Common.Label" String="Backfill Certificates"/>
-        <Annotation Term="Core.Description" String="Fill TransactionCertificates and TransactionWithdrawals for blocks the crawl already holds, from a second chain-sync stream (Ogmios), and remove the rows stored for a transaction whose script phase failed. fromSlot defaults to the crawl start, toSlot to the cursor. Writes only those two tables; the crawler may keep running. Runs in the background; progress via getStatus().certificateBackfill."/>
+        <Annotation Term="Core.Description" String="Fill TransactionCertificates, TransactionWithdrawals and TransactionCredits for blocks the crawl already holds, from a second chain-sync stream (Ogmios), and remove the rows stored for a transaction whose script phase failed. fromSlot defaults to the crawl start, toSlot to the cursor. Writes only those three tables; the crawler may keep running. Runs in the background; progress via getStatus().certificateBackfill."/>
       </Annotations>
       <Annotations Target="CardanoIndexerService.backfillCertificates()/fromSlot">
         <Annotation Term="Validation.Minimum" Int="0"/>

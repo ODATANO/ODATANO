@@ -89,7 +89,7 @@ vi.mock('#cds-models/CardanoODataService', () => ({
   PoolEpochSnapshots: 'PoolEpochSnapshots', DrepEpochSnapshots: 'DrepEpochSnapshots',
   Account: 'Account', Drep: 'Drep', Pool: 'Pool', Asset: 'Asset', Address: 'Address',
   LedgerProtocolParameter: 'LedgerProtocolParameter', AddressTransactions: 'AddressTransactions',
-  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals',
+  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals', TransactionCredits: 'TransactionCredits',
   TransactionRedeemers: 'TransactionRedeemers', TransactionDatums: 'TransactionDatums',
 }));
 
@@ -126,7 +126,7 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   TransactionInputAssetCopies: 'TransactionInputAssetCopies',
   TransactionOutputs: 'TransactionOutputs', TransactionOutputAssets: 'TransactionOutputAssets',
   TransactionMetadata_: 'TransactionMetadata', TransactionCertificates: 'TransactionCertificates',
-  TransactionWithdrawals: 'TransactionWithdrawals',
+  TransactionWithdrawals: 'TransactionWithdrawals', TransactionCredits: 'TransactionCredits',
   TransactionRedeemers: 'TransactionRedeemers', TransactionDatums: 'TransactionDatums',
   // asset-decimals (CIP-68 reference trail)
   AssetHistory: 'AssetHistory',
@@ -586,6 +586,29 @@ describe('CardanoIndexer.applyDeposits (via indexBlockFull)', () => {
     expect(depositOf(hash)).toBe('-2000000');
   });
 
+  describe('with a nested transaction', () => {
+    const outer = 'da'.padEnd(64, '0'), nested = 'db'.padEnd(64, '0');
+    // 7 ADA in = 1 + 4 ADA out + 0.17 fee + 0.5 paid into a reward account + 1.33 ADA deposit
+    const batch = (over: { outer?: Partial<Transaction>; nested?: Partial<Transaction> } = {}) => [
+      tx(outer, { inputs: [{ ...spentIn }], outputs: [output('1000000', outer)], ...over.outer }),
+      tx(nested, { fee: '0', position: 1, parentTxHash: outer, outputs: [output('4000000', nested)], credits: [{ stakeAddress: 'stake_test1x', amount: '500000' }], ...over.nested }),
+    ];
+
+    it('derives the one open deposit over both', async () => {
+      const { indexer } = makeIndexer();
+      await indexer.indexBlockFull(mockTx as never, blockData(), batch({ nested: { deposit: null } }));
+      expect(depositOf(nested)).toBe('1330000');
+      expect(depositOf(outer)).toBe('0');
+    });
+
+    it('leaves two open deposits open', async () => {
+      const { indexer } = makeIndexer();
+      await indexer.indexBlockFull(mockTx as never, blockData(), batch({ outer: { deposit: null }, nested: { deposit: null } }));
+      expect(depositOf(nested)).toBeNull();
+      expect(depositOf(outer)).toBeNull();
+    });
+  });
+
   it('leaves the deposit open while a spent input is not indexed', async () => {
     const { indexer } = makeIndexer();
     const hash = 'd3'.padEnd(64, '0');
@@ -824,6 +847,30 @@ describe('CardanoIndexer.indexBlockFull — mint/burn history', () => {
 
     // a 777 "mint" here would be an artefact of the missing input, not a fact
     expect(historyRows()).toHaveLength(0);
+  });
+
+  describe('a transaction with a nested one, from a backend without the mint field', () => {
+    const outer = 'm9'.padEnd(64, '0'), nested = 'ma'.padEnd(64, '0');
+    // the nested one hands 40 of UNIT_A to the outer one, whose outputs hold `kept` of it
+    const batch = (kept: string) => [
+      tx(outer, { outputs: [out(outer, 0, [{ unit: UNIT_A, quantity: kept }])] }),
+      tx(nested, {
+        position: 1, parentTxHash: outer,
+        inputs: [{ address: 'addrIn', amount: [{ unit: UNIT_A, quantity: '40' }], txHash: 'src'.padEnd(64, '0'), outputIndex: 0 }],
+      }),
+    ];
+
+    it('records no mint and burn when assets only move between them', async () => {
+      const { indexer } = makeIndexer();
+      await indexer.indexBlockFull(mockTx as never, blockData(), batch('40'));
+      expect(historyRows()).toHaveLength(0);
+    });
+
+    it('records nothing when it cannot tell which of them minted', async () => {
+      const { indexer } = makeIndexer();
+      await indexer.indexBlockFull(mockTx as never, blockData(), batch('100'));
+      expect(historyRows()).toHaveLength(0);
+    });
   });
 
   it('writes no AssetHistory statement at all when the block mints nothing', async () => {
@@ -1078,6 +1125,18 @@ describe('CardanoIndexer.indexBlockFull — outpoint, certificates, withdrawals'
     expect(upsertsFor('TransactionWithdrawals')[0].entries).toEqual([
       { tx_hash: hash, stakeAddress: STAKE, lovelace: '123456' },
     ]);
+  });
+
+  it('writes payments into reward accounts with the certificates, and none without the knob', async () => {
+    const paying = () => tx('c4'.padEnd(64, '0'), { certificates: [], withdrawals: [], credits: [{ stakeAddress: STAKE, amount: '5000000' }] });
+    const off = makeIndexer().indexer;
+    await off.indexBlockFull(mockTx as never, blockData(), [paying()]);
+    expect(upsertsFor('TransactionCredits')).toHaveLength(0);
+
+    const { indexer } = makeIndexer();
+    indexer.configureCrawlCoverage({ assetHistory: true, assetCatalogue: 'off', certificates: true });
+    await indexer.indexBlockFull(mockTx as never, blockData(), [paying()]);
+    expect(upsertsFor('TransactionCredits')[0].entries).toEqual([{ tx_hash: 'c4'.padEnd(64, '0'), stakeAddress: STAKE, lovelace: '5000000' }]);
   });
 
   it('issues no statement for a block whose transactions carry none ([] = known empty)', async () => {

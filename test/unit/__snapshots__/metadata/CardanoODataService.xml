@@ -45,11 +45,13 @@
         <EntitySet Name="Assets" EntityType="CardanoODataService.Assets"/>
         <EntitySet Name="AssetHistory" EntityType="CardanoODataService.AssetHistory"/>
         <EntitySet Name="Transactions" EntityType="CardanoODataService.Transactions">
+          <NavigationPropertyBinding Path="nestedTransactions" Target="Transactions"/>
           <NavigationPropertyBinding Path="metadata" Target="TransactionMetadata"/>
           <NavigationPropertyBinding Path="inputs" Target="TransactionInputs"/>
           <NavigationPropertyBinding Path="outputs" Target="TransactionOutputs"/>
           <NavigationPropertyBinding Path="certificates" Target="TransactionCertificates"/>
           <NavigationPropertyBinding Path="withdrawals" Target="TransactionWithdrawals"/>
+          <NavigationPropertyBinding Path="credits" Target="TransactionCredits"/>
           <NavigationPropertyBinding Path="datums" Target="TransactionDatums"/>
         </EntitySet>
         <EntitySet Name="TransactionMetadata" EntityType="CardanoODataService.TransactionMetadata">
@@ -94,6 +96,9 @@
           <NavigationPropertyBinding Path="tx" Target="Transactions"/>
         </EntitySet>
         <EntitySet Name="TransactionWithdrawals" EntityType="CardanoODataService.TransactionWithdrawals">
+          <NavigationPropertyBinding Path="tx" Target="Transactions"/>
+        </EntitySet>
+        <EntitySet Name="TransactionCredits" EntityType="CardanoODataService.TransactionCredits">
           <NavigationPropertyBinding Path="tx" Target="Transactions"/>
         </EntitySet>
         <EntitySet Name="TransactionDatums" EntityType="CardanoODataService.TransactionDatums">
@@ -400,6 +405,8 @@
         <Property Name="blockTime" Type="Edm.Int64"/>
         <Property Name="slot" Type="Edm.Int64"/>
         <Property Name="txIndex" Type="Edm.Int32"/>
+        <Property Name="parentTxHash" Type="Edm.String" MaxLength="64"/>
+        <NavigationProperty Name="nestedTransactions" Type="Collection(CardanoODataService.Transactions)"/>
         <Property Name="fee" Type="Edm.Decimal" Precision="20" Scale="0"/>
         <Property Name="deposit" Type="Edm.Decimal" Precision="20" Scale="0"/>
         <Property Name="size" Type="Edm.Int32"/>
@@ -416,6 +423,9 @@
           <OnDelete Action="Cascade"/>
         </NavigationProperty>
         <NavigationProperty Name="withdrawals" Type="Collection(CardanoODataService.TransactionWithdrawals)" Partner="tx">
+          <OnDelete Action="Cascade"/>
+        </NavigationProperty>
+        <NavigationProperty Name="credits" Type="Collection(CardanoODataService.TransactionCredits)" Partner="tx">
           <OnDelete Action="Cascade"/>
         </NavigationProperty>
         <NavigationProperty Name="datums" Type="Collection(CardanoODataService.TransactionDatums)" Partner="tx">
@@ -664,6 +674,18 @@
           <PropertyRef Name="stakeAddress"/>
         </Key>
         <NavigationProperty Name="tx" Type="CardanoODataService.Transactions" Partner="withdrawals">
+          <ReferentialConstraint Property="tx_hash" ReferencedProperty="hash"/>
+        </NavigationProperty>
+        <Property Name="tx_hash" Type="Edm.String" MaxLength="64" Nullable="false"/>
+        <Property Name="stakeAddress" Type="Edm.String" MaxLength="120" Nullable="false"/>
+        <Property Name="lovelace" Type="Edm.Decimal" Precision="20" Scale="0"/>
+      </EntityType>
+      <EntityType Name="TransactionCredits">
+        <Key>
+          <PropertyRef Name="tx_hash"/>
+          <PropertyRef Name="stakeAddress"/>
+        </Key>
+        <NavigationProperty Name="tx" Type="CardanoODataService.Transactions" Partner="credits">
           <ReferentialConstraint Property="tx_hash" ReferencedProperty="hash"/>
         </NavigationProperty>
         <Property Name="tx_hash" Type="Edm.String" MaxLength="64" Nullable="false"/>
@@ -2672,7 +2694,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.AccountEpochSnapshots/creditedAmount">
         <Annotation Term="Common.Label" String="Credited Amount"/>
-        <Annotation Term="Core.Description" String="What the ledger added to the reward account since the snapshot of the previous epoch: the balance difference plus the withdrawals in between. Staking rewards, and also treasury withdrawals and refunded proposal deposits. Null without a balance in this or the previous epoch, or without crawled withdrawals (crawler.certificates)."/>
+        <Annotation Term="Core.Description" String="What the ledger added to the reward account since the snapshot of the previous epoch: the balance difference plus the withdrawals in between. Staking rewards, and also treasury withdrawals, refunded proposal deposits and payments of transactions (TransactionCredits). Null without a balance in this or the previous epoch, or without crawled withdrawals (crawler.certificates)."/>
       </Annotations>
       <Annotations Target="CardanoODataService.AccountEpochSnapshots/deposit">
         <Annotation Term="Common.Label" String="Deposit"/>
@@ -2989,6 +3011,10 @@
                   <PropertyValue Property="Label" String="Tx Index"/>
                 </Record>
                 <Record Type="UI.DataField">
+                  <PropertyValue Property="Value" Path="parentTxHash"/>
+                  <PropertyValue Property="Label" String="Parent Transaction"/>
+                </Record>
+                <Record Type="UI.DataField">
                   <PropertyValue Property="Value" Path="fee"/>
                   <PropertyValue Property="Label" String="Fee"/>
                 </Record>
@@ -3030,7 +3056,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/txSeq">
         <Annotation Term="Common.Label" String="Transaction Sequence Number"/>
-        <Annotation Term="Core.Description" String="Chain position slot * 65536 + txIndex; key of the input and output rows, ascending along the chain"/>
+        <Annotation Term="Core.Description" String="Chain position slot * 65536 + position in the block, nested transactions counted; key of the input and output rows, ascending along the chain"/>
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/blockHash">
         <Annotation Term="Common.Label" String="Transaction  Block Hash"/>
@@ -3050,15 +3076,23 @@
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/txIndex">
         <Annotation Term="Common.Label" String="Transaction Index"/>
-        <Annotation Term="Core.Description" String="The transaction index within the block"/>
+        <Annotation Term="Core.Description" String="The transaction index within the block; a nested transaction has the index of the transaction around it"/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.Transactions/parentTxHash">
+        <Annotation Term="Common.Label" String="Parent Transaction Hash"/>
+        <Annotation Term="Core.Description" String="Hash of the transaction this one is nested in; null for a transaction of its own. Nested transactions exist from the Dijkstra era on"/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.Transactions/nestedTransactions">
+        <Annotation Term="Common.Label" String="Nested Transactions"/>
+        <Annotation Term="Core.Description" String="The transactions nested in this one"/>
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/fee">
         <Annotation Term="Common.Label" String="Transaction Fee"/>
-        <Annotation Term="Core.Description" String="The transaction fee in lovelace"/>
+        <Annotation Term="Core.Description" String="The transaction fee in lovelace; 0 for a nested transaction, the transaction around it pays"/>
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/deposit">
         <Annotation Term="Common.Label" String="Transaction Deposit"/>
-        <Annotation Term="Core.Description" String="Deposits locked minus deposits refunded, in lovelace. Null when the source could not tell: a transaction with certificates or proposals crawled over Ogmios whose spent inputs are not all indexed"/>
+        <Annotation Term="Core.Description" String="Deposits locked minus deposits refunded, in lovelace. Null when the source could not tell: a transaction with certificates or proposals crawled over Ogmios whose spent inputs are not all indexed, or one of several with certificates or proposals nested together"/>
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/size">
         <Annotation Term="Common.Label" String="Transaction Size"/>
@@ -3083,6 +3117,10 @@
       <Annotations Target="CardanoODataService.Transactions/withdrawals">
         <Annotation Term="Common.Label" String="Transaction Withdrawals"/>
         <Annotation Term="Core.Description" String="Reward-account withdrawals of the transaction. Filled by the chain crawler only (crawler.certificates); the lazy path leaves it empty."/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.Transactions/credits">
+        <Annotation Term="Common.Label" String="Transaction Credits"/>
+        <Annotation Term="Core.Description" String="Lovelace the transaction pays into reward accounts. Filled by the chain crawler only (crawler.certificates); the lazy path leaves it empty."/>
       </Annotations>
       <Annotations Target="CardanoODataService.Transactions/datums">
         <Annotation Term="Common.Label" String="Transaction Datums"/>
@@ -3155,7 +3193,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionMetadata/txSeq">
         <Annotation Term="Common.Label" String="Chain Position"/>
-        <Annotation Term="Core.Description" String="txSeq of the transaction (slot * 65536 + txIndex), ascending along the chain. Null on rows written before the column existed and on rows read by hash alone."/>
+        <Annotation Term="Core.Description" String="txSeq of the transaction, ascending along the chain. Null on rows written before the column existed and on rows read by hash alone."/>
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionInputs">
         <Annotation Term="UI.HeaderInfo">
@@ -3355,7 +3393,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionInputs/utxoData_referenceScriptType">
         <Annotation Term="Common.Label" String="Reference Script Type"/>
-        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only"/>
+        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3 | plutusV4; null when the source reports the hash only"/>
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionInputs/utxoData_paymentCredential">
         <Annotation Term="Common.Label" String="Payment Credential"/>
@@ -3966,7 +4004,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.AddressUTxOs/utxodata_referenceScriptType">
         <Annotation Term="Common.Label" String="Reference Script Type"/>
-        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only"/>
+        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3 | plutusV4; null when the source reports the hash only"/>
       </Annotations>
       <Annotations Target="CardanoODataService.AddressUTxOs/utxodata_paymentCredential">
         <Annotation Term="Common.Label" String="Payment Credential"/>
@@ -4452,7 +4490,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionOutputs/utxo_referenceScriptType">
         <Annotation Term="Common.Label" String="Reference Script Type"/>
-        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only"/>
+        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3 | plutusV4; null when the source reports the hash only"/>
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionOutputs/utxo_paymentCredential">
         <Annotation Term="Common.Label" String="Payment Credential"/>
@@ -4701,6 +4739,43 @@
         <Annotation Term="Common.Label" String="Lovelace"/>
         <Annotation Term="Core.Description" String="Amount withdrawn in lovelace"/>
       </Annotations>
+      <Annotations Target="CardanoODataService.TransactionCredits">
+        <Annotation Term="Common.Label" String="Transaction Credits"/>
+        <Annotation Term="Core.Description" String="Projection for Transaction Credits (crawler-fed, crawler.certificates)"/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.EntityContainer/TransactionCredits">
+        <Annotation Term="Capabilities.DeleteRestrictions">
+          <Record Type="Capabilities.DeleteRestrictionsType">
+            <PropertyValue Property="Deletable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.InsertRestrictions">
+          <Record Type="Capabilities.InsertRestrictionsType">
+            <PropertyValue Property="Insertable" Bool="false"/>
+          </Record>
+        </Annotation>
+        <Annotation Term="Capabilities.UpdateRestrictions">
+          <Record Type="Capabilities.UpdateRestrictionsType">
+            <PropertyValue Property="Updatable" Bool="false"/>
+          </Record>
+        </Annotation>
+      </Annotations>
+      <Annotations Target="CardanoODataService.TransactionCredits/tx">
+        <Annotation Term="Common.Label" String="Transaction (key)"/>
+        <Annotation Term="Core.Description" String="The paying transaction"/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.TransactionCredits/tx_hash">
+        <Annotation Term="Common.Label" String="Transaction (key)"/>
+        <Annotation Term="Core.Description" String="The paying transaction"/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.TransactionCredits/stakeAddress">
+        <Annotation Term="Common.Label" String="Stake Address (key)"/>
+        <Annotation Term="Core.Description" String="Reward account paid into (bech32)"/>
+      </Annotations>
+      <Annotations Target="CardanoODataService.TransactionCredits/lovelace">
+        <Annotation Term="Common.Label" String="Lovelace"/>
+        <Annotation Term="Core.Description" String="Amount paid in lovelace"/>
+      </Annotations>
       <Annotations Target="CardanoODataService.TransactionDatums">
         <Annotation Term="Common.Label" String="Transaction Datums"/>
         <Annotation Term="Core.Description" String="Projection for Transaction Datums (crawler-fed, Ogmios chain-sync): witness-set datums byte for byte"/>
@@ -4769,7 +4844,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionRedeemers/purpose">
         <Annotation Term="Common.Label" String="Purpose (key)"/>
-        <Annotation Term="Core.Description" String="spend | mint | publish | withdraw | vote | propose"/>
+        <Annotation Term="Core.Description" String="spend | mint | publish | withdraw | vote | propose | guard"/>
       </Annotations>
       <Annotations Target="CardanoODataService.TransactionRedeemers/redeemerIndex">
         <Annotation Term="Common.Label" String="Redeemer Index (key)"/>
@@ -4878,7 +4953,7 @@
       </Annotations>
       <Annotations Target="CardanoODataService.LedgerUTxOs/utxo_referenceScriptType">
         <Annotation Term="Common.Label" String="Reference Script Type"/>
-        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only"/>
+        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3 | plutusV4; null when the source reports the hash only"/>
       </Annotations>
       <Annotations Target="CardanoODataService.LedgerUTxOs/utxo_paymentCredential">
         <Annotation Term="Common.Label" String="Payment Credential"/>

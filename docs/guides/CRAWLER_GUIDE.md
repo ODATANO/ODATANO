@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.0.1
+**Version:** v2.1.0
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -125,6 +125,7 @@ The crawler also fills the tables an analysis needs:
 | `PoolEpochSnapshots`, `DrepEpochSnapshots`, `EpochLedgerSnapshots` | every pool and DRep once per epoch, plus treasury, reserves and stake totals | off |
 | `AccountEpochSnapshots` | the reward accounts the node reports, once per epoch: balance, amount credited, pool, DRep | off |
 | `TransactionCertificates`, `TransactionWithdrawals` | every certificate (stake, pool, DRep) and reward withdrawal in the range | off |
+| `TransactionCredits` | every payment of a transaction into a reward account, possible from Dijkstra on | off; not filled from Koios |
 | `TransactionRedeemers` | every redeemer: purpose, index, data (CBOR hex), execution units, the redeemed input or minted policy | on with Ogmios chain-sync |
 | `TransactionDatums` | every witness-set datum: hash and the original CBOR bytes. Outputs with a datum hash and no inline datum refer to it | on with Ogmios chain-sync |
 
@@ -273,6 +274,7 @@ GET /AccountEpochSnapshots?$filter=stakeAddress eq 'stake1...'&$orderby=epoch de
 - one `TransactionCertificates` row per certificate and kind, with `stakeAddress`, `poolId`, `drepId`,
   `deposit` and the retirement `epoch` where the kind carries them
 - one `TransactionWithdrawals` row per reward account withdrawn from
+- one `TransactionCredits` row per reward account a transaction pays into; not filled from Koios
 
 The kinds include `stake_registration`, `stake_deregistration`, `pool_delegation`, `vote_delegation`,
 `pool_registration`, `pool_retirement`, `drep_registration`, `drep_update` and `drep_retirement`.
@@ -289,6 +291,27 @@ The kinds include `stake_registration`, `stake_deregistration`, `pool_delegation
 ```
 GET /odata/v4/cardano/TransactionCertificates?$filter=stakeAddress eq 'stake_test1…'&$orderby=tx/slot desc
 ```
+
+## Nested transactions
+
+From the Dijkstra era on a transaction can hold others. Each nested transaction has its own hash, inputs,
+outputs, certificates and mint. The crawler stores it like any other, with these differences:
+
+- `Transactions.parentTxHash` names the transaction around it, and `nestedTransactions` lists the nested ones
+  of a transaction.
+- `txIndex` is the block index of the transaction around it. `txSeq` counts nested transactions too, each
+  directly after the transaction around it.
+- `fee` is 0, because the transaction around it pays. `Blocks.txCount` does not count it.
+- Value balances only over a transaction together with its nested ones. A single one can spend more or less
+  than it creates.
+- When the scripts of the outer transaction fail, the ledger applies none of the nested ones, and none is
+  stored.
+
+```http
+GET /Transactions('<hash>')?$expand=nestedTransactions
+```
+
+A crawl through Dijkstra needs an Ogmios that reads the blocks of cardano-node 12. Ogmios 7.0.0 stops at them.
 
 ## Inputs, redeemers and datums
 
@@ -333,7 +356,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 
 | Action | Fills | Backend | `getStatus()` key |
 |---|---|---|---|
-| `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates` and `TransactionWithdrawals` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
+| `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
 | `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`; brings rows to the ledger view | Ogmios | `transactionBackfill` |
 | `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios or another ODATANO | `datumBackfill` |
 | `backfillPaymentCredentials()` | `paymentCredential` of rows that lack it | none | `credentialBackfill` |
@@ -356,11 +379,12 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → certificateBackfill.
   `toSlot` past the cursor is refused.
 - The backfill opens a second Ogmios chain-sync stream. It starts at the newest crawled block below
   `fromSlot` and ends at the first block past `toSlot`.
-- It writes `TransactionCertificates` and `TransactionWithdrawals`, keyed like the crawl, and removes the
-  rows of a transaction whose script phase failed (`removed`). A repeat changes nothing.
+- It writes `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits`, keyed like the
+  crawl, and removes the rows of a transaction whose script phase failed (`removed`). A repeat changes nothing.
 - It marks each block whose transactions all report their withdrawals (`Blocks.withdrawalsReported`), so
   account snapshots derive `creditedAmount` over it.
-- A block the database does not hold, for example one rolled back since, is skipped.
+- A block the database does not hold, for example one rolled back since, is skipped. So is a block stored
+  without its nested transactions; both are logged.
 - The crawler may keep running. Rows are committed per 200 blocks.
 - `getStatus().certificateBackfill` reports the range, `atSlot`, `transactions`, `removed`, counts and
   timestamps.

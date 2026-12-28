@@ -319,6 +319,10 @@ interface OgmiosChainSyncTx {
   /** Governance proposals; each locks a deposit. */
   proposals?: unknown[];
   treasury?: { donation?: { ada?: { lovelace?: number | bigint } } };
+  /** Lovelace paid into reward accounts, keyed like `withdrawals`. */
+  credits?: Record<string, { ada?: { lovelace?: number | bigint } }>;
+  /** Transactions nested in this one (Dijkstra). */
+  subTransactions?: OgmiosNestedTx[];
   /** hex; the serialized transaction, only when Ogmios runs with `--include-transaction-cbor` */
   cbor?: string;
 }
@@ -332,6 +336,9 @@ interface OgmiosCertificate {
   stakePool?: { id?: string; retirementEpoch?: number };
   delegateRepresentative?: OgmiosDelegateRepresentative;
 }
+/** A nested transaction has no validity, fee, collateral or nested transactions of its own. */
+type OgmiosNestedTx = Omit<OgmiosChainSyncTx, 'spends' | 'fee' | 'collaterals' | 'collateralReturn' | 'totalCollateral' | 'subTransactions'>;
+
 interface OgmiosPraosBlock {
   type: string; // only 'praos' blocks carry indexable txs
   era: string;
@@ -1444,7 +1451,15 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
   // Block fees are the sum of tx fees. A phase-2 failure without `total_collateral` keeps
   // its declared fee here, and applyCollateralFees() corrects it later.
   private mapOgmiosBlock(block: OgmiosPraosBlock): { block: BlockData; txs: Transaction[] } {
-    const txs = (block.transactions ?? []).map((t, i) => this.mapOgmiosTx(t, block, i));
+    const txs: Transaction[] = [];
+    (block.transactions ?? []).forEach((t, index) => {
+      txs.push(this.mapOgmiosTx(t, block, index, txs.length));
+      // the ledger applies none of the nested ones when the script phase failed
+      if (t.spends === 'collaterals') return;
+      for (const nested of t.subTransactions ?? []) {
+        txs.push({ ...this.mapOgmiosTx({ ...nested, spends: 'inputs' }, block, index, txs.length), parentTxHash: t.id });
+      }
+    });
     const totalFees = txs.reduce((sum, t) => sum + BigInt(t.fee || 0), 0n);
 
     const epoch = epochOfSlot(this.network, block.slot);
@@ -1460,7 +1475,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
       epoch,
       epochSlot,
       size: block.size?.bytes ?? 0,
-      txCount: txs.length,
+      txCount: block.transactions?.length ?? 0,
       fees: totalFees.toString(),
       previousHash: block.ancestor === 'genesis' ? null : block.ancestor,
     };
@@ -1469,7 +1484,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
 
   // A phase-2 invalid tx consumes its collaterals and creates only the collateral-return output.
   // `spends` selects which side the ledger applied, and the fee follows it.
-  private mapOgmiosTx(tx: OgmiosChainSyncTx, block: OgmiosPraosBlock, index: number): Transaction {
+  private mapOgmiosTx(tx: OgmiosChainSyncTx, block: OgmiosPraosBlock, index: number, position: number): Transaction {
     const mapInput = (
       input: { transaction: { id: string }; index: number },
       flags: Pick<TxInputLine, 'isCollateral' | 'isReference'> = {}
@@ -1531,6 +1546,7 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
       blockHeight: block.height,
       slot: block.slot,
       index,
+      position,
       fee: spendsCollaterals ? (totalCollateral ?? declaredFee) : declaredFee,
       spendsCollaterals,
       totalCollateral,
@@ -1550,6 +1566,10 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
       metadata: metadataEntries.length ? metadataEntries : undefined,
       certificates: this.mapOgmiosCertificates(tx.certificates ?? []),
       withdrawals: Object.entries(tx.withdrawals ?? {}).map(([stakeAddress, value]) => ({
+        stakeAddress,
+        amount: (value?.ada?.lovelace ?? 0).toString(),
+      })),
+      credits: Object.entries(tx.credits ?? {}).map(([stakeAddress, value]) => ({
         stakeAddress,
         amount: (value?.ada?.lovelace ?? 0).toString(),
       })),

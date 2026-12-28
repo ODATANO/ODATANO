@@ -378,7 +378,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
                            @assert.range: [0, _] anchorSlot: Integer64, anchorHash: String) returns UtxoSetImportResult;
 
     @title      : 'Backfill Certificates'
-    @description: 'Fill TransactionCertificates and TransactionWithdrawals for blocks the crawl already holds, from a second chain-sync stream (Ogmios), and remove the rows stored for a transaction whose script phase failed. fromSlot defaults to the crawl start, toSlot to the cursor. Writes only those two tables; the crawler may keep running. Runs in the background; progress via getStatus().certificateBackfill.'
+    @description: 'Fill TransactionCertificates, TransactionWithdrawals and TransactionCredits for blocks the crawl already holds, from a second chain-sync stream (Ogmios), and remove the rows stored for a transaction whose script phase failed. fromSlot defaults to the crawl start, toSlot to the cursor. Writes only those three tables; the crawler may keep running. Runs in the background; progress via getStatus().certificateBackfill.'
     @requires   : 'Admin'
     @odatano.agent: 'operator'
     action   backfillCertificates(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;

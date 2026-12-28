@@ -87,6 +87,13 @@ export interface TxCertificate {
   epoch?: number | null;
 }
 
+/** One payment of a transaction into a reward account. */
+export interface TxCredit {
+  stakeAddress: string;
+  /** Lovelace as string. */
+  amount: Lovelace | string;
+}
+
 /** One reward-account withdrawal of a transaction. */
 export interface TxWithdrawal {
   stakeAddress: string;
@@ -125,7 +132,12 @@ export interface Transaction {
   blockHash: Hex;
   blockHeight: number;
   slot: number;
+  /** Index in the block; a nested transaction has the index of the transaction around it. */
   index: number;
+  /** Place among all transactions of the block, nested ones counted. Unset where it equals `index`. */
+  position?: number;
+  /** Hash of the transaction this one is nested in. */
+  parentTxHash?: Hex | null;
   /** What the ledger charged: the declared fee, or on a phase-2 failure the collateral consumed. */
   fee: Lovelace | string;
   /** Deposits locked minus deposits refunded; null while the source could not tell. */
@@ -151,6 +163,8 @@ export interface Transaction {
   certificates?: TxCertificate[];
   /** Reward-account withdrawals; same `[]` vs undefined convention as `certificates`. */
   withdrawals?: TxWithdrawal[];
+  /** Lovelace paid into reward accounts; same `[]` vs undefined convention as `certificates`. */
+  credits?: TxCredit[];
   /** Redeemers; `[]` when the tx has none, undefined when the source does not report them (Koios). */
   redeemers?: TxRedeemer[];
   /** Witness-set datums; same `[]` vs undefined convention as `redeemers`. */

@@ -57,6 +57,8 @@ vi.mock('@cardano-ogmios/client', () => ({
 }));
 
 import type { Mock } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { createChainSynchronizationClient } from '@cardano-ogmios/client';
 import { OgmiosBackend } from '../../srv/blockchain/backends/ogmios-backend';
 import type { ChainSyncCallbacks, ChainPoint } from '../../srv/blockchain/backends/cardano-backend';
@@ -697,5 +699,56 @@ describe('OgmiosBackend chain-sync — witness datums', () => {
       { hash: '1'.repeat(64), cbor: 'd8799f182aff' },
       { hash: '2'.repeat(64), cbor: '9f01ff' },
     ]);
+  });
+});
+
+describe('OgmiosBackend chain-sync — nested transactions', () => {
+  // A block of a Dijkstra test network: one transaction with one nested in it.
+  const read = () => JSON.parse(readFileSync(path.join(__dirname, '../fixtures/dijkstra-block-3736.json'), 'utf8'));
+  const OUTER = 'cf01f821ff7619467c9de1792f2a97e0e30740362f692757f9e1ff9943f6595d';
+  const NESTED = 'cce2489582f350134344de4d5b6a8420526645348e3ebf91369af98fe2285487';
+
+  async function roll(block: unknown) {
+    const { rolled } = await openStream();
+    await captured.handlers!.rollForward({ block, tip: 'origin' }, vi.fn());
+    return rolled[0];
+  }
+
+  it('returns a nested transaction as its own, after the one around it', async () => {
+    const block = read();
+    block.transactions.push({ ...block.transactions[0], id: 'e'.repeat(64), subTransactions: undefined });
+    const { block: header, txs } = await roll(block);
+
+    expect(header.txCount).toBe(2);
+    expect(txs.map((t) => [t.hash, t.index, t.position, t.parentTxHash])).toEqual([
+      [OUTER, 0, 0, undefined], [NESTED, 0, 1, OUTER], ['e'.repeat(64), 1, 2, undefined],
+    ]);
+    expect(txs[1]).toMatchObject({ fee: '0', deposit: '0', spendsCollaterals: false, blockHeight: 3736, slot: 78280, certificates: [], credits: [] });
+    expect(txs[1].inputs).toEqual([expect.objectContaining({ txHash: 'f5467e2d3db514463d35304be73acb1415eb4573102450c25f1d2d258adcb496', outputIndex: 0 })]);
+    expect(txs[1].outputs[0].amount).toContainEqual({ unit: 'lovelace', quantity: '7000000' });
+  });
+
+  it('keeps the fee, the guard redeemer and the block fees of the outer transaction', async () => {
+    const { block, txs } = await roll(read());
+    expect(txs[0].fee).toBe('1072159');
+    expect(block.fees).toBe('1072159');
+    expect(txs[0].redeemers!.map((r) => r.purpose)).toEqual(['spend', 'withdraw', 'withdraw', 'withdraw', 'guard']);
+  });
+
+  it('leaves nested transactions out when the script phase of the outer one failed', async () => {
+    const block = read();
+    block.transactions[0].spends = 'collaterals';
+    const { block: header, txs } = await roll(block);
+    expect(header.txCount).toBe(1);
+    expect(txs.map((t) => t.hash)).toEqual([OUTER]);
+  });
+
+  it('maps payments into reward accounts, none after a failed script phase', async () => {
+    const account = 'stake_test1uqm508u85x77376930v56pkrd5fzyvsk28dns8fcjl6d7gg6zrhrr';
+    const block = read();
+    block.transactions[0].credits = { [account]: { ada: { lovelace: 50000000 } } };
+    expect((await roll(block)).txs[0].credits).toEqual([{ stakeAddress: account, amount: '50000000' }]);
+    block.transactions[0].spends = 'collaterals';
+    expect((await roll(block)).txs[0].credits).toEqual([]);
   });
 });

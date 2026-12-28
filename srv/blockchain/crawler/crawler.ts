@@ -8,6 +8,7 @@ import { ChainSyncClosedError, ChainSyncFrameError, ChainSyncStalledError, Provi
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { EPOCH_CONFIG_BY_NETWORK } from '../../utils/const';
 import { epochOfSlot } from '../../utils/epoch-slots';
+import { topLevelCount } from '../../utils/mappers';
 import { emitBlockIndexed, emitReorg } from './hooks';
 import { computeUtxoSetLovelace, undoLedgerForTransactions, utxoSetLovelaceDrift } from '../ledger-state';
 import { assetSupplyHeight, computeAssetSupply, lowerAssetSupplyHeight, undoAssetSupply } from '../asset-supply';
@@ -983,9 +984,10 @@ export class CardanoCrawler {
 
   /** Persist one block atomically and advance the cursor. Returns false when the crawler stopped. */
   private async persistBlock(block: BlockData, txs: Transaction[], tip?: ChainPoint, fromChainSync = false): Promise<boolean> {
-    if (txs.length !== block.txCount) {
+    const counted = topLevelCount(txs);
+    if (counted !== block.txCount) {
       throw new ProviderUnavailableError(
-        `Incomplete block ${block.hash}: backend returned ${txs.length}/${block.txCount} transactions`,
+        `Incomplete block ${block.hash}: backend returned ${counted}/${block.txCount} transactions`,
         'crawler',
       );
     }

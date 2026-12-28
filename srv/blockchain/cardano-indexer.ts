@@ -16,6 +16,7 @@ import {
   TransactionMetadata,
   TransactionCertificates,
   TransactionWithdrawals,
+  TransactionCredits,
   TransactionRedeemers,
   TransactionDatums,
   NetworkInformation,
@@ -70,8 +71,11 @@ import {
   mapTransactionOutputs,
   mapTransactionOutputAssets,
   txSeqOf,
+  transactionSeq,
+  nestedBatches,
   mapTransactionCertificates,
   mapTransactionWithdrawals,
+  mapTransactionCredits,
   mapTransactionRedeemers,
   mapTransactionDatums,
   sumUtxoAmounts,
@@ -1472,18 +1476,21 @@ export class CardanoIndexer {
     // One bulk UPSERT per table. NUL safety for PostgreSQL is enforced by the db-level hook in
     // srv/utils/db-sanitize.ts, not per call site.
     const txRows = txs.map(t => mapTransaction(t));
-    const inputRows = txs.flatMap(t => mapTransactionInputs(txSeqOf(t.slot, t.index), t.inputs ?? [], byReference));
-    const inputAssetRows = txs.flatMap(t => mapTransactionInputAssets(txSeqOf(t.slot, t.index), t.inputs ?? [], byReference));
-    const outputRows = txs.flatMap(t => mapTransactionOutputs(txSeqOf(t.slot, t.index), t.outputs ?? []));
-    const outputAssetRows = txs.flatMap(t => mapTransactionOutputAssets(txSeqOf(t.slot, t.index), t.outputs ?? []));
-    const metadataRows = txs.flatMap(t => mapTransactionMetadata(t.metadata ?? [], txSeqOf(t.slot, t.index)));
-    // Certificates + withdrawals are keyed (tx, certIndex, kind) / (tx, stakeAddress), so a
+    const inputRows = txs.flatMap(t => mapTransactionInputs(transactionSeq(t), t.inputs ?? [], byReference));
+    const inputAssetRows = txs.flatMap(t => mapTransactionInputAssets(transactionSeq(t), t.inputs ?? [], byReference));
+    const outputRows = txs.flatMap(t => mapTransactionOutputs(transactionSeq(t), t.outputs ?? []));
+    const outputAssetRows = txs.flatMap(t => mapTransactionOutputAssets(transactionSeq(t), t.outputs ?? []));
+    const metadataRows = txs.flatMap(t => mapTransactionMetadata(t.metadata ?? [], transactionSeq(t)));
+    // Certificates are keyed (tx, certIndex, kind), withdrawals and credits (tx, stakeAddress), so a
     // re-crawl is idempotent and a reorg removes them with their tx.
     const certificateRows = this.crawlCertificates
       ? txs.flatMap(t => mapTransactionCertificates(t.hash, t.certificates ?? []))
       : [];
     const withdrawalRows = this.crawlCertificates
       ? txs.flatMap(t => mapTransactionWithdrawals(t.hash, t.withdrawals ?? []))
+      : [];
+    const creditRows = this.crawlCertificates
+      ? txs.flatMap(t => mapTransactionCredits(t.hash, t.credits ?? []))
       : [];
     if (this.crawlCertificates) this.warnIfCertificatesUnreported(txs);
     // Redeemers and witness datums come with the block on chain-sync; keyed by tx like the certificates.
@@ -1501,6 +1508,7 @@ export class CardanoIndexer {
     if (metadataRows.length) await tx.run(UPSERT.into(TransactionMetadata).entries(metadataRows));
     if (certificateRows.length) await tx.run(UPSERT.into(TransactionCertificates).entries(certificateRows));
     if (withdrawalRows.length) await tx.run(UPSERT.into(TransactionWithdrawals).entries(withdrawalRows));
+    if (creditRows.length) await tx.run(UPSERT.into(TransactionCredits).entries(creditRows));
     if (redeemerRows.length) await tx.run(UPSERT.into(TransactionRedeemers).entries(redeemerRows));
     if (datumRows.length) await tx.run(UPSERT.into(TransactionDatums).entries(datumRows));
     // after the transactions moved here, so a rolled-back block they pointed at is no longer kept
@@ -1563,7 +1571,7 @@ export class CardanoIndexer {
   // Their input and output rows would mix with ours or stay behind without a transaction.
   private async removeStaleTxSeqs(tx: CapTransaction, txs: ProviderTransaction[]): Promise<void> {
     if (!txs.length) return;
-    const ours = new Map(txs.map(t => [t.hash, txSeqOf(t.slot, t.index)]));
+    const ours = new Map(txs.map(t => [t.hash, transactionSeq(t)]));
     const slot = txs[0].slot;
     const inSlot = await tx.run(
       SELECT.from(Transactions).columns('hash', 'txSeq')
@@ -1603,7 +1611,7 @@ export class CardanoIndexer {
     const blockOutputs = new Map<string, TxOutputLine>();
     const blockSeqs = new Map<string, number>();
     for (const t of txs) {
-      blockSeqs.set(t.hash, txSeqOf(t.slot, t.index));
+      blockSeqs.set(t.hash, transactionSeq(t));
       for (const o of t.outputs ?? []) blockOutputs.set(`${t.hash}#${o.outputIndex}`, o);
     }
 
@@ -1700,21 +1708,25 @@ export class CardanoIndexer {
     }
   }
 
-  // Deposit of a transaction whose source left it open, from the ledger's balance: spent inputs
-  // plus withdrawals, minus outputs, fee and treasury donation. Stays null while an input is not indexed.
+  // Deposit of a transaction whose source left it open, from the ledger's balance: spent inputs plus
+  // withdrawals, minus outputs, credits, fee and treasury donation, over a transaction and the ones
+  // nested in it. Stays null with two open deposits or an input that is not indexed.
   private applyDeposits(txs: ProviderTransaction[]): void {
     const lovelaceOf = (amount: Amount[] | undefined): bigint =>
       BigInt(amount?.find(a => a.unit === 'lovelace')?.quantity ?? '0');
+    const sum = (values: bigint[]): bigint => values.reduce((total, v) => total + v, 0n);
 
-    for (const t of txs) {
-      if (t.deposit != null) continue;
-      const spent = (t.inputs ?? []).filter(i => !i.isCollateral && !i.isReference);
+    for (const batch of nestedBatches(txs)) {
+      const open = batch.filter(t => t.deposit == null);
+      if (open.length !== 1) continue;
+      const spent = batch.flatMap(t => t.inputs ?? []).filter(i => !i.isCollateral && !i.isReference);
       if (spent.some(i => !i.address)) continue;
-      const consumed = spent.reduce((sum, i) => sum + lovelaceOf(i.amount), 0n)
-        + (t.withdrawals ?? []).reduce((sum, w) => sum + BigInt(w.amount), 0n);
-      const produced = (t.outputs ?? []).filter(o => !o.isCollateral).reduce((sum, o) => sum + lovelaceOf(o.amount), 0n)
-        + BigInt(t.fee) + BigInt(t.treasuryDonation ?? '0');
-      t.deposit = (consumed - produced).toString();
+      const consumed = sum(spent.map(i => lovelaceOf(i.amount)))
+        + sum(batch.flatMap(t => t.withdrawals ?? []).map(w => BigInt(w.amount)));
+      const produced = sum(batch.flatMap(t => t.outputs ?? []).filter(o => !o.isCollateral).map(o => lovelaceOf(o.amount)))
+        + sum(batch.flatMap(t => t.credits ?? []).map(c => BigInt(c.amount)))
+        + sum(batch.map(t => BigInt(t.fee) + BigInt(t.treasuryDonation ?? '0') + BigInt(t.deposit ?? '0')));
+      open[0].deposit = (consumed - produced).toString();
     }
   }
 
@@ -1763,47 +1775,20 @@ export class CardanoIndexer {
     }
   }
 
-  // Uses the ledger's mint field when the source reports it, else outputs minus spent inputs per unit.
-  // A tx with an unresolvable spent input is skipped and logged.
+  // Uses the ledger's mint field when the source reports it, else outputs minus spent inputs per unit,
+  // over a transaction and the ones nested in it. Skipped and logged when a spent input is not indexed
+  // or more than one of them could have minted.
   private buildAssetHistoryRows(blockData: BlockData, txs: ProviderTransaction[]): AssetHistory[] {
     const entries: AssetHistoryEntryProviderData[] = [];
     let skipped = 0;
 
-    for (const t of txs) {
-      let net: Map<string, bigint>;
-
-      if (t.mint) {
-        // A phase-2 failure never reaches here with a mint: the Ogmios mapper reports none.
-        net = new Map();
-        for (const m of t.mint) {
-          if (m.unit === 'lovelace') continue;
-          net.set(m.unit, (net.get(m.unit) ?? 0n) + BigInt(m.quantity));
-        }
-      } else {
-        if (t.spendsCollaterals) continue; // no mint is applied when the script phase failed
-
-        const consumed = (t.inputs ?? []).filter(i => !i.isReference && !i.isCollateral);
-        const unresolved = consumed.find(i => !i.address);
-        if (unresolved) {
-          logger.warn(
-            `mint delta for ${t.hash}: input ${unresolved.txHash}#${unresolved.outputIndex} is not indexed` +
-            `, skipping, mint/burn of this transaction is not recorded`
-          );
-          skipped++;
-          continue;
-        }
-
-        net = new Map();
-        const add = (amount: Amount[] | undefined, sign: bigint): void => {
-          for (const a of amount ?? []) {
-            if (a.unit === 'lovelace') continue;
-            net.set(a.unit, (net.get(a.unit) ?? 0n) + sign * BigInt(a.quantity));
-          }
-        };
-        for (const o of (t.outputs ?? []).filter(o => !o.isCollateral)) add(o.amount, 1n);
-        for (const i of consumed) add(i.amount, -1n);
+    const add = (net: Map<string, bigint>, amount: Amount[] | undefined, sign: bigint): void => {
+      for (const a of amount ?? []) {
+        if (a.unit === 'lovelace') continue;
+        net.set(a.unit, (net.get(a.unit) ?? 0n) + sign * BigInt(a.quantity));
       }
-
+    };
+    const record = (t: ProviderTransaction, net: Map<string, bigint>): void => {
       for (const [unit, quantity] of net) {
         if (quantity === 0n) continue;
         entries.push({
@@ -1815,10 +1800,47 @@ export class CardanoIndexer {
           blockHeight: blockData.height ?? null,
         });
       }
+    };
+
+    for (const batch of nestedBatches(txs)) {
+      for (const t of batch) {
+        // A phase-2 failure never reaches here with a mint: the Ogmios mapper reports none.
+        if (!t.mint) continue;
+        const net = new Map<string, bigint>();
+        add(net, t.mint, 1n);
+        record(t, net);
+      }
+      const open = batch.filter(t => !t.mint && !t.spendsCollaterals); // a failed script phase mints nothing
+      if (!open.length) continue;
+
+      const consumed = batch.flatMap(t => t.inputs ?? []).filter(i => !i.isReference && !i.isCollateral);
+      const unresolved = consumed.find(i => !i.address);
+      if (unresolved) {
+        logger.warn(
+          `mint delta for ${batch[0].hash}: input ${unresolved.txHash}#${unresolved.outputIndex} is not indexed` +
+          `, skipping, mint/burn of this transaction is not recorded`
+        );
+        skipped++;
+        continue;
+      }
+
+      const net = new Map<string, bigint>();
+      for (const o of batch.flatMap(t => t.outputs ?? []).filter(o => !o.isCollateral)) add(net, o.amount, 1n);
+      for (const i of consumed) add(net, i.amount, -1n);
+      for (const t of batch) add(net, t.mint, -1n);
+      if (open.length === 1) {
+        record(open[0], net);
+      } else if ([...net.values()].some(q => q !== 0n)) {
+        logger.warn(
+          `mint delta for ${batch[0].hash}: the source does not say which of its nested transactions minted` +
+          `, skipping, mint/burn of these transactions is not recorded`
+        );
+        skipped++;
+      }
     }
 
     if (skipped) {
-      logger.warn(`block ${blockData.hash}: mint/burn not recorded for ${skipped} transaction(s) with unresolved inputs`);
+      logger.warn(`block ${blockData.hash}: mint/burn not recorded for ${skipped} transaction(s)`);
     }
     return mapAssetHistory(entries) as AssetHistory[];
   }

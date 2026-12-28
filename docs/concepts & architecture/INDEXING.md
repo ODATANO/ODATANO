@@ -1,6 +1,6 @@
 # Indexing
 
-**Version:** v2.0.1
+**Version:** v2.1.0
 
 ODATANO stores chain data in its database in two ways:
 
@@ -93,11 +93,12 @@ parent hashes.
 
 | Table | Source | Setting |
 |---|---|---|
-| `AssetHistory` | The mint field of the block (Ogmios, Koios). From another ODATANO: outputs minus inputs per unit | `CRAWLER_ASSET_HISTORY`, on by default |
+| `AssetHistory` | The mint field of the block (Ogmios, Koios). From another ODATANO: outputs minus inputs per unit, over a transaction and its nested ones. Not recorded when it is open which of them minted | `CRAWLER_ASSET_HISTORY`, on by default |
 | `Assets` | One row per new unit: policy id, asset name, CIP-14 fingerprint | `CRAWLER_ASSET_CATALOGUE=bare`, the default |
 | `PoolEpochSnapshots`, `DrepEpochSnapshots`, `EpochLedgerSnapshots` | Every pool, every DRep and the ada pots, once per epoch | `CRAWLER_EPOCH_SNAPSHOTS` |
 | `AccountEpochSnapshots` | Reward accounts with the epoch snapshot, Ogmios only | `CRAWLER_ACCOUNT_SNAPSHOTS` |
 | `TransactionCertificates`, `TransactionWithdrawals` | Block content from Ogmios chain-sync or Koios | `CRAWLER_CERTIFICATES` |
+| `TransactionCredits` | Block content from Ogmios chain-sync or another ODATANO | `CRAWLER_CERTIFICATES` |
 | `TransactionRedeemers`, `TransactionDatums` | Block content from Ogmios chain-sync | Always |
 | `LedgerUTxOs`, `LedgerAddresses`, `LedgerAccounts` and their asset tables | The UTxO set, kept current per block after a snapshot import | `CRAWLER_UTXO_SET` |
 

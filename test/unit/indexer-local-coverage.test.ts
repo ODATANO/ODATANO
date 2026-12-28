@@ -101,7 +101,7 @@ vi.mock('#cds-models/CardanoODataService', () => ({
   EpochLedgerSnapshots: 'EpochLedgerSnapshots',
   Account: 'Account', Drep: 'Drep', Pool: 'Pool', Asset: 'Asset', Address: 'Address',
   LedgerProtocolParameter: 'LedgerProtocolParameter', AddressTransactions: 'AddressTransactions',
-  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals',
+  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals', TransactionCredits: 'TransactionCredits',
   LedgerAddresses: 'LedgerAddresses', LedgerAccounts: 'LedgerAccounts',
 }));
 /** Stored supply sums (asset-supply module); height null = not computed. */

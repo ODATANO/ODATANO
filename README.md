@@ -58,7 +58,7 @@ curl -u alice: http://localhost:4004/odata/v4/cardano/NetworkInformation
 
 | Service | Path | Purpose |
 |---|---|---|
-| CardanoODataService | `/odata/v4/cardano/` | Read chain data (36 entities, 24 actions) |
+| CardanoODataService | `/odata/v4/cardano/` | Read chain data (37 entities, 24 actions) |
 | CardanoTransactionService | `/odata/v4/cardano-transaction/` | Build and submit transactions, Plutus included (15 actions) |
 | CardanoSignService | `/odata/v4/cardano-sign/` | External signing and HSM (10 actions) |
 | CardanoIndexerService | `/odata/v4/cardano-indexer/` | Chain crawler, status and health probes |

@@ -9,6 +9,7 @@ import {
   TransactionMetadata_ as TransactionMetadata,
   TransactionCertificates,
   TransactionWithdrawals,
+  TransactionCredits,
   TransactionRedeemers,
   TransactionDatums,
 } from '#cds-models/odatano/cardano';
@@ -33,7 +34,7 @@ export async function readTxKeys(tx: CapTransaction, hashes: string[]): Promise<
   return keys;
 }
 
-/** Delete transactions with their input/output, asset, metadata, certificate, withdrawal, redeemer and datum rows. */
+/** Delete transactions with their input/output, asset, metadata, certificate, withdrawal, credit, redeemer and datum rows. */
 export async function deleteTransactionRows(tx: CapTransaction, keys: TxKey[]): Promise<void> {
   for (const keyChunk of chunk(keys, IN_CHUNK)) {
     const hashes = keyChunk.map(k => k.hash);
@@ -47,6 +48,7 @@ export async function deleteTransactionRows(tx: CapTransaction, keys: TxKey[]): 
     await tx.run(DELETE.from(TransactionMetadata).where({ tx_hash: { in: hashes } }));
     await tx.run(DELETE.from(TransactionCertificates).where({ tx_hash: { in: hashes } }));
     await tx.run(DELETE.from(TransactionWithdrawals).where({ tx_hash: { in: hashes } }));
+    await tx.run(DELETE.from(TransactionCredits).where({ tx_hash: { in: hashes } }));
     await tx.run(DELETE.from(TransactionRedeemers).where({ tx_hash: { in: hashes } }));
     await tx.run(DELETE.from(TransactionDatums).where({ tx_hash: { in: hashes } }));
     await tx.run(DELETE.from(Transactions).where({ hash: { in: hashes } }));

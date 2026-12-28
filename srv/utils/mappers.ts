@@ -15,6 +15,7 @@ import {
   TxOutputLine as TxOutputProviderData,
   TxCertificate as TxCertificateProviderData,
   TxWithdrawal as TxWithdrawalProviderData,
+  TxCredit as TxCreditProviderData,
   TxRedeemer as TxRedeemerProviderData,
   TxDatum as TxDatumProviderData,
   Amount as AmountProviderData,
@@ -42,6 +43,7 @@ import {
   TransactionOutputAsset as TransactionOutputAssetRow,
   TransactionCertificate as TransactionCertificateRow,
   TransactionWithdrawal as TransactionWithdrawalRow,
+  TransactionCredit as TransactionCreditRow,
   TransactionRedeemer as TransactionRedeemerRow,
   TransactionDatum as TransactionDatumRow,
   NetworkInformation as NetworkInfoRow,
@@ -83,8 +85,26 @@ import { slotToPosixMs } from './epoch-slots';
 
 /** Key of a transaction's input/output rows: chain position, ascending, below 2^53 for any real slot. */
 export const TX_SEQ_SLOT_FACTOR = 65536;
-export function txSeqOf(slot: number, txIndex: number): number {
-  return slot * TX_SEQ_SLOT_FACTOR + txIndex;
+export function txSeqOf(slot: number, position: number): number {
+  return slot * TX_SEQ_SLOT_FACTOR + position;
+}
+
+/** txSeq of a provider transaction. */
+export const transactionSeq = (t: Pick<TransactionProviderData, 'slot' | 'index' | 'position'>): number =>
+  txSeqOf(t.slot, t.position ?? t.index);
+
+/** How many of `txs` the `txCount` of their block counts: all but the nested ones. */
+export const topLevelCount = (txs: Pick<TransactionProviderData, 'parentTxHash'>[]): number =>
+  txs.filter(t => !t.parentTxHash).length;
+
+/** Transactions grouped with the ones nested in them. The ledger balances value only over such a group. */
+export function nestedBatches<T extends Pick<TransactionProviderData, 'hash' | 'parentTxHash'>>(txs: T[]): T[][] {
+  const batches = new Map<string, T[]>();
+  for (const t of txs) {
+    const outer = t.parentTxHash ?? t.hash;
+    batches.set(outer, [...(batches.get(outer) ?? []), t]);
+  }
+  return [...batches.values()];
 }
 
 /** Provider transaction to TransactionRow. */
@@ -96,12 +116,13 @@ export function mapTransaction(providerTx: TransactionProviderData): Transaction
 
   return {
     hash: providerTx.hash,
-    txSeq: txSeqOf(providerTx.slot, providerTx.index),
+    txSeq: transactionSeq(providerTx),
     blockHash: providerTx.blockHash,
     blockHeight: providerTx.blockHeight ?? null,
     blockTime: providerTx.blockTime ?? null,
     slot: providerTx.slot ?? null,
     txIndex: providerTx.index ?? null,
+    parentTxHash: providerTx.parentTxHash ?? null,
     fee: providerTx.fee != null ? providerTx.fee : '0',
     deposit: providerTx.deposit ?? null,
     size: providerTx.size ?? null,
@@ -196,6 +217,13 @@ export function mapTransactionWithdrawals(
     }));
 }
 
+/** Payments into reward accounts to TransactionCreditRows, one per reward account. */
+export function mapTransactionCredits(txHash: string, credits: TxCreditProviderData[]): TransactionCreditRow[] {
+  return credits
+    .filter((c) => !!c.stakeAddress)
+    .map((c) => ({ tx_hash: txHash, stakeAddress: c.stakeAddress, lovelace: String(c.amount ?? '0') }));
+}
+
 /** Ledger order of output references: transaction hash bytewise, then output index. */
 export function compareOutRef(a: { txHash: string; outputIndex: number }, b: { txHash: string; outputIndex: number }): number {
   const ha = a.txHash.toLowerCase(), hb = b.txHash.toLowerCase();
@@ -210,7 +238,7 @@ export function ledgerInputOrder(inputs: TxInputProviderData[]): TxInputProvider
 }
 
 // The transaction as the ledger applied it, identical for every source. After a phase-2 failure only
-// collateral and reference inputs and the collateral return remain: no mint, certificate or withdrawal.
+// collateral and reference inputs and the collateral return remain: no mint, certificate, withdrawal or credit.
 // Unknown validity keeps what the source reported.
 export function ledgerView<T extends TransactionProviderData>(tx: T): T {
   const inputs = ledgerInputOrder(tx.inputs ?? []);
@@ -223,6 +251,7 @@ export function ledgerView<T extends TransactionProviderData>(tx: T): T {
     mint: failed ? undefined : tx.mint,
     certificates: failed && tx.certificates ? [] : tx.certificates,
     withdrawals: failed && tx.withdrawals ? [] : tx.withdrawals,
+    credits: failed && tx.credits ? [] : tx.credits,
   };
 }
 

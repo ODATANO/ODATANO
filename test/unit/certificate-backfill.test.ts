@@ -39,8 +39,9 @@ vi.mock('@sap/cds', () => {
 });
 vi.mock('#cds-models/odatano/cardano', () => ({
   Block: 'odatano.cardano.Blocks',
+  Transactions: 'odatano.cardano.Transactions',
   TransactionCertificates: 'odatano.cardano.TransactionCertificates',
-  TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals',
+  TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals', TransactionCredits: 'odatano.cardano.TransactionCredits',
 }));
 vi.mock('../../srv/blockchain/crawler/sync-state', () => ({
   readCursor: vi.fn(async () => ({ startSlot: 100, startBlockHash: 'start', lastSlot: 900 })),
@@ -53,11 +54,12 @@ const block = (slot: number, hash: string) => ({ time: slot, height: slot, hash,
 const tx = (hash: string, certs: any[] = [], withdrawals: any[] = []) => ({ hash, certificates: certs, withdrawals }) as any;
 
 /** Blocks the index knows, by hash and slot: the intersection query (newest below) and the batch range query. */
-function fakeIndex(known: Record<string, number>) {
+function fakeIndex(known: Record<string, number>, transactions: string[] = []) {
   dbRun.mockImplementation(async (q: Q) => {
     // every delete finds two stored rows
     if (q._op === 'DELETE') return 2;
     if (q._op === 'UPDATE') return 1;
+    if (q.entity === 'odatano.cardano.Transactions') return transactions.filter((h) => q._where.hash.in.includes(h)).map((hash) => ({ hash }));
     if (q.entity !== 'odatano.cardano.Blocks') return undefined;
     const w = q._where;
     if (q._op === 'SELECT.one') {
@@ -153,6 +155,24 @@ describe('backfillCertificates', () => {
 
     const updates = dbRun.mock.calls.map(([q]) => q).filter((q) => q._op === 'UPDATE');
     expect(updates).toEqual([{ _op: 'UPDATE', entity: 'odatano.cardano.Blocks', _set: { withdrawalsReported: true }, _where: { hash: { in: ['b1'] } } }]);
+  });
+
+  it('skips a block that is stored without its nested transactions', async () => {
+    fakeIndex({ start: 100, b1: 110, b2: 120 }, ['n2']);
+    const outer = (hash: string) => ({ ...tx(hash), credits: [{ stakeAddress: `stake-${hash}`, amount: '9' }] });
+    const nested = (hash: string, parentTxHash: string) => ({ ...tx(hash, [{ certIndex: 0, kind: 'stake_registration', stakeAddress: 'stake1' }]), parentTxHash });
+    const { client } = fakeClient([
+      [block(110, 'b1'), [outer('t1'), nested('n1', 't1')]],
+      [block(120, 'b2'), [outer('t2'), nested('n2', 't2')]],
+    ]);
+
+    const r = await backfillCertificates({ client, fromSlot: 110, toSlot: 120, batchBlocks: 5 });
+
+    expect(r).toMatchObject({ blocks: 1, transactions: 2, certificates: 1 });
+    const upserts = dbRun.mock.calls.map(([q]) => q).filter((q) => q._op === 'UPSERT');
+    expect(upserts.map((q) => [q.entity, (q.entries as Array<{ tx_hash: string }>).map((e) => e.tx_hash)])).toEqual([
+      ['odatano.cardano.TransactionCertificates', ['n2']], ['odatano.cardano.TransactionCredits', ['t2']],
+    ]);
   });
 
   it('removes the stored rows of a transaction whose script phase failed', async () => {

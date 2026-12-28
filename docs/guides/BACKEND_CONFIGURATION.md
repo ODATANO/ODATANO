@@ -1,6 +1,6 @@
 # Backend Configuration Guide
 
-**Version:** v2.0.1
+**Version:** v2.1.0
 
 ## Architecture Overview
 
@@ -122,6 +122,8 @@ For current state and transaction submit. The providers (Koios, another ODATANO)
 
 Transactions the crawler reads over Ogmios chain-sync:
 
+- Blocks of the Dijkstra era need an Ogmios that reads the blocks of cardano-node 12. Ogmios 7.0.0 stops
+  at them.
 - `Transactions.size` needs the transaction bytes. Ogmios sends them only when it is started with
   `--include-transaction-cbor`; without the flag `size` is null. The flag makes every chain-sync frame
   larger.
@@ -189,7 +191,7 @@ unless the row says otherwise.
 | Crawler UTxO set import, `importUtxoSet` with `source: ogmios` | Ogmios | Acquires the node's ledger state at the crawler cursor (`acquireLedgerState` and a whole-set `queryLedgerState/utxo`). The point must be within the node's volatile window, so the crawl has to be at the tip. No provider offers a whole-set dump. On preview, preprod and mainnet the set is too large for that query: use `source: file` with a `cardano-cli query utxo --whole-utxo` dump. The per-block maintenance works on every source. Without Ogmios the action is accepted and the import fails: `getStatus().utxoSet` shows the status `invalid` and the error. |
 | Transaction backfill, `backfillTransactions` | Ogmios | Replays the crawled range over a second chain-sync stream. It fills empty input fields (outpoint, datum, address) and empty datum and reference-script fields of stored outputs, and writes `TransactionRedeemers` and `TransactionDatums`. |
 | Output datum repair, `backfillOutputDatums` | Koios or a remote ODATANO | Reads again, in batches, the transactions whose stored outputs hold a datum hash and no inline datum. Ogmios serves no transaction by hash; with Ogmios only, `backfillTransactions` fills the same fields from the node. |
-| Certificate backfill, `backfillCertificates` | Ogmios | Replays the crawled range over a second chain-sync stream and writes only `TransactionCertificates` and `TransactionWithdrawals`. The pagination backends would need a request per block for the same range. |
+| Certificate backfill, `backfillCertificates` | Ogmios | Replays the crawled range over a second chain-sync stream and writes only `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits`. The pagination backends would need a request per block for the same range. |
 | Crawler certificates (`CRAWLER_CERTIFICATES`) | Ogmios chain-sync or Koios | Certificates and withdrawals are block content on both: chain-sync delivers them decoded, Koios returns them in the `/tx_info` call the crawl already makes. On a crawl whose source reports neither, the two tables stay empty and a warning is logged once. |
 
 ### Fallback Behavior

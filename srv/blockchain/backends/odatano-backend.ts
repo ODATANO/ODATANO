@@ -9,6 +9,7 @@ import {
 } from './cardano-backend';
 import { BackendInitError, NotFoundError, ProviderUnavailableError, RateLimitError, ScriptValidationError, TransactionAlreadySubmittedError, TransactionValidationError, providerFault } from '../../utils/errors';
 import { ERROR_CODES } from '../../utils/error-codes';
+import { topLevelCount } from '../../utils/mappers';
 import { callSignal, throwIfCallAborted } from './call-signal';
 import type {
   Transaction,
@@ -159,8 +160,8 @@ export class OdatanoBackend implements CardanoBackend, EvaluatingBackend, Pagina
   // The count is checked here, not sent: a remote of an earlier version refuses a parameter it does not know.
   async getBlockTransactions(blockHash: string, txCount?: number): Promise<Transaction[]> {
     const txs = await this.call<Transaction[]>('GetBlockTransactions', { blockHash });
-    if (txCount !== undefined && txs.length !== txCount) {
-      throw new ProviderUnavailableError(`Incomplete transaction list for block ${blockHash}: ${txs.length}/${txCount} transaction(s)`, this.name);
+    if (txCount !== undefined && topLevelCount(txs) !== txCount) {
+      throw new ProviderUnavailableError(`Incomplete transaction list for block ${blockHash}: ${topLevelCount(txs)}/${txCount} transaction(s)`, this.name);
     }
     return txs;
   }

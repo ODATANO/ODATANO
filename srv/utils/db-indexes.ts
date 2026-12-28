@@ -90,6 +90,7 @@ export const DB_INDEXES: readonly IndexSpec[] = Object.freeze([
   { name: 'odatano_cardano_transactioncertificates_pool', table: 'odatano_cardano_TransactionCertificates', columns: 'poolId' },
   { name: 'odatano_cardano_transactioncertificates_drep', table: 'odatano_cardano_TransactionCertificates', columns: 'drepId' },
   { name: 'odatano_cardano_transactionwithdrawals_stake', table: 'odatano_cardano_TransactionWithdrawals', columns: 'stakeAddress' },
+  { name: 'odatano_cardano_transactioncredits_stake', table: 'odatano_cardano_TransactionCredits', columns: 'stakeAddress' },
   // all accounts of one epoch; the key starts with the stake address
   { name: 'odatano_cardano_accountepochsnapshots_epoch', table: 'odatano_cardano_AccountEpochSnapshots', columns: 'epoch' },
   // crawler-fed UTxO set: open rows per address, "who spent", stake-key rollups, asset holders

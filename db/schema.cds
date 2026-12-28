@@ -550,7 +550,7 @@ entity AccountEpochSnapshots {
         withdrawableAmount : Lovelace;
 
         @title      : 'Credited Amount'
-        @description: 'What the ledger added to the reward account since the snapshot of the previous epoch: the balance difference plus the withdrawals in between. Staking rewards, and also treasury withdrawals and refunded proposal deposits. Null without a balance in this or the previous epoch, or without crawled withdrawals (crawler.certificates).'
+        @description: 'What the ledger added to the reward account since the snapshot of the previous epoch: the balance difference plus the withdrawals in between. Staking rewards, and also treasury withdrawals, refunded proposal deposits and payments of transactions (TransactionCredits). Null without a balance in this or the previous epoch, or without crawled withdrawals (crawler.certificates).'
         creditedAmount     : Lovelace;
 
         @title      : 'Deposit'
@@ -928,7 +928,7 @@ entity Transactions {
     key hash        : Blake2b256;
 
         @title      : 'Transaction Sequence Number'
-        @description: 'Chain position slot * 65536 + txIndex; key of the input and output rows, ascending along the chain'
+        @description: 'Chain position slot * 65536 + position in the block, nested transactions counted; key of the input and output rows, ascending along the chain'
         txSeq       : Integer64;
 
         @title      : 'Transaction  Block Hash'
@@ -948,15 +948,25 @@ entity Transactions {
         slot        : Integer64;
 
         @title      : 'Transaction Index'
-        @description: 'The transaction index within the block'
+        @description: 'The transaction index within the block; a nested transaction has the index of the transaction around it'
         txIndex     : Integer;
 
+        @title      : 'Parent Transaction Hash'
+        @description: 'Hash of the transaction this one is nested in; null for a transaction of its own. Nested transactions exist from the Dijkstra era on'
+        parentTxHash : Blake2b256;
+
+        @title      : 'Nested Transactions'
+        @description: 'The transactions nested in this one'
+        nestedTransactions : Association to many Transactions
+                          on  nestedTransactions.blockHash    = blockHash
+                          and nestedTransactions.parentTxHash = hash;
+
         @title      : 'Transaction Fee'
-        @description: 'The transaction fee in lovelace'
+        @description: 'The transaction fee in lovelace; 0 for a nested transaction, the transaction around it pays'
         fee         : Lovelace;
 
         @title      : 'Transaction Deposit'
-        @description: 'Deposits locked minus deposits refunded, in lovelace. Null when the source could not tell: a transaction with certificates or proposals crawled over Ogmios whose spent inputs are not all indexed'
+        @description: 'Deposits locked minus deposits refunded, in lovelace. Null when the source could not tell: a transaction with certificates or proposals crawled over Ogmios whose spent inputs are not all indexed, or one of several with certificates or proposals nested together'
         deposit     : Lovelace;
 
         @title      : 'Transaction Size'
@@ -987,6 +997,11 @@ entity Transactions {
         @description: 'Reward-account withdrawals of the transaction. Filled by the chain crawler only (crawler.certificates); the lazy path leaves it empty.'
         withdrawals : Composition of many TransactionWithdrawals
                           on withdrawals.tx = $self;
+
+        @title      : 'Transaction Credits'
+        @description: 'Lovelace the transaction pays into reward accounts. Filled by the chain crawler only (crawler.certificates); the lazy path leaves it empty.'
+        credits     : Composition of many TransactionCredits
+                          on credits.tx = $self;
 
         @title      : 'Transaction Datums'
         @description: 'Witness-set datums of the transaction (the datums spent outputs with a datum hash refer to). Filled by the chain crawler on Ogmios chain-sync only; the lazy path leaves it empty.'
@@ -1345,6 +1360,24 @@ entity TransactionWithdrawals {
         lovelace     : Lovelace;
 }
 
+@title      : 'Transaction Credits'
+@description: 'Lovelace a transaction pays directly into reward accounts, possible from the Dijkstra era on, as the chain crawler saw it on Ogmios chain-sync (crawler.certificates, off by default). Not written by the lazy path.'
+@readonly
+entity TransactionCredits {
+
+        @title      : 'Transaction (key)'
+        @description: 'The paying transaction'
+    key tx           : Association to Transactions;
+
+        @title      : 'Stake Address (key)'
+        @description: 'Reward account paid into (bech32)'
+    key stakeAddress : Bech32;
+
+        @title      : 'Lovelace'
+        @description: 'Amount paid in lovelace'
+        lovelace     : Lovelace;
+}
+
 @title      : 'Transaction Redeemers'
 @description: 'Redeemers of a transaction as the chain crawler saw them (Ogmios chain-sync). A spend redeemer names the redeemed input, a mint redeemer the policy. Not written by the lazy path.'
 @readonly
@@ -1355,7 +1388,7 @@ entity TransactionRedeemers {
     key tx               : Association to Transactions;
 
         @title      : 'Purpose (key)'
-        @description: 'spend | mint | publish | withdraw | vote | propose'
+        @description: 'spend | mint | publish | withdraw | vote | propose | guard'
     key purpose          : String(10);
 
         @title      : 'Redeemer Index (key)'
@@ -1484,7 +1517,7 @@ entity TransactionMetadata {
         payload : LargeString;
 
         @title      : 'Chain Position'
-        @description: 'txSeq of the transaction (slot * 65536 + txIndex), ascending along the chain. Null on rows written before the column existed and on rows read by hash alone.'
+        @description: 'txSeq of the transaction, ascending along the chain. Null on rows written before the column existed and on rows read by hash alone.'
         txSeq   : Integer64;
 }
 
@@ -2585,6 +2618,7 @@ annotate LedgerAddresses with { paymentCredential @cds.collate: false; };
 annotate LedgerAddressAssets with { address @cds.collate: false; };
 annotate TransactionCertificates with { tx @cds.collate: false; kind @cds.collate: false; };
 annotate TransactionWithdrawals with { tx @cds.collate: false; };
+annotate TransactionCredits with { tx @cds.collate: false; };
 annotate TransactionRedeemers with { tx @cds.collate: false; purpose @cds.collate: false; };
 annotate TransactionDatums with { tx @cds.collate: false; };
 annotate TransactionMetadata with { tx @cds.collate: false; };

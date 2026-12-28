@@ -9,7 +9,7 @@ import { DB_INDEXES } from './db-indexes';
 /** Entities of the read service whose tables grow with the chain. */
 export const GUARDED_ENTITIES: readonly string[] = Object.freeze([
   'Blocks', 'Transactions', 'TransactionInputs', 'TransactionOutputs', 'TransactionInputAssets',
-  'TransactionOutputAssets', 'TransactionMetadata', 'TransactionCertificates', 'TransactionWithdrawals',
+  'TransactionOutputAssets', 'TransactionMetadata', 'TransactionCertificates', 'TransactionWithdrawals', 'TransactionCredits',
   'TransactionRedeemers', 'TransactionDatums', 'AssetHistory', 'Assets',
   'LedgerUTxOs', 'LedgerUTxOAssets', 'LedgerAddresses', 'LedgerAddressAssets', 'LedgerAccounts',
   'AccountEpochSnapshots', 'PoolEpochSnapshots', 'DrepEpochSnapshots', 'EpochPoolStakes',

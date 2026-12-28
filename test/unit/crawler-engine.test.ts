@@ -78,7 +78,7 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   EpochStakeDistributions: 'odatano.cardano.EpochStakeDistributions',
   EpochPoolStakes: 'odatano.cardano.EpochPoolStakes',
   TransactionCertificates: 'odatano.cardano.TransactionCertificates',
-  TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals',
+  TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals', TransactionCredits: 'odatano.cardano.TransactionCredits',
   TransactionRedeemers: 'odatano.cardano.TransactionRedeemers',
   TransactionDatums: 'odatano.cardano.TransactionDatums',
   LedgerUTxOs: 'odatano.cardano.LedgerUTxOs', LedgerUTxOAssets: 'odatano.cardano.LedgerUTxOAssets',
@@ -138,7 +138,7 @@ describe('CardanoCrawler.handleReorg', () => {
       'TransactionInputAssetCopies', 'TransactionOutputAssets',
       'TransactionInputs', 'TransactionOutputs', 'TransactionMetadata',
       'AddressTransactions', 'AddressUTxOs', 'UTxOAssets', 'AssetHistory',
-      'TransactionCertificates', 'TransactionWithdrawals',
+      'TransactionCertificates', 'TransactionWithdrawals', 'TransactionCredits',
       'Transactions', 'Blocks',
     ]));
 

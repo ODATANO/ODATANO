@@ -31,7 +31,7 @@ vi.mock('@sap/cds', () => {
 vi.mock('#cds-models/odatano/cardano', () => ({
   Block: 'Blocks',
   TransactionCertificates: 'TransactionCertificates',
-  TransactionWithdrawals: 'TransactionWithdrawals',
+  TransactionWithdrawals: 'TransactionWithdrawals', TransactionCredits: 'TransactionCredits',
   TransactionInputs: 'TransactionInputs',
   TransactionInputAssets: 'TransactionInputAssets',
   TransactionInputAssetCopies: 'TransactionInputAssetCopies',
