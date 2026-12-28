@@ -23,6 +23,8 @@ Support for the Dijkstra era (protocol version 12). The schema gets a column and
 - `Transactions.deposit` and the mint derived for a crawl from another ODATANO balance a transaction together
   with its nested ones.
 - `backfillCertificates` and `backfillTransactions` skip a block that is stored without its nested transactions.
+- `GetBlockTransactions` answers from the database only for blocks the crawler stored, and asks the backend for
+  the others. A block read on demand may lack nested transactions.
 
 ### Security
 

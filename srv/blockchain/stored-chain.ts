@@ -32,6 +32,7 @@ import type {
 import { chunk, IN_CHUNK } from '../utils/collections';
 import { ProviderUnavailableError } from '../utils/errors';
 import { TX_SEQ_SLOT_FACTOR } from '../utils/mappers';
+import { readCursor } from './crawler/sync-state';
 
 const { SELECT } = cds.ql;
 
@@ -126,11 +127,14 @@ export async function readTransactionsByHash(db: CapTransaction, hashes: string[
   return new Map(txs.map(t => [t.hash, t]));
 }
 
-// Stored transactions of a block in order, nested ones after the one around them. Null unless all that
-// the block counts are stored, since a lazily indexed block may hold only some.
+// Stored transactions of a block in order, nested ones after the one around them. Null unless the
+// crawler stored the block: one read on demand may lack nested transactions, and `txCount` leaves those out.
 export async function readBlockTransactions(db: CapTransaction, blockHash: string): Promise<ProviderTransaction[] | null> {
-  const block = await db.run(SELECT.one.from(Blocks).columns('txCount').where({ hash: blockHash })) as Row | undefined;
-  if (!block) return null;
+  // Read first: the crawler moves the cursor together with the rows of a block.
+  const cursor = await readCursor(db);
+  const block = await db.run(SELECT.one.from(Blocks).columns('slot', 'txCount').where({ hash: blockHash })) as Row | undefined;
+  if (!block || block.slot == null || cursor?.startSlot == null) return null;
+  if (num(block.slot) <= cursor.startSlot || num(block.slot) > cursor.lastSlot) return null;
   const rows = await db.run(SELECT.from(Transactions).where({ blockHash }).orderBy('txIndex asc', 'txSeq asc')) as Row[];
   if ((rows ?? []).filter(r => r.parentTxHash == null).length !== num(block.txCount)) return null;
   return assembleTransactions(db, rows ?? []);
