@@ -262,6 +262,9 @@ Internet --> AppRouter (login, session, CSRF) --> service
 On BTP the AppRouter handles the login and the session and forwards the user's token to the service
 (`forwardAuthToken` in `mta.yaml`). The service checks the token and the scopes of every request itself.
 
+The session cookie `__Host-JSESSIONID` is only sent over HTTPS. A proxy in front of the AppRouter that ends TLS has to
+set `X-Forwarded-Proto: https`, or the AppRouter answers 403.
+
 ### CSRF Protection
 
 `app/router/xs-app.json` sets `"csrfProtection": true` on both routes to the service. A client:
