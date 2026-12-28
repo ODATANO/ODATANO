@@ -1,6 +1,6 @@
 # ODATANO User Guide
 
-**Version:** v2.0.1
+**Version:** v2.1.0
 
 How to call the ODATANO services: reading chain data, building, signing and submitting transactions, and
 the optional crawler, wallet worker and agent grants.
@@ -169,7 +169,7 @@ POST /DecodePlutusData
 **`GetMetadataByLabel`** returns the stored metadata of one label in chain order, oldest first.
 
 - It reads the database only: crawled transactions and transactions read earlier.
-- Each row carries `txSeq`, the chain position `slot * 65536 + transaction index`. Continue from a slot with
+- Each row carries `txSeq`, the chain position `slot * 65536` plus the place in the block. Continue from a slot with
   `fromSlot`.
 - A row stored by an earlier version has no `txSeq` and is left out until `backfillMetadataPositions` has
   run, see [Backfills](CRAWLER_GUIDE.md#backfills).
@@ -393,7 +393,7 @@ request give one 400 with both in `details`.
 
 `Blocks`, `Transactions`, `TransactionInputs`, `TransactionOutputs`, `TransactionInputAssets`,
 `TransactionOutputAssets`, `TransactionMetadata`, `TransactionCertificates`, `TransactionWithdrawals`,
-`TransactionRedeemers`, `TransactionDatums`, `AssetHistory`, `Assets`, `LedgerUTxOs`, `LedgerUTxOAssets`,
+`TransactionCredits`, `TransactionRedeemers`, `TransactionDatums`, `AssetHistory`, `Assets`, `LedgerUTxOs`, `LedgerUTxOAssets`,
 `LedgerAddresses`, `LedgerAddressAssets`, `LedgerAccounts`, `AccountEpochSnapshots`, `PoolEpochSnapshots`,
 `DrepEpochSnapshots` and `EpochPoolStakes` grow with the chain. A read on them that no index serves is
 refused with 400 `ODATANO_QUERY_NOT_INDEXED`. The message names the fields a filter can start with.

@@ -3,7 +3,7 @@ import type { Transaction as CapTransaction } from '@sap/cds';
 import type { CardanoClient } from '../cardano-client';
 import type { ChainPoint } from '../backends/cardano-backend';
 import type { Transaction, TxInputLine } from '../../utils/types';
-import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, txSeqOf } from '../../utils/mappers';
+import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, transactionSeq } from '../../utils/mappers';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { streamCrawledBlocks } from './certificate-backfill';
 import { fillOutputFields } from './output-datum-backfill';
@@ -195,7 +195,7 @@ async function rewriteInOrder(tx: CapTransaction, seq: number, ordered: StoredIn
 // Delete outputs the ledger never produced, which some providers list for phase-2 results.
 // Runs only when every streamed output is stored. Returns the transactions touched.
 async function dropUnappliedOutputs(tx: CapTransaction, txs: Transaction[]): Promise<number[]> {
-  const wanted = new Map(txs.map((t) => [txSeqOf(t.slot, t.index), new Set((t.outputs ?? []).map((o) => o.outputIndex))]));
+  const wanted = new Map(txs.map((t) => [transactionSeq(t), new Set((t.outputs ?? []).map((o) => o.outputIndex))]));
   const stored = new Map<number, number[]>();
   for (const seqChunk of chunk([...wanted.keys()], IN_CHUNK)) {
     const rows = (await tx.run(SELECT.from(TransactionOutputs).columns('txSeq', 'outputIndex').where({ txSeq: { in: seqChunk } }))) as Array<{ txSeq: number | string; outputIndex: number }>;
@@ -228,13 +228,13 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       if (!txs.length) return;
 
       // outputs first, so the inputs resolved below read the filled rows
-      const filled = await fillOutputFields(tx, txs.map((t) => ({ hash: t.hash, txSeq: txSeqOf(t.slot, t.index), outputs: t.outputs ?? [] })));
+      const filled = await fillOutputFields(tx, txs.map((t) => ({ hash: t.hash, txSeq: transactionSeq(t), outputs: t.outputs ?? [] })));
       progress.outputs += filled.outputs;
 
       // the UTxO set rows answer too: they keep spent outputs, also those from before the crawl
       await indexer.resolveInputs(tx, txs, { hashes: new Set(), rows: new Map(), assets: new Map() });
 
-      const seqs = txs.map((t) => txSeqOf(t.slot, t.index));
+      const seqs = txs.map((t) => transactionSeq(t));
       const stored = new Map<string, StoredInputRow>();
       const storedLovelace = new Map<string, string>();
       const storedCount = new Map<string, number>();
@@ -258,7 +258,7 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       const reorders: Array<{ seq: number; rows: StoredInputRow[]; inputs: TxInputLine[] }> = [];
       const rewritten = new Set<number>();
       for (const t of txs) {
-        const seq = txSeqOf(t.slot, t.index);
+        const seq = transactionSeq(t);
         const inputs = t.inputs ?? [];
         const rows = inputs.map((_, i) => stored.get(key(seq, i)));
         const lines = (storedCount.get(String(seq)) ?? 0) === inputs.length && rows.every((r, i) => r && sameInput(r, inputs[i], storedLovelace.get(key(seq, i)) ?? null));

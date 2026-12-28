@@ -631,6 +631,23 @@ export const bogusIndexPlaceholderRedeemer = {
   fields: [{ int: `__INPUT_IDX:${'cc'.repeat(32)}#0__` }],
 };
 
+let blockInfoError: Promise<string | null> | undefined;
+
+// The SQL error code Koios answers for a plain block_info request, or null when the request works.
+// With such an error every block read fails at the provider, whatever this code does.
+export function koiosBlockInfoError(): Promise<string | null> {
+  return blockInfoError ??= (async () => {
+    const res = await fetch(`${process.env.KOIOS_API_URL}/block_info`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ _block_hashes: [TEST_FIXTURES.validBlockHash] }),
+    });
+    if (res.ok) return null;
+    const { code } = await res.json().catch(() => ({})) as { code?: unknown };
+    return typeof code === 'string' && /^42/.test(code) ? code : null;
+  })();
+}
+
 /** Pin the environment to a single backend before cds.test() boots the server. */
 export function configureBackendForTest(backendConfig: TestConfiguration): void {
   if (backendConfig.backendName === 'koios') process.env.BACKENDS = 'koios';

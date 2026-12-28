@@ -7,6 +7,7 @@ import {
 import {
   TestConfiguration,
   configureBackendForTest,
+  koiosBlockInfoError,
   TEST_FIXTURES,
 } from './test-fixtures';
 const { SELECT, INSERT } = cds.ql;
@@ -147,7 +148,8 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
             expect(status).to.equal(200);
           });
 
-          it('POST /GetBlockByHash – read Block by hash', async () => {
+          it('POST /GetBlockByHash – read Block by hash', async (ctx) => {
+            if (await koiosBlockInfoError()) return ctx.skip();
             const { status, data } = await test.post('/odata/v4/cardano/GetBlockByHash', { hash: TEST_FIXTURES.validBlockHash });
             expect(data).to.have.property('height');
             expect(data).to.have.property('hash');
@@ -156,7 +158,8 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
         });
 
         describe('Blocks Entity Cold Indexing', () => {
-          it('GET /Blocks – cold read triggers indexing and persists', async () => {
+          it('GET /Blocks – cold read triggers indexing and persists', async (ctx) => {
+            if (await koiosBlockInfoError()) return ctx.skip();
             const before = await cds.run(SELECT.from(Blocks).where({ hash: TEST_FIXTURES.validBlockHash }));
             expect(before.length).to.equal(0);
             const { status } = await test.get(`/odata/v4/cardano/Blocks(hash='${TEST_FIXTURES.validBlockHash}')`);
@@ -165,7 +168,8 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
             expect(after.length).to.be.equal(1);
           });
 
-          it('POST /GetBlockByHash – cold action read triggers indexing and persists', async () => {
+          it('POST /GetBlockByHash – cold action read triggers indexing and persists', async (ctx) => {
+            if (await koiosBlockInfoError()) return ctx.skip();
             const before = await cds.run(SELECT.from(Blocks).where({ hash: TEST_FIXTURES.validBlockHash }));
             expect(before.length).to.equal(0);
             const { status } = await test.post('/odata/v4/cardano/GetBlockByHash', { hash: TEST_FIXTURES.validBlockHash });
@@ -1146,7 +1150,8 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
 
       describe('LatestBlock and LatestEpoch Actions Tests', () => {
 
-        it('POST /GetLatestBlock – get latest Block data', async () => {
+        it('POST /GetLatestBlock – get latest Block data', async (ctx) => {
+          if (await koiosBlockInfoError()) return ctx.skip();
           const { status, data } = await test.post('/odata/v4/cardano/GetLatestBlock', {});
           expect(data).to.have.property('hash');
           expect(data).to.have.property('height');

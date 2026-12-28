@@ -11,6 +11,7 @@ import {
   TransactionMetadata_ as TransactionMetadata,
   TransactionCertificates,
   TransactionWithdrawals,
+  TransactionCredits,
   TransactionRedeemers,
   TransactionDatums,
 } from '#cds-models/odatano/cardano';
@@ -21,6 +22,7 @@ import type {
   ReferenceScriptType,
   Transaction as ProviderTransaction,
   TxCertificate,
+  TxCredit,
   TxDatum,
   TxInputLine,
   TxOutputLine,
@@ -29,6 +31,8 @@ import type {
 } from '../utils/types';
 import { chunk, IN_CHUNK } from '../utils/collections';
 import { ProviderUnavailableError } from '../utils/errors';
+import { TX_SEQ_SLOT_FACTOR } from '../utils/mappers';
+import { readCursor } from './crawler/sync-state';
 
 const { SELECT } = cds.ql;
 
@@ -123,13 +127,16 @@ export async function readTransactionsByHash(db: CapTransaction, hashes: string[
   return new Map(txs.map(t => [t.hash, t]));
 }
 
-// Stored transactions of a block in order. Null unless all are stored, since a lazily indexed
-// block may hold only some.
+// Stored transactions of a block in order, nested ones after the one around them. Null unless the
+// crawler stored the block: one read on demand may lack nested transactions, and `txCount` leaves those out.
 export async function readBlockTransactions(db: CapTransaction, blockHash: string): Promise<ProviderTransaction[] | null> {
-  const block = await db.run(SELECT.one.from(Blocks).columns('txCount').where({ hash: blockHash })) as Row | undefined;
-  if (!block) return null;
-  const rows = await db.run(SELECT.from(Transactions).where({ blockHash }).orderBy('txIndex asc')) as Row[];
-  if ((rows ?? []).length !== num(block.txCount)) return null;
+  // Read first: the crawler moves the cursor together with the rows of a block.
+  const cursor = await readCursor(db);
+  const block = await db.run(SELECT.one.from(Blocks).columns('slot', 'txCount').where({ hash: blockHash })) as Row | undefined;
+  if (!block || block.slot == null || cursor?.startSlot == null) return null;
+  if (num(block.slot) <= cursor.startSlot || num(block.slot) > cursor.lastSlot) return null;
+  const rows = await db.run(SELECT.from(Transactions).where({ blockHash }).orderBy('txIndex asc', 'txSeq asc')) as Row[];
+  if ((rows ?? []).filter(r => r.parentTxHash == null).length !== num(block.txCount)) return null;
   return assembleTransactions(db, rows ?? []);
 }
 
@@ -177,7 +184,7 @@ async function assembleTransactions(db: CapTransaction, rows: Row[]): Promise<Pr
     }
     return out;
   };
-  const [inputs, inputAssets, outputs, outputAssets, metadata, certificates, withdrawals, redeemers, datums] = await Promise.all([
+  const [inputs, inputAssets, outputs, outputAssets, metadata, certificates, withdrawals, credits, redeemers, datums] = await Promise.all([
     fetchIn(TransactionInputs, 'txSeq', seqs),
     fetchIn(TransactionInputAssets, 'input_txSeq', seqs),
     fetchIn(TransactionOutputs, 'txSeq', seqs),
@@ -185,6 +192,7 @@ async function assembleTransactions(db: CapTransaction, rows: Row[]): Promise<Pr
     fetchIn(TransactionMetadata, 'tx_hash', hashes),
     fetchIn(TransactionCertificates, 'tx_hash', hashes),
     fetchIn(TransactionWithdrawals, 'tx_hash', hashes),
+    fetchIn(TransactionCredits, 'tx_hash', hashes),
     fetchIn(TransactionRedeemers, 'tx_hash', hashes),
     fetchIn(TransactionDatums, 'tx_hash', hashes),
   ]);
@@ -196,6 +204,7 @@ async function assembleTransactions(db: CapTransaction, rows: Row[]): Promise<Pr
   const metadataByHash = groupBy(metadata, r => str(r.tx_hash));
   const certsByHash = groupBy(certificates, r => str(r.tx_hash));
   const withdrawalsByHash = groupBy(withdrawals, r => str(r.tx_hash));
+  const creditsByHash = groupBy(credits, r => str(r.tx_hash));
   const redeemersByHash = groupBy(redeemers, r => str(r.tx_hash));
   const datumsByHash = groupBy(datums, r => str(r.tx_hash));
 
@@ -236,6 +245,7 @@ async function assembleTransactions(db: CapTransaction, rows: Row[]): Promise<Pr
       }));
     const certs = certsByHash.get(hash);
     const withdrawn = withdrawalsByHash.get(hash);
+    const credited = creditsByHash.get(hash);
     const redeemed = redeemersByHash.get(hash);
     const witnessDatums = datumsByHash.get(hash);
     return {
@@ -244,6 +254,8 @@ async function assembleTransactions(db: CapTransaction, rows: Row[]): Promise<Pr
       blockHeight: num(t.blockHeight),
       slot: num(t.slot),
       index: num(t.txIndex),
+      position: t.txSeq == null ? undefined : num(t.txSeq) % TX_SEQ_SLOT_FACTOR,
+      parentTxHash: (t.parentTxHash as string | null) ?? null,
       fee: str(t.fee ?? '0'),
       deposit: t.deposit == null ? null : str(t.deposit),
       size: numOrNull(t.size),
@@ -265,6 +277,7 @@ async function assembleTransactions(db: CapTransaction, rows: Row[]): Promise<Pr
         epoch: numOrNull(c.epoch),
       })),
       withdrawals: withdrawn?.map((w): TxWithdrawal => ({ stakeAddress: str(w.stakeAddress), amount: str(w.lovelace) })),
+      credits: credited?.map((c): TxCredit => ({ stakeAddress: str(c.stakeAddress), amount: str(c.lovelace) })),
       redeemers: redeemed
         ?.sort((a, b) => str(a.purpose).localeCompare(str(b.purpose)) || num(a.redeemerIndex) - num(b.redeemerIndex))
         .map((r): TxRedeemer => ({

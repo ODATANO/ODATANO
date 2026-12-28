@@ -1,6 +1,6 @@
 # ODATANO Developer Guide
 
-**Version:** v2.0.1
+**Version:** v2.1.0
 
 How the code is laid out, how the plugin starts, and which patterns a change has to follow. What the
 services do for a client is in the [User Guide](USER_GUIDE.md).
@@ -29,7 +29,7 @@ Seven services. Each has a model file `srv/<name>.cds` and an implementation `sr
 
 | Service | File | Path | Purpose |
 |---|---|---|---|
-| CardanoODataService | `cardano-service` | `/odata/v4/cardano` | Read chain data: 36 entities, 24 actions |
+| CardanoODataService | `cardano-service` | `/odata/v4/cardano` | Read chain data: 37 entities, 24 actions |
 | CardanoTransactionService | `cardano-tx-service` | `/odata/v4/cardano-transaction` | Build and submit: 9 entities, 15 actions |
 | CardanoSignService | `cardano-sign-service` | `/odata/v4/cardano-sign` | Signing requests, verification, HSM: 5 entities, 10 actions |
 | CardanoIndexerService | `cardano-indexer-service` | `/odata/v4/cardano-indexer` | Crawler status and control, health probes |
@@ -58,12 +58,12 @@ the caller. Events do not appear in `$metadata`.
 
 ### Entities
 
-`db/schema.cds` defines 56 entities in the namespace `odatano.cardano`.
+`db/schema.cds` defines 57 entities in the namespace `odatano.cardano`.
 
 | Group | Entities |
 |---|---|
 | Chain data | NetworkInformation, Blocks, Epochs, Pools, Dreps, Assets, AssetHistory, AssetSupply, Accounts, Addresses, AddressAssets, AddressUTxOs, UTxOAssets, AddressTransactions, LedgerProtocolParameters |
-| Transactions | Transactions, TransactionInputs, TransactionOutputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputAssets, TransactionMetadata, TransactionCertificates, TransactionWithdrawals, TransactionRedeemers, TransactionDatums |
+| Transactions | Transactions, TransactionInputs, TransactionOutputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputAssets, TransactionMetadata, TransactionCertificates, TransactionWithdrawals, TransactionCredits, TransactionRedeemers, TransactionDatums |
 | UTxO set from the crawler | LedgerUTxOs, LedgerUTxOAssets, LedgerAddresses, LedgerAddressAssets, LedgerAccounts |
 | Epoch snapshots | PoolEpochSnapshots, DrepEpochSnapshots, EpochLedgerSnapshots, AccountEpochSnapshots |
 | Epoch parameters and stake | EpochParameters, EpochStakeDistributions, EpochPoolStakes |
@@ -83,7 +83,7 @@ Four things to know before touching the model:
   (`srv/utils/db-indexes.ts`). A table that clients may list without a key filter also has one on `validTo`.
   Assets has none, and the read guard wants an `eq` filter there.
 - **Input and output rows are keyed by `txSeq`**, the chain position of their transaction
-  (`slot * 65536 + txIndex`), not by its hash.
+  (`slot * 65536` plus its place in the block, nested transactions counted), not by its hash.
 - **`TransactionInputAssets` is a view.** An input has stored copies in `TransactionInputAssetCopies`, or a
   reference `spentTxSeq` to the output it spent. Writes go to the copy table.
 - **Key and index columns sort without the request's language.** For a read it serves itself, CAP sorts a
@@ -231,7 +231,7 @@ srv/
     db-indexes.ts               # Secondary indexes created at start
     pg-table-settings.ts        # Vacuum settings of the UTxO set tables on PostgreSQL
     signing-helper.ts           # CIP-30 witness set handling
-db/schema.cds                   # 56 entities
+db/schema.cds                   # 57 entities
 scripts/migrate-schema.mjs      # Schema changes the additive deployment refuses
 scripts/deploy-schema.mjs       # Migration, then deploy with schema evolution; the upgrade command
 test/                           # vitest, see test/README.md

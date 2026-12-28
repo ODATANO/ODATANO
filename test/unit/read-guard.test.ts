@@ -128,6 +128,7 @@ describe('reads that pass', () => {
     '/TransactionCertificates?$filter=poolId eq \'pool1x\'',
     '/TransactionCertificates?$filter=stakeAddress eq \'stake_test1x\'&$orderby=tx/slot desc',
     '/TransactionWithdrawals?$filter=tx_hash eq \'ab\'',
+    '/TransactionCredits?$filter=stakeAddress eq \'stake_test1x\'',
     '/TransactionRedeemers?$filter=tx_hash eq \'ab\'',
     '/TransactionDatums?$top=1',
     '/LedgerUTxOs?$filter=address eq \'addr_test1x\' and spentTxHash eq null',

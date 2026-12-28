@@ -118,7 +118,7 @@ type UTxODataSlice {
     referenceScriptSize : Integer;
 
     @title      : 'Reference Script Type'
-    @description: 'native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only'
+    @description: 'native | plutusV1 | plutusV2 | plutusV3 | plutusV4; null when the source reports the hash only'
     referenceScriptType : String(10);
 
     @title      : 'Payment Credential'

@@ -1,13 +1,13 @@
 # ODATANO Data Model
 
 The diagrams show the entities a client reads most often, with their main fields. `db/schema.cds` is the
-reference and has all 56 entities.
+reference and has all 57 entities.
 
 Not drawn: Assets, AssetHistory, AssetSupply, LedgerProtocolParameters, the epoch snapshots
 (PoolEpochSnapshots, DrepEpochSnapshots, EpochLedgerSnapshots, AccountEpochSnapshots), the epoch data
 (EpochParameters, EpochStakeDistributions, EpochPoolStakes), TransactionCertificates,
-TransactionWithdrawals, TransactionRedeemers, TransactionDatums, the crawler-fed UTxO set (LedgerUTxOs,
-LedgerUTxOAssets, LedgerAddresses, LedgerAddressAssets, LedgerAccounts), TransactionBuildRedeemers,
+TransactionWithdrawals, TransactionCredits, TransactionRedeemers, TransactionDatums, the crawler-fed UTxO
+set (LedgerUTxOs, LedgerUTxOAssets, LedgerAddresses, LedgerAddressAssets, LedgerAccounts), TransactionBuildRedeemers,
 CardanoAgentGrants and CardanoAgentGrantUsage.
 
 ## Chain data, builds and signing
@@ -184,12 +184,13 @@ erDiagram
 
     Transactions {
         string hash PK "🔑"
-        long txSeq "slot * 65536 + txIndex"
+        long txSeq "slot * 65536 + place in the block"
         string blockHash
         int blockHeight
         long blockTime
         long slot
         int txIndex
+        string parentTxHash
         decimal fee
         decimal deposit
         int size

@@ -1,6 +1,6 @@
 # Upgrading from 1.x to 2.0
 
-**Version:** v2.0.1
+**Version:** v2.1.0
 
 What a 1.x deployment and its API clients have to change for 2.0. The new features of 2.0 (chain
 crawler, wallet worker, agent grants, another ODATANO as backend) are off until configured and are
@@ -10,7 +10,8 @@ described in the [User Guide](USER_GUIDE.md).
 
 - **Node.js 22.5 or later.**
 - **SAP CAP 10** (`@sap/cds ^10`, peer dependency). A CAP 9 project cannot load `@odatano/core@2`.
-- **Ogmios 7** when `ogmios` is a backend (server image `cardanosolutions/ogmios:v7.0.0` or later).
+- **Ogmios 7** when `ogmios` is a backend (server image `cardanosolutions/ogmios:v7.0.0` or later). From the
+  Dijkstra hard fork on it must read the blocks of cardano-node 12, which 7.0.0 does not.
 - Without `backends` in the configuration, 2.0 uses `["koios"]`.
 
 ## Database

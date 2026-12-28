@@ -129,6 +129,11 @@ service CardanoODataService @(impl: './cardano-service') {
     entity TransactionWithdrawals   as projection on db.TransactionWithdrawals;
 
     @readonly
+    @title      : 'Transaction Credits'
+    @description: 'Projection for Transaction Credits (crawler-fed, crawler.certificates)'
+    entity TransactionCredits       as projection on db.TransactionCredits;
+
+    @readonly
     @title      : 'Transaction Redeemers'
     @description: 'Projection for Transaction Redeemers (crawler-fed, Ogmios chain-sync)'
     entity TransactionRedeemers     as projection on db.TransactionRedeemers;

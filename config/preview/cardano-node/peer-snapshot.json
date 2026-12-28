@@ -2,13 +2,13 @@
   "NetworkMagic": 2,
   "NodeToClientVersion": 23,
   "Point": {
-    "blockPointHash": "d6792f8031323804b7ac44a67747de78ed70fd307bb5ffddc5147844d9363b30",
-    "blockPointSlot": 110741160
+    "blockPointHash": "8af20f9deef64055b5ae916af0b3419cb0e1bb1302c453b2f3d532993009b676",
+    "blockPointSlot": 130605223
   },
   "bigLedgerPools": [
     {
-      "accumulatedStake": 0.05242807080100503,
-      "relativeStake": 0.05242807080100503,
+      "accumulatedStake": 0.14017156527924154,
+      "relativeStake": 0.14017156527924154,
       "relays": [
         {
           "address": "preview1-node.play.dev.cardano.org",
@@ -17,8 +17,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.0982336349002027,
-      "relativeStake": 0.04580556409919767,
+      "accumulatedStake": 0.18347403702006057,
+      "relativeStake": 0.04330247174081902,
       "relays": [
         {
           "address": "node1.cardano.gratis",
@@ -35,18 +35,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.1379841210518655,
-      "relativeStake": 0.039750486151662795,
-      "relays": [
-        {
-          "address": "preview2-node.play.dev.cardano.org",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.1777066205916202,
-      "relativeStake": 0.039722499539754694,
+      "accumulatedStake": 0.22362435731138522,
+      "relativeStake": 0.04015032029132465,
       "relays": [
         {
           "address": "preview3-node.play.dev.cardano.org",
@@ -55,8 +45,18 @@
       ]
     },
     {
-      "accumulatedStake": 0.21089610723700583,
-      "relativeStake": 0.033189486645385624,
+      "accumulatedStake": 0.26322443422579567,
+      "relativeStake": 0.03960007691441047,
+      "relays": [
+        {
+          "address": "preview2-node.play.dev.cardano.org",
+          "port": 3001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.29442959925516354,
+      "relativeStake": 0.031205165029367855,
       "relays": [
         {
           "address": "adaboy-preview-1c.gleeze.com",
@@ -69,8 +69,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.24367905871282317,
-      "relativeStake": 0.03278295147581733,
+      "accumulatedStake": 0.32331830877758455,
+      "relativeStake": 0.028888709522421004,
       "relays": [
         {
           "address": "preview1.volcyada.com",
@@ -87,22 +87,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.2747071967363724,
-      "relativeStake": 0.031028138023549236,
-      "relays": [
-        {
-          "address": "73.54.73.48",
-          "port": 6000
-        },
-        {
-          "address": "144.126.157.225",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.30277733271146495,
-      "relativeStake": 0.028070135975092576,
+      "accumulatedStake": 0.3488823906997724,
+      "relativeStake": 0.025564081922187863,
       "relays": [
         {
           "address": "tn-preview.psilobyte.io",
@@ -115,8 +101,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.32894976640054235,
-      "relativeStake": 0.02617243368907739,
+      "accumulatedStake": 0.3725898980558724,
+      "relativeStake": 0.023707507356099968,
       "relays": [
         {
           "address": "adact.preview.relay1.adacapital.io",
@@ -125,190 +111,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.3524899702340541,
-      "relativeStake": 0.023540203833511766,
-      "relays": [
-        {
-          "address": "73.222.122.247",
-          "port": 23001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.3675638693042061,
-      "relativeStake": 0.015073899070151968,
-      "relays": [
-        {
-          "address": "preview.world.bbhmm.net",
-          "port": 6200
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.38159844209517685,
-      "relativeStake": 0.014034572790970758,
-      "relays": [
-        {
-          "address": "preview.happystaking.io",
-          "port": 3003
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.39494009207254527,
-      "relativeStake": 0.013341649977368428,
-      "relays": [
-        {
-          "address": "159.195.26.127",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.4082722271631674,
-      "relativeStake": 0.01333213509062213,
-      "relays": [
-        {
-          "address": "pvrelay.cardano8964.net",
-          "port": 4000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.42160070650078657,
-      "relativeStake": 0.01332847933761915,
-      "relays": [
-        {
-          "address": "preview.cardano-dev.securestaking.io",
-          "port": 3000
-        },
-        {
-          "address": "relay.cardano-dev.securestaking.io",
-          "port": 3000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.4349264893595214,
-      "relativeStake": 0.013325782858734833,
-      "relays": [
-        {
-          "address": "preview.str8pool.com",
-          "port": 3503
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.4482520127345661,
-      "relativeStake": 0.01332552337504471,
-      "relays": [
-        {
-          "address": "81.174.170.134",
-          "port": 6004
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.4615714397723417,
-      "relativeStake": 0.01331942703777562,
-      "relays": [
-        {
-          "address": "silemfoundation.org",
-          "port": 4550
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.47488666053190276,
-      "relativeStake": 0.01331522075956102,
-      "relays": [
-        {
-          "address": "preview.cardano-dev.securestaking.io",
-          "port": 3000
-        },
-        {
-          "address": "relay.cardano-dev.securestaking.io",
-          "port": 3000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.4881974060570967,
-      "relativeStake": 0.013310745525193972,
-      "relays": [
-        {
-          "address": "85.215.201.40",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5015062365302753,
-      "relativeStake": 0.013308830473178573,
-      "relays": [
-        {
-          "address": "cf2r1.preview.pool.cardanofoundation.org",
-          "port": 30002
-        },
-        {
-          "address": "cf2r1.preview.pool.cardanofoundation.org",
-          "port": 30002
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5148135150122446,
-      "relativeStake": 0.013307278481969288,
-      "relays": [
-        {
-          "address": "adar1prev.stakit.io",
-          "port": 31000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5281109830036113,
-      "relativeStake": 0.013297467991366722,
-      "relays": [
-        {
-          "address": "mithril-signer-1.testing-preview.api.mithril.network",
-          "port": 9091
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5414074855253803,
-      "relativeStake": 0.013296502521769076,
-      "relays": [
-        {
-          "address": "mithril-signer-3.testing-preview.api.mithril.network",
-          "port": 9092
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5547011532184903,
-      "relativeStake": 0.013293667693110025,
-      "relays": [
-        {
-          "address": "mithril-signer-2.testing-preview.api.mithril.network",
-          "port": 9092
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5679800866902903,
-      "relativeStake": 0.013278933471799887,
-      "relays": [
-        {
-          "address": "172.24.135.93",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.5812550766801624,
-      "relativeStake": 0.013274989989872095,
+      "accumulatedStake": 0.39509932312484114,
+      "relativeStake": 0.022509425068968747,
       "relays": [
         {
           "address": "relay1.preview.blinklabs.cloud",
@@ -321,8 +125,276 @@
       ]
     },
     {
-      "accumulatedStake": 0.594506202362839,
-      "relativeStake": 0.013251125682676633,
+      "accumulatedStake": 0.4164665058926851,
+      "relativeStake": 0.021367182767843936,
+      "relays": [
+        {
+          "address": "73.222.122.247",
+          "port": 23001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.43576514951582557,
+      "relativeStake": 0.01929864362314052,
+      "relays": [
+        {
+          "address": "node1.cardano.gratis",
+          "port": 6501
+        },
+        {
+          "address": "node2.cardano.gratis",
+          "port": 6502
+        },
+        {
+          "address": "mbb3.cardano.gratis",
+          "port": 6503
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.45377298951255857,
+      "relativeStake": 0.018007839996732968,
+      "relays": [
+        {
+          "address": "preview1.rusty.wlf.ovh",
+          "port": 3000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.47057652411916917,
+      "relativeStake": 0.016803534606610642,
+      "relays": [
+        {
+          "address": "73.54.73.48",
+          "port": 6000
+        },
+        {
+          "address": "144.126.157.225",
+          "port": 3001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.4866818782506154,
+      "relativeStake": 0.0161053541314462,
+      "relays": [
+        {
+          "address": "73.54.73.48",
+          "port": 3001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5015513018458507,
+      "relativeStake": 0.014869423595235302,
+      "relays": [
+        {
+          "address": "preview.cardanotech.io",
+          "port": 6001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5156939527068171,
+      "relativeStake": 0.014142650860966425,
+      "relays": [
+        {
+          "address": "test.stakepool.at",
+          "port": 9001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.529472067789578,
+      "relativeStake": 0.013778115082760863,
+      "relays": [
+        {
+          "address": "preview-relays.onyxstakepool.com",
+          "port": 3001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5430529617629639,
+      "relativeStake": 0.013580893973385987,
+      "relays": [
+        {
+          "address": "preview-test.ahlnet.nu",
+          "port": 2102
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5565881617481406,
+      "relativeStake": 0.013535199985176632,
+      "relays": [
+        {
+          "address": "194.14.207.232",
+          "port": 3003
+        },
+        {
+          "address": "preview.happystaking.io",
+          "port": 3003
+        },
+        {
+          "address": "preview.happystaking.io"
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5699846485824209,
+      "relativeStake": 0.013396486834280387,
+      "relays": [
+        {
+          "address": "spec2-staging.spirestaking2.com",
+          "port": 3006
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5833160163181988,
+      "relativeStake": 0.013331367735777828,
+      "relays": [
+        {
+          "address": "spec1-staging.spirestaking2.com",
+          "port": 3005
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.5965116432151144,
+      "relativeStake": 0.013195626896915618,
+      "relays": [
+        {
+          "address": "cf2r1.preview.pool.cardanofoundation.org",
+          "port": 30002
+        },
+        {
+          "address": "cf2r1.preview.pool.cardanofoundation.org",
+          "port": 30002
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.6097026603192909,
+      "relativeStake": 0.013191017104176406,
+      "relays": [
+        {
+          "address": "173.67.34.66",
+          "port": 6000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.6228879799122645,
+      "relativeStake": 0.013185319592973706,
+      "relays": [
+        {
+          "address": "preview.hype-staking.com",
+          "port": 6000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.6360608795400864,
+      "relativeStake": 0.013172899627821845,
+      "relays": [
+        {
+          "address": "cf1r1.preview.pool.cardanofoundation.org",
+          "port": 30002
+        },
+        {
+          "address": "cf1r2.preview.pool.cardanofoundation.org",
+          "port": 30002
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.6492255432610023,
+      "relativeStake": 0.013164663720915975,
+      "relays": [
+        {
+          "address": "preview1.volcyada.com",
+          "port": 6004
+        },
+        {
+          "address": "preview2.volcyada.com",
+          "port": 6005
+        },
+        {
+          "address": "preview3.volcyada.com",
+          "port": 3001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.6623891937357459,
+      "relativeStake": 0.01316365047474354,
+      "relays": [
+        {
+          "address": "f7ca89d1.cardano-relay.stagebison.net",
+          "port": 1338
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.6754712680945764,
+      "relativeStake": 0.01308207435883041,
+      "relays": [
+        {
+          "address": "preview.vampyre.fund",
+          "port": 3201
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.688513704723705,
+      "relativeStake": 0.013042436629128648,
+      "relays": [
+        {
+          "address": "pvrelay.cardano8964.net",
+          "port": 4000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.7015424805939505,
+      "relativeStake": 0.013028775870245554,
+      "relays": [
+        {
+          "address": "testicles.kiwipool.org",
+          "port": 9720
+        },
+        {
+          "address": "kiwipool.org"
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.7145691887067466,
+      "relativeStake": 0.013026708112796046,
+      "relays": [
+        {
+          "address": "pv-relays.digitalfortress.online",
+          "port": 8001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.7271684039224394,
+      "relativeStake": 0.012599215215692855,
+      "relays": [
+        {
+          "address": "preview.ada.chicando.net",
+          "port": 3002
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.7391963996428825,
+      "relativeStake": 0.012027995720443165,
       "relays": [
         {
           "address": "relay.preview.cardanostakehouse.com",
@@ -331,58 +403,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.6077573246185959,
-      "relativeStake": 0.013251122255756826,
-      "relays": [
-        {
-          "address": "pre.adanaut.com",
-          "port": 3002
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.621005423623324,
-      "relativeStake": 0.01324809900472815,
-      "relays": [
-        {
-          "address": "204.216.214.226",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.6340882038048322,
-      "relativeStake": 0.013082780181508236,
-      "relays": [
-        {
-          "address": "129.152.11.126",
-          "port": 3002
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.6467518158993875,
-      "relativeStake": 0.012663612094555216,
-      "relays": [
-        {
-          "address": "195.252.217.137",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.6594120721364468,
-      "relativeStake": 0.012660256237059419,
-      "relays": [
-        {
-          "address": "91.134.92.108",
-          "port": 6200
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.6711566686042022,
-      "relativeStake": 0.011744596467755341,
+      "accumulatedStake": 0.7502778353584733,
+      "relativeStake": 0.011081435715590627,
       "relays": [
         {
           "address": "sully.crabdance.com",
@@ -391,8 +413,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.6809295087570649,
-      "relativeStake": 0.0097728401528627,
+      "accumulatedStake": 0.7594092304410117,
+      "relativeStake": 0.009131395082538487,
       "relays": [
         {
           "address": "relay-m.fluxpool.cc",
@@ -401,8 +423,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.6898353281745165,
-      "relativeStake": 0.008905819417451614,
+      "accumulatedStake": 0.7674727664535562,
+      "relativeStake": 0.008063536012544524,
       "relays": [
         {
           "address": "75.119.130.108",
@@ -411,8 +433,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.6980894780442672,
-      "relativeStake": 0.00825414986975075,
+      "accumulatedStake": 0.7751486416079165,
+      "relativeStake": 0.007675875154360353,
       "relays": [
         {
           "address": "preview.leadstakepool.com",
@@ -425,28 +447,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.705947171565332,
-      "relativeStake": 0.00785769352106481,
-      "relays": [
-        {
-          "address": "161.97.167.41",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7135768985413145,
-      "relativeStake": 0.007629726975982346,
-      "relays": [
-        {
-          "address": "90.248.37.47",
-          "port": 3000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7210243680088233,
-      "relativeStake": 0.007447469467508942,
+      "accumulatedStake": 0.7827622517752372,
+      "relativeStake": 0.007613610167320554,
       "relays": [
         {
           "address": "test.smaug.pool.pm",
@@ -455,8 +457,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.7281944530220101,
-      "relativeStake": 0.007170085013186741,
+      "accumulatedStake": 0.7892561165620677,
+      "relativeStake": 0.006493864786830649,
       "relays": [
         {
           "address": "relay1.preview.stakepool.quebec",
@@ -465,58 +467,18 @@
       ]
     },
     {
-      "accumulatedStake": 0.7340659148043149,
-      "relativeStake": 0.0058714617823048525,
+      "accumulatedStake": 0.7954341604439423,
+      "relativeStake": 0.006178043881874537,
       "relays": [
         {
-          "address": "adar-monitor.freeddns.org",
-          "port": 3010
+          "address": "preview.world.bbhmm.net",
+          "port": 6200
         }
       ]
     },
     {
-      "accumulatedStake": 0.7399081495825939,
-      "relativeStake": 0.0058422347782789655,
-      "relays": [
-        {
-          "address": "82.208.22.91",
-          "port": 6003
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7453761149438809,
-      "relativeStake": 0.005467965361286996,
-      "relays": [
-        {
-          "address": "r1.pv.mrbee.io",
-          "port": 3101
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7507415076332745,
-      "relativeStake": 0.005365392689393571,
-      "relays": [
-        {
-          "address": "beadapool.ddns.net",
-          "port": 6001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.755989546256885,
-      "relativeStake": 0.005248038623610491,
-      "relays": [
-        {
-          "address": "preview-r1.panl.org",
-          "port": 3015
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7612059090757893,
-      "relativeStake": 0.005216362818904316,
+      "accumulatedStake": 0.8010351020660745,
+      "relativeStake": 0.0056009416221322605,
       "relays": [
         {
           "address": "preview.canadastakes.ca",
@@ -525,118 +487,18 @@
       ]
     },
     {
-      "accumulatedStake": 0.7663490243462427,
-      "relativeStake": 0.005143115270453447,
+      "accumulatedStake": 0.8065742370358032,
+      "relativeStake": 0.005539134969728642,
       "relays": [
         {
-          "address": "preview.frcan.com",
-          "port": 6010
+          "address": "82.208.22.91",
+          "port": 6003
         }
       ]
     },
     {
-      "accumulatedStake": 0.7714485166376437,
-      "relativeStake": 0.005099492291401001,
-      "relays": [
-        {
-          "address": "preview.adastack.net",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7763968783365329,
-      "relativeStake": 0.004948361698889241,
-      "relays": [
-        {
-          "address": "5.252.53.68",
-          "port": 3005
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.781335005874178,
-      "relativeStake": 0.004938127537645067,
-      "relays": [
-        {
-          "address": "relay.test.lidonation.com",
-          "port": 3010
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7862613957582661,
-      "relativeStake": 0.0049263898840880916,
-      "relays": [
-        {
-          "address": "beta.stake-cardano-pool.com",
-          "port": 7002
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7910737670996547,
-      "relativeStake": 0.004812371341388559,
-      "relays": [
-        {
-          "address": "testnet.valhallapool.net",
-          "port": 3000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.7958662943536087,
-      "relativeStake": 0.004792527253953994,
-      "relays": [
-        {
-          "address": "1.tcp.au.ngrok.io",
-          "port": 25432
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8006257029932781,
-      "relativeStake": 0.004759408639669359,
-      "relays": [
-        {
-          "address": "207.180.211.199",
-          "port": 6007
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.805362140747363,
-      "relativeStake": 0.004736437754084989,
-      "relays": [
-        {
-          "address": "relay01.preview.junglestakepool.com",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.809984602631695,
-      "relativeStake": 0.004622461884331996,
-      "relays": [
-        {
-          "address": "88.198.86.62",
-          "port": 4444
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8145758895761258,
-      "relativeStake": 0.004591286944430742,
-      "relays": [
-        {
-          "address": "142.132.229.15",
-          "port": 6001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.81904271543317,
-      "relativeStake": 0.004466825857044215,
+      "accumulatedStake": 0.8118689947415333,
+      "relativeStake": 0.005294757705730052,
       "relays": [
         {
           "address": "preview-relay.sparkcube.xyz",
@@ -645,8 +507,78 @@
       ]
     },
     {
-      "accumulatedStake": 0.8234934492405894,
-      "relativeStake": 0.004450733807419417,
+      "accumulatedStake": 0.8167260081342863,
+      "relativeStake": 0.004857013392753038,
+      "relays": [
+        {
+          "address": "beta.stake-cardano-pool.com",
+          "port": 7002
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.821532362667103,
+      "relativeStake": 0.00480635453281676,
+      "relays": [
+        {
+          "address": "preview-r1.panl.org",
+          "port": 3015
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8262568070843029,
+      "relativeStake": 0.004724444417199853,
+      "relays": [
+        {
+          "address": "r1.pv.mrbee.io",
+          "port": 3101
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8309133583726855,
+      "relativeStake": 0.004656551288382675,
+      "relays": [
+        {
+          "address": "preview.frcan.com",
+          "port": 6010
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8354283894012486,
+      "relativeStake": 0.004515031028563055,
+      "relays": [
+        {
+          "address": "1.tcp.au.ngrok.io",
+          "port": 25432
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8399388954983126,
+      "relativeStake": 0.0045105060970639065,
+      "relays": [
+        {
+          "address": "207.180.211.199",
+          "port": 6007
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8442967993913,
+      "relativeStake": 0.004357903892987436,
+      "relays": [
+        {
+          "address": "142.132.229.15",
+          "port": 6001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.848527124755726,
+      "relativeStake": 0.004230325364426039,
       "relays": [
         {
           "address": "preview-testnet-relay.cardanistas.io",
@@ -655,56 +587,8 @@
       ]
     },
     {
-      "accumulatedStake": 0.8279269265158435,
-      "relativeStake": 0.00443347727525413,
-      "relays": [
-        {
-          "address": "bbotest.duckdns.org",
-          "port": 6000
-        },
-        {
-          "address": "bbotest01.duckdns.org",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.832312395749156,
-      "relativeStake": 0.004385469233312467,
-      "relays": [
-        {
-          "address": "preview-testnet-relay.junostakepool.com",
-          "port": 4521
-        },
-        {
-          "address": "passive-preview-testnet-relay.junostakepool.com",
-          "port": 4531
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8365435686156475,
-      "relativeStake": 0.00423117286649151,
-      "relays": [
-        {
-          "address": "relay1.afica.io",
-          "port": 3001
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8407071620647374,
-      "relativeStake": 0.004163593449089893,
-      "relays": [
-        {
-          "address": "preview-node.world.dev.cardano.org",
-          "port": 30002
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8448588036532678,
-      "relativeStake": 0.004151641588530403,
+      "accumulatedStake": 0.8526943295139555,
+      "relativeStake": 0.004167204758229544,
       "relays": [
         {
           "address": "130.162.231.122",
@@ -713,82 +597,18 @@
       ]
     },
     {
-      "accumulatedStake": 0.848988130187367,
-      "relativeStake": 0.004129326534099174,
+      "accumulatedStake": 0.8566640149221404,
+      "relativeStake": 0.003969685408184849,
       "relays": [
         {
-          "address": "194.60.201.143",
-          "port": 6001
+          "address": "preview-node.world.dev.cardano.org",
+          "port": 30002
         }
       ]
     },
     {
-      "accumulatedStake": 0.8530736183019897,
-      "relativeStake": 0.004085488114622673,
-      "relays": [
-        {
-          "address": "preview.testnet.cryptobounty.org",
-          "port": 6161
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8570282134259155,
-      "relativeStake": 0.00395459512392581,
-      "relays": [
-        {
-          "address": "52.166.113.150",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8609603042432695,
-      "relativeStake": 0.003932090817354099,
-      "relays": [
-        {
-          "address": "adrelay.hawak.cloud",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8648914344308949,
-      "relativeStake": 0.0039311301876252865,
-      "relays": [
-        {
-          "address": "184.174.32.106",
-          "port": 6002
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8688049909968287,
-      "relativeStake": 0.0039135565659338505,
-      "relays": [
-        {
-          "address": "esq.ddns.net",
-          "port": 6010
-        },
-        {
-          "address": "esq.ddns.net",
-          "port": 6011
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8726709290912592,
-      "relativeStake": 0.00386593809443046,
-      "relays": [
-        {
-          "address": "194.163.149.210",
-          "port": 6000
-        }
-      ]
-    },
-    {
-      "accumulatedStake": 0.8765222758777435,
-      "relativeStake": 0.0038513467864842695,
+      "accumulatedStake": 0.8604960671108403,
+      "relativeStake": 0.00383205218869986,
       "relays": [
         {
           "address": "104.238.148.18",
@@ -801,28 +621,58 @@
       ]
     },
     {
-      "accumulatedStake": 0.8803215967626714,
-      "relativeStake": 0.003799320884928003,
+      "accumulatedStake": 0.8643113113621023,
+      "relativeStake": 0.0038152442512619372,
       "relays": [
         {
-          "address": "128.140.96.209",
-          "port": 8000
+          "address": "preview.testnet.cryptobounty.org",
+          "port": 6161
         }
       ]
     },
     {
-      "accumulatedStake": 0.8841189835897016,
-      "relativeStake": 0.0037973868270302575,
+      "accumulatedStake": 0.8681166297763484,
+      "relativeStake": 0.0038053184142461567,
       "relays": [
         {
-          "address": "alpha.relays.preview.mochipool.com",
-          "port": 31111
+          "address": "adrelay.hawak.cloud",
+          "port": 6000
         }
       ]
     },
     {
-      "accumulatedStake": 0.8878881455320768,
-      "relativeStake": 0.003769161942375195,
+      "accumulatedStake": 0.8718966155428941,
+      "relativeStake": 0.00377998576654568,
+      "relays": [
+        {
+          "address": "52.166.113.150",
+          "port": 6000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8756524160252417,
+      "relativeStake": 0.0037558004823475917,
+      "relays": [
+        {
+          "address": "161.97.167.41",
+          "port": 3001
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8793519287862739,
+      "relativeStake": 0.0036995127610322583,
+      "relays": [
+        {
+          "address": "194.163.149.210",
+          "port": 6000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8830093584619835,
+      "relativeStake": 0.0036574296757095164,
       "relays": [
         {
           "address": "5.161.75.212",
@@ -839,26 +689,28 @@
       ]
     },
     {
-      "accumulatedStake": 0.8916475147549846,
-      "relativeStake": 0.0037593692229076904,
+      "accumulatedStake": 0.8866484035184456,
+      "relativeStake": 0.0036390450564622416,
       "relays": [
         {
-          "address": "scarborough1.ddns.net",
-          "port": 6000
-        },
+          "address": "128.140.96.209",
+          "port": 8000
+        }
+      ]
+    },
+    {
+      "accumulatedStake": 0.8902723362187488,
+      "relativeStake": 0.003623932700303173,
+      "relays": [
         {
-          "address": "scarborough1.ddns.net",
-          "port": 6001
-        },
-        {
-          "address": "scarborough1.ddns.net",
+          "address": "184.174.32.106",
           "port": 6002
         }
       ]
     },
     {
-      "accumulatedStake": 0.8953780721403766,
-      "relativeStake": 0.0037305573853920002,
+      "accumulatedStake": 0.8938489654069062,
+      "relativeStake": 0.0035766291881573695,
       "relays": [
         {
           "address": "194.60.201.143",
@@ -867,22 +719,22 @@
       ]
     },
     {
-      "accumulatedStake": 0.898593437524681,
-      "relativeStake": 0.003215365384304461,
+      "accumulatedStake": 0.8974093436267504,
+      "relativeStake": 0.003560378219844245,
       "relays": [
         {
-          "address": "relay.preview.cardanostakehouse.com",
-          "port": 11000
+          "address": "preview.upstream.org.uk",
+          "port": 7000
         }
       ]
     },
     {
-      "accumulatedStake": 0.9017544600415627,
-      "relativeStake": 0.0031610225168815847,
+      "accumulatedStake": 0.9008409361131601,
+      "relativeStake": 0.0034315924864096008,
       "relays": [
         {
-          "address": "73.54.73.48",
-          "port": 3001
+          "address": "152.53.155.36",
+          "port": 3033
         }
       ]
     }

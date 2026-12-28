@@ -3,7 +3,7 @@ import { Cbor, CborBytes } from '@harmoniclabs/cbor';
 import { Script, type NativeScript } from '@harmoniclabs/cardano-ledger-ts';
 
 /** Script language of a reference script as the entities expose it. */
-export type ReferenceScriptType = 'native' | 'plutusV1' | 'plutusV2' | 'plutusV3';
+export type ReferenceScriptType = 'native' | 'plutusV1' | 'plutusV2' | 'plutusV3' | 'plutusV4';
 
 /** Hash, ledger byte size and type of a reference script; `cbor` holds the Plutus script bytes when known. */
 export interface ReferenceScriptInfo {
@@ -13,13 +13,13 @@ export interface ReferenceScriptInfo {
   cbor: string | null;
 }
 
-const LANGUAGE_TAG: Record<ReferenceScriptType, number> = { native: 0, plutusV1: 1, plutusV2: 2, plutusV3: 3 };
+const LANGUAGE_TAG: Record<ReferenceScriptType, number> = { native: 0, plutusV1: 1, plutusV2: 2, plutusV3: 3, plutusV4: 4 };
 
 // Maps provider spellings such as `plutus:v3`, `PlutusScriptV3`, `timelock` or `SimpleScript`.
 // Null when unknown.
 export function normalizeScriptType(raw: unknown): ReferenceScriptType | null {
   if (typeof raw !== 'string') return null;
-  const m = /^(?:plutus:?(?:script)?v?)([1-3])$/i.exec(raw.replace(/\s+/g, ''));
+  const m = /^(?:plutus:?(?:script)?v?)([1-4])$/i.exec(raw.replace(/\s+/g, ''));
   if (m) return `plutusV${m[1]}` as ReferenceScriptType;
   return /^(native|timelock|multisig|simplescript)/i.test(raw) ? 'native' : null;
 }

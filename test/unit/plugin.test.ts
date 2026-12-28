@@ -36,13 +36,12 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
     expect(packageJson.dependencies['@harmoniclabs/cardano-ledger-ts']).toBe('^0.6.1');
     expect(packageJson.overrides.esbuild).toBe('0.28.2');
     expect(packageJson.overrides.ws).toBe('7.5.14');
-    expect(routerPackageJson.dependencies['@sap/approuter']).toBe('23.5.0');
+    expect(routerPackageJson.dependencies['@sap/approuter']).toBe('24.0.0');
     // The router must not depend on the root package: a `file:../..` dependency makes
     // the MTA production install run the root `prepare` build without devDependencies.
     expect((routerPackageJson.dependencies as Record<string, string | undefined>)['@odatano/core']).toBeUndefined();
     expect((routerPackageJson.dependencies as Record<string, string | undefined>).odatano).toBeUndefined();
-    // Only ws is overridden: the approuter pins a version with a known advisory.
-    expect((routerPackageJson as Record<string, unknown>).overrides).toEqual({ ws: '8.23.1' });
+    expect((routerPackageJson as Record<string, unknown>).overrides).toBeUndefined();
   });
 
   it('gates crawler control actions with the XSUAA Admin scope', async () => {

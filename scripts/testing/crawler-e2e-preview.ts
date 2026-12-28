@@ -176,7 +176,7 @@ async function main() {
     for (const row of samples) {
       const ref = await blockAt(network, Number(row.height));
       const persistedTxs = query<{ c: number }>(
-        'select count(*) c from odatano_cardano_Transactions where blockHash = ?', row.hash)[0].c;
+        'select count(*) c from odatano_cardano_Transactions where blockHash = ? and parentTxHash is null', row.hash)[0].c;
       const match = ref.hash === row.hash && Number(ref.slot) === Number(row.slot) && ref.txCount === Number(persistedTxs);
       log(`block ${row.height}: hash ${ref.hash === row.hash ? 'ok' : 'MISMATCH'}, ` +
         `slot ${Number(ref.slot) === Number(row.slot) ? 'ok' : 'MISMATCH'}, ` +
@@ -185,7 +185,7 @@ async function main() {
     }
 
     const txTotal = query<{ c: number }>(
-      'select count(*) c from odatano_cardano_Transactions where blockHeight between ? and ?',
+      'select count(*) c from odatano_cardano_Transactions where blockHeight between ? and ? and parentTxHash is null',
       start.height + 1, tip.height)[0].c;
     const expectedTxs = query<{ c: number }>(
       'select coalesce(sum(txCount),0) c from odatano_cardano_Blocks where height between ? and ?',

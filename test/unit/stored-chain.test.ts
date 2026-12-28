@@ -3,7 +3,7 @@
  * transactions with inputs/outputs/assets/metadata/certificates/withdrawals/mint.
  */
 
-type Q = { _op: string; entity: string; where?: Record<string, unknown>; orderBy?: string; columns?: string };
+type Q = { _op: string; entity: string; where?: Record<string, unknown>; orderBy?: string[]; columns?: string };
 let tables: Record<string, Array<Record<string, unknown>>> = {};
 
 function matches(row: Record<string, unknown>, where: Record<string, unknown> = {}): boolean {
@@ -21,10 +21,14 @@ function matches(row: Record<string, unknown>, where: Record<string, unknown> = 
 const db = {
   run: vi.fn(async ({ q }: { q: Q }) => {
     const rows = (tables[q.entity] ?? []).filter(r => matches(r, q.where));
-    if (q.orderBy) {
-      const [col, dir] = q.orderBy.split(' ');
-      rows.sort((a, b) => (Number(a[col]) - Number(b[col])) * (dir === 'desc' ? -1 : 1));
-    }
+    const terms = (q.orderBy ?? []).map((term) => term.split(' '));
+    rows.sort((a, b) => {
+      for (const [col, dir] of terms) {
+        const diff = (Number(a[col]) - Number(b[col])) * (dir === 'desc' ? -1 : 1);
+        if (diff) return diff;
+      }
+      return 0;
+    });
     return q._op === 'one' ? rows[0] : rows;
   }),
 };
@@ -37,7 +41,7 @@ vi.mock('@sap/cds', () => {
       q,
       columns: () => chain,
       where: (where: Record<string, unknown>) => { q.where = where; return chain; },
-      orderBy: (orderBy: string) => { q.orderBy = orderBy; return chain; },
+      orderBy: (...orderBy: string[]) => { q.orderBy = orderBy; return chain; },
     };
     return chain;
   };
@@ -49,9 +53,9 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   Blocks: 'Blocks', Transactions: 'Transactions', TransactionInputs: 'TransactionInputs',
   TransactionInputAssets: 'TransactionInputAssets', TransactionOutputs: 'TransactionOutputs',
   TransactionOutputAssets: 'TransactionOutputAssets', TransactionMetadata_: 'TransactionMetadata',
-  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals',
+  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals', TransactionCredits: 'TransactionCredits',
   TransactionRedeemers: 'TransactionRedeemers', TransactionDatums: 'TransactionDatums',
-  AssetHistory_: 'AssetHistory',
+  AssetHistory_: 'AssetHistory', CardanoSyncState: 'CardanoSyncState',
 }));
 
 import { blockRowToData, readNextBlocks, readTransactionsByHash, readBlockTransactions, readTransactionMetadata, lacksOutpoints } from '../../srv/blockchain/stored-chain';
@@ -77,12 +81,14 @@ beforeEach(() => {
     TransactionMetadata: [{ tx_hash: T1, label: '674', payload: '{"msg":["hi"],"n":18446744073709551615}' }],
     TransactionCertificates: [{ tx_hash: T1, certIndex: 0, kind: 'pool_delegation', stakeAddress: 'stake_test1x', poolId: 'pool1x' }],
     TransactionWithdrawals: [{ tx_hash: T1, stakeAddress: 'stake_test1x', lovelace: '42' }],
+    TransactionCredits: [{ tx_hash: T1, stakeAddress: 'stake_test1y', lovelace: '7' }],
     TransactionRedeemers: [
       { tx_hash: T1, purpose: 'spend', redeemerIndex: 0, data: 'd87980', mem: '1000', steps: '2000', spentTxHash: '8'.repeat(64), spentOutputIndex: 0, policyId: null },
       { tx_hash: T1, purpose: 'mint', redeemerIndex: 0, data: 'd87a80', mem: '10', steps: '20', spentTxHash: null, spentOutputIndex: null, policyId: 'p'.repeat(56) },
     ],
     TransactionDatums: [{ tx_hash: T1, dataHash: 'd'.repeat(64), datum: 'd8799f182aff' }],
     AssetHistory: [{ unit: UNIT, txHash: T1, action: 'burn', quantity: '5' }],
+    CardanoSyncState: [{ ID: 'SINGLETON', startSlot: '100', lastSlot: '300' }],
   };
 });
 
@@ -115,6 +121,7 @@ describe('stored chain in the provider shape', () => {
     expect(tx.mint).toBeUndefined();
     expect(tx.certificates).toEqual([{ certIndex: 0, kind: 'pool_delegation', stakeAddress: 'stake_test1x', poolId: 'pool1x', drepId: null, deposit: null, epoch: null }]);
     expect(tx.withdrawals).toEqual([{ stakeAddress: 'stake_test1x', amount: '42' }]);
+    expect(tx.credits).toEqual([{ stakeAddress: 'stake_test1y', amount: '7' }]);
     expect(tx.redeemers).toEqual([
       { purpose: 'mint', index: 0, data: 'd87a80', mem: '10', steps: '20', txHash: null, outputIndex: null, policyId: 'p'.repeat(56) },
       { purpose: 'spend', index: 0, data: 'd87980', mem: '1000', steps: '2000', txHash: '8'.repeat(64), outputIndex: 0, policyId: null },
@@ -153,11 +160,47 @@ describe('stored chain in the provider shape', () => {
   });
 
   it('answers block transactions only when the block is stored with all of them', async () => {
-    tables.Blocks.push({ hash: B1, height: 12, time: '2026-09-27T00:00:00.000Z', txCount: 1 });
+    tables.Blocks.push({ hash: B1, height: 12, time: '2026-09-27T00:00:00.000Z', slot: '240', txCount: 1 });
     expect((await readBlockTransactions(db as never, B1))?.map(t => t.hash)).toEqual([T1]);
     tables.Blocks[tables.Blocks.length - 1].txCount = 2;
     expect(await readBlockTransactions(db as never, B1)).toBeNull();
     expect(await readBlockTransactions(db as never, 'c'.repeat(64))).toBeNull();
+  });
+
+  it('returns nested transactions after the one around them and does not count them', async () => {
+    const T2 = '2'.repeat(64), T3 = '3'.repeat(64);
+    const seq = 240 * 65536;
+    tables.Blocks.push({ hash: B1, height: 12, time: '2026-09-27T00:00:00.000Z', slot: '240', txCount: 2 });
+    tables.Transactions = [
+      { hash: T3, txSeq: String(seq + 2), blockHash: B1, slot: '240', txIndex: 1, parentTxHash: null },
+      { hash: T2, txSeq: String(seq + 1), blockHash: B1, slot: '240', txIndex: 0, parentTxHash: T1 },
+      { hash: T1, txSeq: String(seq), blockHash: B1, slot: '240', txIndex: 0, parentTxHash: null },
+    ];
+    expect((await readBlockTransactions(db as never, B1))?.map(t => [t.hash, t.index, t.position, t.parentTxHash])).toEqual([
+      [T1, 0, 0, null], [T2, 0, 1, T1], [T3, 1, 2, null],
+    ]);
+    // a missing top-level transaction is not made up for by a nested one
+    tables.Transactions = tables.Transactions.filter(t => t.hash !== T3);
+    expect(await readBlockTransactions(db as never, B1)).toBeNull();
+  });
+
+  it.each([
+    ['no crawler ran', []],
+    ['the crawl started at the block', [{ ID: 'SINGLETON', startSlot: '240', lastSlot: '300' }]],
+    ['the crawl started after it', [{ ID: 'SINGLETON', startSlot: '250', lastSlot: '300' }]],
+    ['the crawl has not reached it', [{ ID: 'SINGLETON', startSlot: '100', lastSlot: '239' }]],
+    ['the start of the crawl is unknown', [{ ID: 'SINGLETON', startSlot: null, lastSlot: '300' }]],
+  ])('does not answer block transactions read on demand: %s', async (_case, cursor) => {
+    // every counted transaction is stored, a nested one may be missing
+    tables.Blocks.push({ hash: B1, height: 12, time: '2026-09-27T00:00:00.000Z', slot: '240', txCount: 1 });
+    tables.CardanoSyncState = cursor;
+    expect(await readBlockTransactions(db as never, B1)).toBeNull();
+  });
+
+  it('answers block transactions up to the block the crawl stored last', async () => {
+    tables.Blocks.push({ hash: B1, height: 12, time: '2026-09-27T00:00:00.000Z', slot: '240', txCount: 1 });
+    tables.CardanoSyncState = [{ ID: 'SINGLETON', startSlot: '239', lastSlot: '240' }];
+    expect((await readBlockTransactions(db as never, B1))?.map(t => t.hash)).toEqual([T1]);
   });
 
   it('reads metadata of a stored transaction, null for an unknown one', async () => {

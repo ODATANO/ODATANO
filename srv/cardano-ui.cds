@@ -1354,6 +1354,11 @@ annotate srv.Transactions with @(
     },
     {
       $Type: 'UI.DataField',
+      Value: parentTxHash,
+      Label: 'Parent Transaction'
+    },
+    {
+      $Type: 'UI.DataField',
       Value: fee,
       Label: 'Fee'
     },

@@ -87,7 +87,7 @@ vi.mock('#cds-models/CardanoODataService', () => ({
   Address: 'Address',
   LedgerProtocolParameter: 'LedgerProtocolParameter',
   AddressTransactions: 'AddressTransactions',
-  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals',
+  TransactionCertificates: 'TransactionCertificates', TransactionWithdrawals: 'TransactionWithdrawals', TransactionCredits: 'TransactionCredits',
   LedgerUTxOs: 'LedgerUTxOs', LedgerUTxOAssets: 'LedgerUTxOAssets', LedgerAddresses: 'LedgerAddresses', LedgerAddressAssets: 'LedgerAddressAssets', LedgerAccounts: 'LedgerAccounts',
 }));
 

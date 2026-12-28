@@ -27,22 +27,14 @@ jobs:
     strategy:
       matrix:
         network: [ preview ]
-        ogmios_version: [ v7.0.0 ]
-        cardano_node_version: [ 11.0.1 ]
+        cardano_node_version: [ 12.0.1 ]
 
     runs-on: ubuntu-latest
     steps:
 
     - uses: actions/checkout@v4
 
-    # Standalone Ogmios image from CardanoSolutions (the same one test.yaml runs).
-    - name: Resolve Ogmios image ref
-      id: img
-      shell: bash
-      run: echo "ogmios_ref=cardanosolutions/ogmios:${{ matrix.ogmios_version }}" >> "$GITHUB_OUTPUT"
-
     # Node and Ogmios run as separate images with the repo's config, as in test.yaml.
-    # The combined cardanosolutions image fails to start with node 11.
 
     # The restore holds the archive and the unpacked DB at once. Remove preinstalled toolchains this job never uses.
     - name: Free disk space
@@ -59,21 +51,23 @@ jobs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/db-${{ matrix.network }}
-        key: cardano-node-ogmios-${{ matrix.network }}-${{ github.run_id }}
+        key: cardano-node-ogmios-${{ matrix.network }}-${{ matrix.cardano_node_version }}-${{ github.run_id }}
+        # The cache of another node version still saves the download of the chain.
         restore-keys: |
+          cardano-node-ogmios-${{ matrix.network }}-${{ matrix.cardano_node_version }}-
           cardano-node-ogmios-${{ matrix.network }}-
-          cardano-node-ogmios-${{ matrix.network }}
 
     - name: Start Cardano Node + Ogmios
       shell: bash
       run: |
-        CONFDIR="${{ github.workspace }}/config/${{ matrix.network }}"
+        CONFDIR="${{ github.workspace }}/config/${{ matrix.network }}/cardano-node"
+        docker build -t ogmios:dijkstra docker/ogmios
         mkdir -p "${{ runner.temp }}/db-${{ matrix.network }}" "${{ runner.temp }}/ipc"
 
         docker run -d --name cardano-node \
           -v ${{ runner.temp }}/db-${{ matrix.network }}:/db \
           -v ${{ runner.temp }}/ipc:/ipc \
-          -v "$CONFDIR/cardano-node:/config" \
+          -v "$CONFDIR:/config" \
           ghcr.io/intersectmbo/cardano-node:${{ matrix.cardano_node_version }} run \
             --config /config/config.json \
             --database-path /db \
@@ -84,10 +78,10 @@ jobs:
           -p 1337:1337 \
           -v ${{ runner.temp }}/ipc:/ipc \
           -v "$CONFDIR:/config" \
-          ${{ steps.img.outputs.ogmios_ref }} \
+          ogmios:dijkstra \
             --host 0.0.0.0 \
             --node-socket /ipc/node.socket \
-            --node-config /config/cardano-node/config.json
+            --node-config /config/ogmios.json
 
         docker ps
 
@@ -99,9 +93,9 @@ jobs:
         THRESHOLD: ${{ inputs.synchronization-level || '0.999' }}
       run: |
         URL="http://localhost:1337/health"
-        # A dirty restored DB makes the node re-validate for 70 to 90 minutes before /health answers.
-        # The warmup must exceed that. The container check below still catches real crashes at once.
-        WARMUP=7200      # node must answer /health within 2h (covers full re-validation)
+        # /health answers only after the node has its ledger state. A dirty DB takes up to 90 minutes, the DB of
+        # another node version longer. The container check below still catches real crashes at once.
+        WARMUP=14400     # node must answer /health within 4h
         BUDGET=19800     # sync for at most 5h30m, then save partial progress
         start="$(date +%s)"
         warmup_deadline=$(( start + WARMUP ))
@@ -184,7 +178,7 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/db-${{ matrix.network }}
-        key: cardano-node-ogmios-${{ matrix.network }}-${{ github.run_id }}
+        key: cardano-node-ogmios-${{ matrix.network }}-${{ matrix.cardano_node_version }}-${{ github.run_id }}
 
     # Prune AFTER a successful save, keeping only the cache we just wrote.
     # If the save above failed, the previous cache is still in place and the
@@ -193,7 +187,7 @@ jobs:
       shell: bash
       run: |
         gh cache list --key "cardano-node-ogmios-${{ matrix.network }}" --json id,key \
-          --jq '.[] | select(.key != "cardano-node-ogmios-${{ matrix.network }}-${{ github.run_id }}") | .id' \
+          --jq '.[] | select(.key != "cardano-node-ogmios-${{ matrix.network }}-${{ matrix.cardano_node_version }}-${{ github.run_id }}") | .id' \
           | while read -r id; do gh cache delete "$id" || true; done
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

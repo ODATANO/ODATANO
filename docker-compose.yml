@@ -4,10 +4,10 @@
 
 services:
   # ---------------------------------------------------------------------------
-  # Cardano node (Preview) with the repo's node-11 config
+  # Cardano node (Preview) with the repo's config
   # ---------------------------------------------------------------------------
   cardano-node:
-    image: ghcr.io/intersectmbo/cardano-node:11.0.1
+    image: ghcr.io/intersectmbo/cardano-node:12.0.1
     container_name: cardano-node
     # Bypass the image's "entrypoint" wrapper, which injects mainnet CARDANO_* env
     # defaults and would duplicate --config/--topology. Call the binary directly.
@@ -30,14 +30,15 @@ services:
   # Ogmios bridge on the node socket, serves ws and http on :1337
   # ---------------------------------------------------------------------------
   ogmios:
-    image: cardanosolutions/ogmios:v7.0.0
+    build: ./docker/ogmios
+    image: ogmios:dijkstra
     container_name: ogmios
     command:
       - --host=0.0.0.0
       - --node-socket=/ipc/node.socket
-      - --node-config=/config/cardano-node/config.json
+      - --node-config=/config/ogmios.json
     volumes:
-      - ./config/preview:/config:ro
+      - ./config/preview/cardano-node:/config:ro
       - node-ipc:/ipc
     ports:
       - "127.0.0.1:1337:1337"

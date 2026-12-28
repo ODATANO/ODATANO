@@ -74,7 +74,7 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   EpochStakeDistributions: 'odatano.cardano.EpochStakeDistributions',
   EpochPoolStakes: 'odatano.cardano.EpochPoolStakes',
   TransactionCertificates: 'odatano.cardano.TransactionCertificates',
-  TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals',
+  TransactionWithdrawals: 'odatano.cardano.TransactionWithdrawals', TransactionCredits: 'odatano.cardano.TransactionCredits',
 }));
 
 import type { Mock } from 'vitest';

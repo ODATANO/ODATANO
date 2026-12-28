@@ -3,16 +3,16 @@ import type { Transaction as CapTransaction } from '@sap/cds';
 import type { CardanoClient } from '../cardano-client';
 import type { ChainPoint, ChainSyncHandle } from '../backends/cardano-backend';
 import type { BlockData, Transaction } from '../../utils/types';
-import { mapTransactionCertificates, mapTransactionWithdrawals } from '../../utils/mappers';
+import { mapTransactionCertificates, mapTransactionCredits, mapTransactionWithdrawals } from '../../utils/mappers';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { readCursor } from './sync-state';
-import { Block, TransactionCertificates, TransactionWithdrawals } from '#cds-models/odatano/cardano';
+import { Block, TransactionCertificates, TransactionCredits, TransactionWithdrawals, Transactions } from '#cds-models/odatano/cardano';
 
 const { SELECT, UPSERT, UPDATE, DELETE } = cds.ql;
 const logger = cds.log('CertificateBackfill');
 
-// Fill certificates and withdrawals for already crawled blocks from a second chain-sync stream.
-// Only those two tables are written, and a repeat run is idempotent. Unknown blocks are skipped.
+// Fill certificates, withdrawals and credits for already crawled blocks from a second chain-sync stream.
+// Only those three tables are written, and a repeat run is idempotent. Unknown blocks are skipped.
 
 export class CertificateBackfillError extends Error {
   constructor(message: string) {
@@ -76,6 +76,8 @@ export interface StreamedBlock<T> {
   hash: string;
   slot: number;
   transactions: number;
+  /** Hashes of the nested transactions. */
+  nested: string[];
   payload: T;
 }
 
@@ -123,10 +125,22 @@ export async function streamCrawledBlocks<T>(
         SELECT.from(Block).columns('hash').where({ slot: { between: fromBatch, and: toBatch } })
       )) as Array<{ hash: string }>;
       const known = new Set(rows.map((r) => r.hash));
+      const storedNested = new Set<string>();
+      for (const part of chunk(batch.flatMap((b) => b.nested), IN_CHUNK)) {
+        const found = (await tx.run(SELECT.from(Transactions).columns('hash').where({ hash: { in: part } }))) as Array<{ hash: string }>;
+        for (const r of found) storedNested.add(r.hash);
+      }
       const held = batch.filter((b) => {
-        if (known.has(b.hash)) return true;
-        logger.warn(`Block ${b.hash} at slot ${b.slot} is not in the index, skipped`);
-        return false;
+        if (!known.has(b.hash)) {
+          logger.warn(`Block ${b.hash} at slot ${b.slot} is not in the index, skipped`);
+          return false;
+        }
+        // without them the other transactions of the block are stored at other positions
+        if (!b.nested.every((h) => storedNested.has(h))) {
+          logger.warn(`Block ${b.hash} at slot ${b.slot} is stored without its nested transactions, skipped`);
+          return false;
+        }
+        return true;
       });
       await writeBatch(tx, held);
     });
@@ -146,7 +160,7 @@ export async function streamCrawledBlocks<T>(
       const slot = block.slot ?? 0;
       if (slot > toSlot || opts.shouldStop?.()) { finish(); return; }
       if (slot < fromSlot) return;   // between the intersection and the range: skipped, not counted
-      pending.push({ hash: block.hash, slot, transactions: txs.length, payload: collect(block, txs) });
+      pending.push({ hash: block.hash, slot, transactions: txs.length, nested: txs.filter((t) => t.parentTxHash).map((t) => t.hash), payload: collect(block, txs) });
       if (pending.length >= batchBlocks) await flush();
       if (slot === toSlot) finish();
     };
@@ -179,6 +193,7 @@ export async function backfillCertificates(opts: CertificateBackfillOptions): Pr
     (_block, txs) => ({
       certs: txs.flatMap((t) => mapTransactionCertificates(t.hash, t.certificates ?? [])),
       withdrawals: txs.flatMap((t) => mapTransactionWithdrawals(t.hash, t.withdrawals ?? [])),
+      credits: txs.flatMap((t) => mapTransactionCredits(t.hash, t.credits ?? [])),
       failed: txs.filter((t) => t.spendsCollaterals).map((t) => t.hash),
       // the rule of the crawl: every transaction of the block reported its withdrawals
       withdrawalsReported: txs.every((t) => t.withdrawals !== undefined),
@@ -186,6 +201,7 @@ export async function backfillCertificates(opts: CertificateBackfillOptions): Pr
     async (tx, blocks) => {
       const certs = blocks.flatMap((b) => b.payload.certs);
       const withdrawals = blocks.flatMap((b) => b.payload.withdrawals);
+      const credits = blocks.flatMap((b) => b.payload.credits);
       for (const b of blocks) {
         progress.blocks++;
         progress.transactions += b.transactions;
@@ -194,6 +210,7 @@ export async function backfillCertificates(opts: CertificateBackfillOptions): Pr
       progress.withdrawals += withdrawals.length;
       if (certs.length) await tx.run(UPSERT.into(TransactionCertificates).entries(certs));
       if (withdrawals.length) await tx.run(UPSERT.into(TransactionWithdrawals).entries(withdrawals));
+      if (credits.length) await tx.run(UPSERT.into(TransactionCredits).entries(credits));
       // the ledger applied neither for a failed script phase; an earlier version stored them
       for (const part of chunk(blocks.flatMap((b) => b.payload.failed), IN_CHUNK)) {
         progress.removed += Number(await tx.run(DELETE.from(TransactionCertificates).where({ tx_hash: { in: part } }))) || 0;

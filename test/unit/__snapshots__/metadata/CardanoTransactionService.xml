@@ -2156,7 +2156,7 @@
       </Annotations>
       <Annotations Target="CardanoTransactionService.AddressUTxOs/utxodata_referenceScriptType">
         <Annotation Term="Common.Label" String="Reference Script Type"/>
-        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3; null when the source reports the hash only"/>
+        <Annotation Term="Core.Description" String="native | plutusV1 | plutusV2 | plutusV3 | plutusV4; null when the source reports the hash only"/>
       </Annotations>
       <Annotations Target="CardanoTransactionService.AddressUTxOs/utxodata_paymentCredential">
         <Annotation Term="Common.Label" String="Payment Credential"/>

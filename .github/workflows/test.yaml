@@ -50,10 +50,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/db-preview
-          key: cardano-node-ogmios-preview-${{ github.run_id }}
+          # The node version is part of the key: another version computes the ledger state anew, which takes hours.
+          key: cardano-node-ogmios-preview-12.0.1-${{ github.run_id }}
           restore-keys: |
-            cardano-node-ogmios-preview-
-            cardano-node-ogmios-preview
+            cardano-node-ogmios-preview-12.0.1-
 
       - name: Cache info
         run: |
@@ -84,14 +84,15 @@ jobs:
       - name: Start Cardano Node + Ogmios containers
         if: steps.cache-cardano.outputs.cache-matched-key != ''
         run: |
-          CONFDIR=${{ github.workspace }}/config/preview
-          
+          CONFDIR=${{ github.workspace }}/config/preview/cardano-node
+          docker build -t ogmios:dijkstra docker/ogmios
+
           # Start Cardano Node
           docker run -d --name cardano-node-preview \
             -v ${{ runner.temp }}/db-preview:/db \
             -v ${{ runner.temp }}/ipc:/ipc \
-            -v $CONFDIR/cardano-node:/config \
-            ghcr.io/intersectmbo/cardano-node:11.0.1 run \
+            -v $CONFDIR:/config \
+            ghcr.io/intersectmbo/cardano-node:12.0.1 run \
               --config /config/config.json \
               --database-path /db \
               --socket-path /ipc/node.socket \
@@ -102,10 +103,10 @@ jobs:
             -p 1337:1337 \
             -v ${{ runner.temp }}/ipc:/ipc \
             -v $CONFDIR:/config \
-            cardanosolutions/ogmios:v7.0.0 \
+            ogmios:dijkstra \
               --host 0.0.0.0 \
               --node-socket /ipc/node.socket \
-              --node-config /config/cardano-node/config.json
+              --node-config /config/ogmios.json
           
           echo "Waiting for containers to start..."
           sleep 10
