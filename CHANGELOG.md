@@ -23,6 +23,8 @@ Support for the Dijkstra era (protocol version 12). The schema gets a column and
 - `Transactions.deposit` and the mint derived for a crawl from another ODATANO balance a transaction together
   with its nested ones.
 - `backfillCertificates` and `backfillTransactions` skip a block that is stored without its nested transactions.
+- `docker-compose.yml` runs cardano-node 12.0.1 and an Ogmios that reads Dijkstra blocks, built from
+  `docker/ogmios`. The first start on an existing `node-db` volume takes an hour or more.
 - `GetBlockTransactions` answers from the database only for blocks the crawler stored, and asks the backend for
   the others. A block read on demand may lack nested transactions.
 
@@ -42,6 +44,8 @@ Support for the Dijkstra era (protocol version 12). The schema gets a column and
 
 ### Internal
 
+- The tests on GitHub run against cardano-node 12.0.1. Four Koios tests are skipped while Koios answers a plain
+  `block_info` request with a database error.
 - `@sap/cds-dk` 10.2.2 brings the fixed tar and ws. The development tree has no advisory and no exception left.
 - `app/wallet`: overrides for css-what, domutils, glob, minimatch, pacote and parse5 under `@ui5/cli`. The built app
   is the same. The exceptions for tar 7 stay, because pacote and cacache do not run with tar 8.

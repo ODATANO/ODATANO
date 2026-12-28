@@ -8,13 +8,17 @@
 
 | Service | Image | Role |
 |---|---|---|
-| `cardano-node` | `ghcr.io/intersectmbo/cardano-node:11.0.1` | Full node on Preview. Syncs the chain into the volume `node-db` and offers its socket in the volume `node-ipc`. |
-| `ogmios` | `cardanosolutions/ogmios:v7.0.0` | WebSocket bridge to the node on port `1337`. Healthy once it is connected to the node. |
+| `cardano-node` | `ghcr.io/intersectmbo/cardano-node:12.0.1` | Full node on Preview. Syncs the chain into the volume `node-db` and offers its socket in the volume `node-ipc`. |
+| `ogmios` | `ogmios:dijkstra`, built locally from `docker/ogmios` | WebSocket bridge to the node on port `1337`. Healthy once it is connected to the node. Ogmios 7.0.0 stops at the Dijkstra blocks of Preview. |
 | `odatano` | `odatano:${VERSION:-dev}`, built locally | The API on port `4004`, with `BACKENDS=ogmios,koios` and `OGMIOS_URL=ws://ogmios:1337`. |
 
 `odatano` starts when Ogmios is healthy. Healthy means connected to the node, not synced. A first sync
-takes hours. Until the node has caught up, Ogmios answers `/health` with `202` instead of `200`. Results
-that come from Ogmios are stale or empty in that time; Koios still answers.
+takes hours, and the node needs up to about 7 GB of memory. Until the node has caught up, Ogmios answers
+`/health` with `202` instead of `200`. Results that come from Ogmios are stale or empty in that time; Koios
+still answers.
+
+A `node-db` volume of an earlier node version stays usable. The node computes its state from the stored
+blocks once more, which takes an hour or more.
 
 > On a restart the node first checks its stored chain (`Validating chunk N of M` in its log). It creates
 > `/ipc/node.socket` only after that, so Ogmios logs `HealthFailedToConnect` until then. This is a normal
