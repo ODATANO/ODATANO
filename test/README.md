@@ -1,6 +1,6 @@
 # ODATANO Test Suite
 
-144 test files run on vitest: 126 unit files and 18 integration files.
+147 test files run on vitest: 129 unit files and 18 integration files.
 
 - **Unit tests** need no network. Some run on an in-memory or temporary SQLite database.
 - **Integration tests** start the CAP server on SQLite. Some mock the backend over HTTP, some call the

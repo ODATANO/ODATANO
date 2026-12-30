@@ -450,13 +450,20 @@ describe('BuildooorTxBuilder.buildUnsignedPlutusTransaction', () => {
       ];
       const certs = (tx: any) => (tx.body.certs ?? []) as any[];
       const certRedeemers = (tx: any) => (tx.witnesses.redeemers ?? []).filter((r: any) => r.tag === TxRedeemerTag.Cert);
+      // Builds on a chain at the given protocol version; the certificates without a deposit end with version 11.
+      const buildAt = async (protocolMajorVer: number, req: TxBuildPlutusRequest, over: Partial<TxBuildContext> = {}) => {
+        const params = { ...PARAMS, protocolMajorVer };
+        const versioned = new BuildooorTxBuilder();
+        await versioned.init({ network: 'preview' } as any, params);
+        return versioned.buildUnsignedPlutusTransaction(req, context({ protocolParameters: params, ...over }));
+      };
 
-      it('registers a script credential without a witness (legacy form) and withdraws from it in the same transaction', async () => {
+      it('before protocol version 12 registers a script credential without a witness and withdraws from it in the same transaction', async () => {
         const req = request({
           certificates: [{ type: 'registerStake', stakeAddress: scriptStake }],
           withdrawals: [{ rewardAddress: scriptStake, lovelace: '0', stakingScript: SCRIPT, redeemer: { constructor: 0, fields: [] } }],
         });
-        const tx = Tx.fromCbor((await builder.buildUnsignedPlutusTransaction(req, context({ evaluateTransaction: evaluate }))).unsignedTxCbor);
+        const tx = Tx.fromCbor((await buildAt(11, req, { evaluateTransaction: evaluate })).unsignedTxCbor);
         expect(certs(tx)).toHaveLength(1);
         expect(certs(tx)[0].certType).toBe(CertificateType.StakeRegistration);
         expect(certs(tx)[0].stakeCredential.hash.toString()).toBe(scriptHash.toString());
@@ -475,16 +482,74 @@ describe('BuildooorTxBuilder.buildUnsignedPlutusTransaction', () => {
         expect(result.redeemers!.filter(r => r.tag === 'Cert')).toHaveLength(1);
       });
 
-      it('deregisters a key credential without a script and a script credential with an explicit deposit', async () => {
+      it('before protocol version 12 deregisters a key credential without a deposit and a script credential with an explicit one', async () => {
         const req = request({ certificates: [
           { type: 'deregisterStake', stakeAddress: keyStake },
           { type: 'deregisterStake', stakeAddress: scriptStake, deposit: '2000000', stakingScript: SCRIPT, redeemer: { int: 2 } },
         ] });
-        const tx = Tx.fromCbor((await builder.buildUnsignedPlutusTransaction(req, context({ evaluateTransaction: async () => [
+        const tx = Tx.fromCbor((await buildAt(11, req, { evaluateTransaction: async () => [
           ...(await evaluate()), { validator: { purpose: 'publish', index: 1 }, budget: { memory: 200_000, cpu: 100_000_000 } },
-        ] }))).unsignedTxCbor);
+        ] })).unsignedTxCbor);
         expect(certs(tx).map((c: any) => c.certType)).toEqual([CertificateType.StakeDeRegistration, CertificateType.UnRegistrationDeposit]);
         expect(certRedeemers(tx).map((r: any) => r.index)).toEqual([1]);
+      });
+
+      it('from protocol version 12 registers and deregisters a key credential with the deposit, signed by the stake key', async () => {
+        const keyHash = '1b'.repeat(28);
+        for (const [type, certType] of [['registerStake', CertificateType.RegistrationDeposit], ['deregisterStake', CertificateType.UnRegistrationDeposit]] as const) {
+          const result = await buildAt(12, request({ certificates: [{ type, stakeAddress: keyStake }] }));
+          const tx = Tx.fromCbor(result.unsignedTxCbor);
+          expect(certs(tx).map((c: any) => c.certType)).toEqual([certType]);
+          expect(certs(tx)[0].deposit).toBe(2000000n);
+          expect(certs(tx)[0].getRequiredSigners().map((h: any) => h.toString())).toEqual([keyHash]);
+          expect(certRedeemers(tx)).toHaveLength(0);
+        }
+      });
+
+      it('from protocol version 12 pays the deposit of a registration and gets it back with the deregistration', async () => {
+        const fee = async (certificates?: TxBuildPlutusRequest['certificates']) => {
+          const tx = Tx.fromCbor((await buildAt(12, request({ certificates }))).unsignedTxCbor);
+          const paid = tx.body.outputs.reduce((sum: bigint, o: any) => sum + o.value.lovelaces, 0n);
+          return { paid, fee: tx.body.fee as bigint };
+        };
+        const plain = await fee();
+        const registered = await fee([{ type: 'registerStake', stakeAddress: keyStake }]);
+        const deregistered = await fee([{ type: 'deregisterStake', stakeAddress: keyStake }]);
+        expect(plain.paid + plain.fee - (registered.paid + registered.fee)).toBe(2000000n);
+        expect(deregistered.paid + deregistered.fee - (plain.paid + plain.fee)).toBe(2000000n);
+        // one more signature than the transaction without a certificate
+        expect(registered.fee).toBeGreaterThan(plain.fee);
+      });
+
+      it('from protocol version 12 registers a script credential with its script and withdraws from it in the same transaction', async () => {
+        const redeemer = { constructor: 0, fields: [] };
+        const req = request({
+          scriptInputs: [],
+          certificates: [{ type: 'registerStake', stakeAddress: scriptStake, stakingScript: SCRIPT, redeemer }],
+          withdrawals: [{ rewardAddress: scriptStake, lovelace: '0', stakingScript: SCRIPT, redeemer }],
+        });
+        const result = await buildAt(12, req, { utxos: [collateral, funding], referenceInputUtxos: [], evaluateTransaction: evaluateWithCert });
+        const tx = Tx.fromCbor(result.unsignedTxCbor);
+        expect(certs(tx).map((c: any) => c.certType)).toEqual([CertificateType.RegistrationDeposit]);
+        expect(tx.body.withdrawals!.map).toHaveLength(1);
+        expect(certRedeemers(tx)).toHaveLength(1);
+        expect((tx.witnesses.redeemers ?? []).filter((r: any) => r.tag === TxRedeemerTag.Withdraw)).toHaveLength(1);
+        // one script witness serves both purposes
+        expect(tx.witnesses.plutusV3Scripts).toHaveLength(1);
+      });
+
+      it('from protocol version 12 refuses a script credential registered without its script', async () => {
+        const err = await buildAt(12, request({ certificates: [{ type: 'registerStake', stakeAddress: scriptStake }] })).catch(e => e);
+        expect(err).toBeInstanceOf(TransactionValidationError);
+        expect(err.message).toMatch(/registers the script credential .*; from protocol version 12 its staking script and redeemer are needed/);
+      });
+
+      it('takes the deposit forms when the parameters name no protocol version', async () => {
+        const result = await builder.buildUnsignedPlutusTransaction(request({ certificates: [
+          { type: 'registerStake', stakeAddress: keyStake }, { type: 'deregisterStake', stakeAddress: keyStake },
+        ] }), context());
+        expect(certs(Tx.fromCbor(result.unsignedTxCbor)).map((c: any) => c.certType))
+          .toEqual([CertificateType.RegistrationDeposit, CertificateType.UnRegistrationDeposit]);
       });
 
       it.each([
@@ -644,6 +709,22 @@ describe('BuildooorTxBuilder.buildUnsignedPlutusTransaction', () => {
       const consumed = result.inputs.reduce((sum, i) => sum + BigInt(i.lovelace), 0n);
       const produced = result.outputs.reduce((sum, o) => sum + BigInt(o.lovelace), 0n) + BigInt(result.feeLovelace);
       expect(consumed).toBe(produced);
+    });
+
+    it('pays for the signature of every stake key a certificate needs', async () => {
+      const stakeOf = (byte: string) => new StakeAddress({ network: 'testnet', credentials: new StakeKeyHash(byte.repeat(28)), type: 'stakeKey' }).toString();
+      const build = (...stakes: string[]) => builder.buildUnsignedPlutusTransaction(
+        request({ scriptInputs: [], certificates: stakes.map(stakeAddress => ({ type: 'registerStake' as const, stakeAddress })) }), keyOnly());
+      const one = await build(stakeOf('1b'));
+      const two = await build(stakeOf('1b'), stakeOf('2c'));
+
+      expect(two.inputs).toHaveLength(one.inputs.length);
+      // The second certificate is 39 bytes. The rest is the witness of its stake key, about 100 bytes.
+      const perByte = BigInt(PARAMS.minFeeA);
+      expect(BigInt(two.feeLovelace) - BigInt(one.feeLovelace)).toBeGreaterThanOrEqual(perByte * (39n + 90n));
+      // payment key and stake key sign: the fee covers the signed size of the transaction
+      const signedSize = BigInt(one.unsignedTxCbor.length / 2 + 2 * 102 + 4);
+      expect(BigInt(one.feeLovelace)).toBeGreaterThanOrEqual(perByte * signedSize + BigInt(PARAMS.minFeeB));
     });
 
     it('leaves collateral out when no script runs', async () => {

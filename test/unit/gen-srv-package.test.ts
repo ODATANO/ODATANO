@@ -18,10 +18,11 @@ const cdsrc = { requires: { '[production]': { db: { kind: 'hana' }, auth: 'xsuaa
 describe('srvPackage', () => {
   it('pins the application packages to the lockfile and carries the root overrides, but no root scripts', () => {
     const pkg = srvPackage(root, lock, cdsrc);
-    expect(pkg.dependencies).toEqual({ bech32: '^2.0.0', '@sap/cds': '1.0.0', '@cap-js/hana': '1.0.1', '@sap/xssec': '1.0.2' });
+    expect(pkg.dependencies).toEqual({ bech32: '^2.0.0', '@sap/cds': '1.0.0', '@cap-js/hana': '1.0.1', '@sap/xssec': '1.0.2', 'patch-package': '1.0.3' });
     expect(pkg.overrides).toEqual({ ws: '7.5.11' });
     expect(pkg.cds.requires).toEqual({ db: { kind: 'hana' }, auth: 'xsuaa' });
-    expect(pkg.scripts).toEqual({ start: 'cds-serve' });
+    // the one script beside the start applies the library patches of patches/ after an install
+    expect(pkg.scripts).toEqual({ start: 'cds-serve', postinstall: 'patch-package' });
   });
 
   it('carries the optional HSM binding and closed Node.js lines the CF buildpack accepts without a warning', () => {

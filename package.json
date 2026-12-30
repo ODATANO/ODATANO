@@ -1,6 +1,6 @@
 {
   "name": "@odatano/core",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "SAP CAP plugin for Cardano blockchain OData V4 integration",
   "imports": {
     "#cds-models/*": "./@cds-models/*/index.js"
@@ -18,7 +18,8 @@
     "@cds-models/",
     "scripts/migrate-schema.mjs",
     "scripts/deploy-schema.mjs",
-    "scripts/migrate-slot-leader.mjs"
+    "scripts/migrate-slot-leader.mjs",
+    "patches/"
   ],
   "engines": {
     "node": ">=22.5"
@@ -30,7 +31,7 @@
     "@cardano-ogmios/client": "^7.0.0",
     "@harmoniclabs/buildooor": "0.3.0",
     "@harmoniclabs/cardano-costmodels-ts": "~1.7.0",
-    "@harmoniclabs/cardano-ledger-ts": "^0.6.1",
+    "@harmoniclabs/cardano-ledger-ts": "0.6.1",
     "@harmoniclabs/cbor": "^2.1.0",
     "@harmoniclabs/crypto": "^0.3.2",
     "@harmoniclabs/plutus-data": "^2.1.1",
@@ -73,6 +74,7 @@
     "dotenv": "^18.0.10",
     "eslint": "^10.16.0",
     "nock": "^15.0.7",
+    "patch-package": "^8.0.1",
     "semver": "^7.8.6",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.15",
@@ -99,7 +101,7 @@
     "build": "npm run cds:types && tsc",
     "build:plugin": "npm run cds:types && tsc -p tsconfig.build.json",
     "build:package": "npm run clean && npm run clean:models && npm run build:plugin",
-    "prepare": "npm run build:package",
+    "prepare": "patch-package && npm run build:package",
     "start": "cds-serve",
     "cds:watch": "cds watch",
     "cds:serve": "cds serve --with-mocks",

@@ -22,6 +22,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @description: 'Live crawler status summary (numeric fields as strings, CAP-10 aligned)'
     type CrawlerStatus {
         running           : Boolean;
+        // stopped | syncing | synced | error; syncing and synced only while a crawler runs
         syncStatus        : String;
         // chain-sync or pagination for the crawler in this process, null when another instance crawls.
         // Pagination is about 50x slower but still advances the cursor, so only this field shows it.
@@ -29,10 +30,10 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         lastSlot          : String;
         lastHeight        : String;
         tipHeight         : String;
-        syncProgress      : String;
+        syncProgress      : String;    // percent of tipHeight; null = no crawler runs, or it has not read the tip yet
         consecutiveErrors : Integer;
         lastIndexedAt     : Timestamp; // when the last block was committed
-        // true: the crawler holds its lease but committed no block for 10 minutes
+        // true: the crawl is not paused and committed no block for 10 minutes, with or without a crawler
         stalled           : Boolean;
         // since when chain-sync waits for a node that is behind the cursor; null when it is not
         nodeBehindSince   : Timestamp;

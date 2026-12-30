@@ -1,6 +1,6 @@
 # ODATANO Quick Start Guide
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 Two ways to run the OData V4 service: as a plugin in a CAP project, or from this repository.
 
@@ -11,8 +11,27 @@ Two ways to run the OData V4 service: as a plugin in a CAP project, or from this
 ### 1) Install
 
 ```bash
-npm install @odatano/core @cap-js/sqlite
+npm install @odatano/core @cap-js/sqlite patch-package
 ```
+
+Add to your project's `package.json`, then run `npm install` once more:
+
+```json
+{
+  "scripts": {
+    "postinstall": "patch-package --patch-dir node_modules/@odatano/core/patches"
+  }
+}
+```
+
+- The package ships two patches, for `@harmoniclabs/cardano-ledger-ts` 0.6.1 and `@harmoniclabs/buildooor` 0.3.0.
+  With them a transaction carries its redeemers as a map. From protocol version 12 a node refuses the list
+  form, so without the patches Plutus mints and script spends fail there.
+- Reads and transactions without a Plutus script work without the patches.
+- `patch-package` is a dependency, not a development dependency: `npm ci --omit=dev` runs the same script.
+- An install with `--ignore-scripts` needs the command as a step of its own:
+  `npx patch-package --patch-dir node_modules/@odatano/core/patches`.
+- While a library is unpatched, the service logs a warning at its start that names it.
 
 ### 2) Configure
 
@@ -168,8 +187,8 @@ and `Sign`, `carol` holds `Read`, `admin` holds all four roles.
 ## Local Ogmios + cardano-node (Docker)
 
 `docker-compose.yml` starts a Preview cardano-node, Ogmios and ODATANO. It needs Docker and a password for
-the ODATANO login: set `ODATANO_HTTP_PASSWORD` in `.env` or in the shell, the compose file refuses to
-start without it.
+the ODATANO login: set `ODATANO_HTTP_PASSWORD` in `.env` or in the shell. Docker Compose reads the whole
+file, so it refuses without the variable, also when only the node and Ogmios are started.
 
 ```bash
 docker compose up -d                      # cardano-node, Ogmios and ODATANO
@@ -348,7 +367,7 @@ The [Transaction Workflow Guide](guides/TRANSACTION_WORKFLOW.md) has the details
 ## Testing
 
 ```bash
-# All tests (144 files: 126 unit + 18 integration, vitest)
+# All tests (147 files: 129 unit + 18 integration, vitest)
 npm test
 
 # Coverage report

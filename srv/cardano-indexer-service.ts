@@ -2,7 +2,7 @@ import cds, { Request } from '@sap/cds';
 import { handleRequest } from './utils/backend-request-handler';
 import { rejectInvalid, rejectMissing, TransactionValidationError } from './utils/errors';
 import { getCrawler, isCrawlerRunning, isCrawlerRunningInCluster, startCrawler, stopCrawler } from './blockchain/crawler';
-import { isCrawlerLeaseActive, readCursor, type SyncCursor } from './blockchain/crawler/sync-state';
+import { isCrawlerLeaseActive, readCursor, type CrawlSyncStatusValue, type SyncCursor } from './blockchain/crawler/sync-state';
 import { importUtxoSet, rebuildUtxoSetAggregates, refreshUtxoSetReferenceScripts } from './blockchain/crawler/utxo-set-import';
 import { backfillCertificates, type CertificateBackfillProgress } from './blockchain/crawler/certificate-backfill';
 import { backfillTransactions, type TransactionBackfillProgress } from './blockchain/crawler/transaction-backfill';
@@ -114,13 +114,33 @@ function epochSnapshotSource(): SnapshotOrigin['source'] | null {
   }
 }
 
-/** No block committed for this long while the crawler holds its lease: it is stuck. */
+/** No block committed for this long while the crawl is meant to run: it is stuck or no crawler runs. */
 export const CRAWLER_STALL_MS = 10 * 60 * 1000;
 
-/** A crawler that holds the lease but has committed no block within CRAWLER_STALL_MS. */
+/** A crawl that is not paused and has committed no block within CRAWLER_STALL_MS, with or without a lease. */
 export function isCrawlerStalled(cursor: SyncCursor | null, now = Date.now()): boolean {
-  if (!cursor || !isCrawlerLeaseActive(cursor) || !cursor.lastIndexedAt) return false;
+  if (!cursor?.desiredRunning || !cursor.lastIndexedAt) return false;
   return now - Date.parse(cursor.lastIndexedAt) > CRAWLER_STALL_MS;
+}
+
+// The stored status belongs to the crawler that holds the lease. Without one nothing follows the
+// chain, so 'syncing' and 'synced' read as 'stopped'. 'error' stays: it says why the crawler halted.
+export function reportedSyncStatus(cursor: SyncCursor | null, running: boolean): CrawlSyncStatusValue {
+  const stored = cursor?.syncStatus ?? 'stopped';
+  return running || stored === 'error' ? stored : 'stopped';
+}
+
+// The stored tip is the one the last crawler saw. A running crawl has read the tip once it is
+// 'synced' or the tip lies ahead of its cursor. Until then the progress is unknown.
+export function reportedSyncProgress(cursor: SyncCursor | null, running: boolean): string | null {
+  const lastHeight = cursor?.lastHeight ?? 0;
+  const tipHeight = cursor?.tipHeight ?? 0;
+  if (!running || tipHeight <= 0) return null;
+  const synced = cursor?.syncStatus === 'synced';
+  if (!synced && tipHeight <= lastHeight) return null;
+  const percent = Math.min(100, (lastHeight / tipHeight) * 100);
+  // Rounding must not show 100.00 before the crawl is 'synced'.
+  return (synced ? percent : Math.min(percent, 99.99)).toFixed(2);
 }
 
 /** CardanoIndexerService handlers. They read the crawler cursor and start or stop the crawler. */
@@ -150,17 +170,17 @@ module.exports = (srv: cds.Service) => {
       ) as { epoch?: number; accountCount?: number | null } | undefined;
       const lastHeight = cursor?.lastHeight ?? 0;
       const tipHeight = cursor?.tipHeight ?? 0;
-      const progress = tipHeight > 0 ? Math.min(100, (lastHeight / tipHeight) * 100) : 0;
+      const running = isCrawlerLeaseActive(cursor);
 
       return {
-        running: isCrawlerLeaseActive(cursor),
-        syncStatus: cursor?.syncStatus ?? 'stopped',
+        running,
+        syncStatus: reportedSyncStatus(cursor, running),
         // Process-local: a standby without the lease or a stopped crawler reports null.
         source: getCrawler()?.getActiveSource() ?? null,
         lastSlot: String(cursor?.lastSlot ?? 0),
         lastHeight: String(lastHeight),
         tipHeight: String(tipHeight),
-        syncProgress: progress.toFixed(2),
+        syncProgress: reportedSyncProgress(cursor, running),
         consecutiveErrors: cursor?.consecutiveErrors ?? 0,
         lastIndexedAt: cursor?.lastIndexedAt ?? null,
         stalled: isCrawlerStalled(cursor),

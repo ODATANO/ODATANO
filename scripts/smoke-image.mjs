@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `node scripts/smoke-image.mjs <image>`: starts the image, probes it and leaves nothing behind.
 // Passes when it answers, asks for credentials, refuses every development user, reaches its database on one
-// SQLite connection, keeps the code of a 5xx, holds no development tool and comes back after a restart.
+// SQLite connection, keeps the code of a 5xx, holds no development tool, runs the patched libraries and restarts.
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -71,6 +71,12 @@ walk('/app/node_modules');
 console.log(found.join('\\n'));
 `;
 
+// Prints the library that handles redeemers as a list only, nothing when both carry their patch.
+const UNPATCHED_LIBRARY = `
+const { libraryWithoutRedeemerMap } = require('/app/srv/blockchain/transaction-building/redeemer-encoding.js');
+console.log(libraryWithoutRedeemerMap() ?? '');
+`;
+
 const started = [];
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const ok = (msg) => console.log(`ok   ${msg}`);
@@ -126,6 +132,11 @@ function holdsNoDevelopmentTools(name) {
   if (found) fail(`the image holds development tools: ${found.split('\n').join(', ')}`);
 }
 
+function runsPatchedLibraries(name) {
+  const unpatched = docker('exec', name, 'node', '-e', UNPATCHED_LIBRARY);
+  if (unpatched) fail(`the image runs ${unpatched} without its patch from patches/`);
+}
+
 // In production CAP replaces the body of a 5xx that does not opt out. The image has no HSM,
 // so an HSM action answers 503 without any network call.
 async function keepsErrorCodes(url, label) {
@@ -159,6 +170,8 @@ try {
   ok('SQLite runs on one connection: a second transaction waits for the first');
   holdsNoDevelopmentTools(main.name);
   ok(`no development tool in the image: ${DEVELOPMENT_PACKAGES.join(', ')}`);
+  runsPatchedLibraries(main.name);
+  ok('the libraries carry their patches: a new witness set writes its redeemers as a map');
   docker('restart', main.name);
   await probe(main.url(), 'restart on the same volume');
 

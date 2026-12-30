@@ -164,9 +164,30 @@ describe('CardanoIndexerService.getStatus', () => {
     readCursorMock.mockResolvedValue({ ...base, lastIndexedAt: new Date(Date.now() - 60_000).toISOString() });
     expect(await handlers.getStatus({})).toMatchObject({ stalled: false });
 
-    // paused: no lease, nothing to report
-    readCursorMock.mockResolvedValue({ ...base, leaseUntil: '2000-01-01T00:00:00.000Z', lastIndexedAt: '2000-01-01T00:00:00.000Z' });
+    // paused: meant to stand still, nothing to report
+    readCursorMock.mockResolvedValue({ ...base, desiredRunning: false, leaseUntil: '2000-01-01T00:00:00.000Z', lastIndexedAt: '2000-01-01T00:00:00.000Z' });
     expect(await handlers.getStatus({})).toMatchObject({ running: false, stalled: false });
+  });
+
+  it('reports a crawl whose process died as stopped and stalled, not as synced at 100 percent', async () => {
+    // The row of a crawler that was killed at the tip: 'synced', tip = cursor, lease expired, not paused.
+    readCursorMock.mockResolvedValue({
+      lastSlot: 1, lastHeight: 5589408, tipHeight: 5589408, syncStatus: 'synced', consecutiveErrors: 0,
+      desiredRunning: true, leaseOwner: 'dead', leaseUntil: new Date(Date.now() - 6 * 3_600_000).toISOString(),
+      lastIndexedAt: new Date(Date.now() - 6 * 3_600_000).toISOString(),
+    });
+    const handlers = boot();
+
+    expect(await handlers.getStatus({})).toMatchObject({
+      running: false, syncStatus: 'stopped', syncProgress: null, stalled: true, lastHeight: '5589408', tipHeight: '5589408',
+    });
+  });
+
+  it('keeps the error status of a crawler that halted, so the reason stays visible without a lease', async () => {
+    readCursorMock.mockResolvedValue({ lastSlot: 1, lastHeight: 1, tipHeight: 2, syncStatus: 'error', consecutiveErrors: 10, desiredRunning: true });
+    const handlers = boot();
+
+    expect(await handlers.getStatus({})).toMatchObject({ running: false, syncStatus: 'error', syncProgress: null });
   });
 
   it('reports the newest epoch snapshot and the source the next one would use', async () => {
@@ -187,7 +208,7 @@ describe('CardanoIndexerService.getStatus', () => {
     });
   });
 
-  it('reports zero progress and stopped defaults when no cursor exists yet', async () => {
+  it('reports stopped defaults and no progress when no cursor exists yet', async () => {
     readCursorMock.mockResolvedValue(null);
     crawlerMock.isCrawlerRunning.mockReturnValue(false);
     const handlers = boot();
@@ -195,7 +216,7 @@ describe('CardanoIndexerService.getStatus', () => {
     const status = await handlers.getStatus({});
 
     expect(status).toMatchObject({
-      running: false, syncStatus: 'stopped', lastSlot: '0', lastHeight: '0', tipHeight: '0', syncProgress: '0.00',
+      running: false, syncStatus: 'stopped', lastSlot: '0', lastHeight: '0', tipHeight: '0', syncProgress: null, stalled: false,
     });
   });
 
@@ -209,8 +230,33 @@ describe('CardanoIndexerService.getStatus', () => {
     expect(status).toMatchObject({ source: 'pagination' });
   });
 
+  it('reports no progress while a started crawler has not read the tip', async () => {
+    const lease = { desiredRunning: true, leaseOwner: 'leader', leaseUntil: '2999-01-01T00:00:00.000Z', consecutiveErrors: 0 };
+    const handlers = boot();
+    const progressOf = async (cursor: Record<string, unknown>) => {
+      readCursorMock.mockResolvedValue({ lastSlot: 1, ...lease, ...cursor });
+      return (await handlers.getStatus({}) as { syncProgress: string | null }).syncProgress;
+    };
+
+    // restart at the tip: the stored tip is the one the crawler before saw
+    expect(await progressOf({ lastHeight: 5012433, tipHeight: 5012433, syncStatus: 'syncing' })).toBeNull();
+    // the handshake found the cursor at the tip
+    expect(await progressOf({ lastHeight: 5012433, tipHeight: 5012436, syncStatus: 'synced' })).toBe('100.00');
+    // catching up: the tip lies ahead
+    expect(await progressOf({ lastHeight: 2506218, tipHeight: 5012436, syncStatus: 'syncing' })).toBe('50.00');
+    // 248 blocks behind: 99.995 percent must not read as 100.00
+    expect(await progressOf({ lastHeight: 5012188, tipHeight: 5012436, syncStatus: 'syncing' })).toBe('99.99');
+    // a new crawl without a stored tip
+    expect(await progressOf({ lastHeight: 0, tipHeight: null, syncStatus: 'syncing' })).toBeNull();
+    // halted on an error at its last stored tip
+    expect(await progressOf({ lastHeight: 7, tipHeight: 7, syncStatus: 'error' })).toBeNull();
+  });
+
   it('caps progress at 100 when the cursor is ahead of the stale tip', async () => {
-    readCursorMock.mockResolvedValue({ lastSlot: 1, lastHeight: 250, tipHeight: 200, syncStatus: 'synced', consecutiveErrors: 0 });
+    readCursorMock.mockResolvedValue({
+      lastSlot: 1, lastHeight: 250, tipHeight: 200, syncStatus: 'synced', consecutiveErrors: 0,
+      desiredRunning: true, leaseOwner: 'leader', leaseUntil: '2999-01-01T00:00:00.000Z',
+    });
     const handlers = boot();
     const status = await handlers.getStatus({}) as { syncProgress: string };
     expect(status.syncProgress).toBe('100.00');

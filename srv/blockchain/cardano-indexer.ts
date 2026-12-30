@@ -917,7 +917,10 @@ export class CardanoIndexer {
     try {
       transactions = await this.fetchAddressTransactions(tx, addr, 10);
     } catch (err) {
-      logger.error(`indexAddressTransactions failed for address ${addr}: ${(err as Error).message}`);
+      const text = `indexAddressTransactions failed for address ${addr}: ${(err as Error).message}`;
+      // No configured backend lists address transactions: that is the setup, not a failed read.
+      if (this.client.supports('getAddressTransactions')) logger.error(text);
+      else logger.debug(text);
     }
     return { address: addr, data, transactions };
   }

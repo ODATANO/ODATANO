@@ -5,6 +5,71 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.1] - Transactions at protocol version 12, start retried until a backend answers
+
+### Fixed
+
+- Plutus mints and script spends were refused on a network at protocol version 12: a built transaction carried
+  its redeemers as a list, the form a node no longer accepts there. Two patches, for
+  `@harmoniclabs/cardano-ledger-ts` 0.6.1 and `@harmoniclabs/buildooor` 0.3.0, make a new witness set write its
+  redeemers as a map and the script data hash cover it. A decoded witness set keeps the form it arrived in.
+  The image and the BTP module apply the patches; a project that uses the package applies them itself, see
+  Upgrade.
+- Stake certificates of `BuildPlutusTransaction` (`certificatesJson`) were refused on a network at protocol
+  version 12, whose ledger has no registration and no deregistration without a deposit. From protocol version
+  12 the builder writes both with the deposit, which defaults to the stake deposit of the protocol parameters.
+  Before protocol version 12 the certificates are built as before.
+- A start at which no backend answered left the service uninitialized until a restart: every request answered
+  503, and the crawler and the wallet worker never started, also after the backends were back. The start is
+  now repeated in the background, 5 seconds after the first failure, then with a doubled wait up to one minute,
+  without an end. Once a backend answers, crawler and wallet worker start as at a normal start. Standalone and
+  plugin mode behave the same. A configuration error is not retried.
+- `getStatus()` reported the cursor row of a crawler whose process had died as `running: false` next to
+  `syncStatus: synced`, `syncProgress: 100.00` and `stalled: false`. Without a crawler that holds the lease,
+  `syncStatus` now reads `stopped`, or `error` when the crawler halted on one, and `syncProgress` is `null`.
+  A crawler that just started reported `syncing` next to `100.00`, computed from the tip of the crawler
+  before it; `syncProgress` is `null` there until the crawler has read the tip, and reads at most `99.99`
+  before the crawl is `synced` (near the tip the rounding showed `100.00` a few hundred blocks early).
+  `stalled` is `true` whenever the crawl is not paused and stored no block for 10 minutes, with or without a
+  crawler. `SyncState` shows the stored row as before.
+
+### Added
+
+- The package ships the folder `patches`. At its start the service builds a witness set with one redeemer and
+  logs a warning when an installed library handles redeemers as a list only. The warning names the library
+  and the command that applies the patches.
+
+### Changed
+
+- `@harmoniclabs/cardano-ledger-ts` is pinned to `0.6.1`, the version its patch is made for.
+- When the protocol parameters name no protocol version, stake certificates are built with the deposit.
+- `$metadata` of the transaction service: the description of `certificatesJson`.
+- Without a backend that lists address transactions (Ogmios alone), an address read no longer writes an error line "indexAddressTransactions failed" per call; the line is at debug level there.
+- `minimatch` 11.0.31 in the lockfile (transitive via the linter; closes a moderate advisory).
+- The BTP module depends on `patch-package` and applies the patches in its `postinstall`.
+- The log line of a request that arrives before the start succeeded names the cause and says whether the start
+  is retried.
+- A failed start closes the backend connections it opened.
+
+### Upgrade
+
+- A project that uses the package as a plugin adds `patch-package` to its dependencies and
+  `"postinstall": "patch-package --patch-dir node_modules/@odatano/core/patches"` to its scripts. Without it,
+  Plutus mints and script spends are refused from protocol version 12 on; reads and transactions without a
+  Plutus script work.
+- From protocol version 12 a `registerStake` certificate of a key credential needs the signature of its stake
+  key. For a script credential it needs `stakingScript` or `referenceScript` and a redeemer; without them the
+  build answers 400.
+- A client that reads `getStatus().syncProgress` gets `null` while no crawler runs, and for the first
+  seconds of a crawler that has not read the tip yet.
+- A monitor of `getStatus().stalled` on an instance whose crawler was switched off by configuration sees `true`.
+  `pauseCrawler` records that the crawl is meant to stand still.
+
+### Internal
+
+- The Koios tests (`test/integration/core.koios.test.ts`) are skipped as a whole while Koios does not serve a
+  plain `tx_info` request.
+
 ## [v2.1.0] - Dijkstra era
 
 Support for the Dijkstra era (protocol version 12). The schema gets a column and a table, both additive.

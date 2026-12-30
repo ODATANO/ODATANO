@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -61,6 +61,8 @@ are named with theirs.
 
 - The crawler starts with the server and resumes at its cursor after a restart. The start block is used
   only while the database holds no cursor.
+- When no backend answers at the start of the server, the crawler starts as soon as one does. No restart
+  is needed.
 - A crawler that starts sets `syncStatus` to `syncing`. On chain-sync it turns `synced` as soon as the
   stream is open and the cursor is at most `confirmationDepth` blocks behind the node's tip. Otherwise it
   turns `synced` once a stored block is that close to the tip. A status of `error` stays until a block is
@@ -102,13 +104,13 @@ POST /odata/v4/cardano-indexer/resumeCrawler    # Admin
 | Field | Meaning |
 |---|---|
 | `running` | A crawler holds the lease, in this process or another instance |
-| `syncStatus` | `stopped`, `syncing`, `synced` or `error` |
+| `syncStatus` | `stopped`, `syncing`, `synced` or `error`. `syncing` and `synced` are reported only while a crawler runs; without one the status reads `stopped`, or `error` when the crawler halted on one |
 | `source` | `chain-sync` or `pagination` for the crawler of this process, `null` when it does not crawl |
 | `lastSlot`, `lastHeight` | The cursor: the last block stored |
-| `tipHeight`, `syncProgress` | The chain tip the crawler last saw, and the cursor height as a percentage of it |
+| `tipHeight`, `syncProgress` | The chain tip the crawler last saw, and the cursor height as a percentage of it. `syncProgress` is `null` while no crawler runs, because the tip is then as old as `lastIndexedAt`. It is also `null` for the first seconds of a crawler that has not read the tip yet, and reads `100.00` only next to `syncStatus: synced` |
 | `consecutiveErrors` | Failed rounds in a row. The crawler halts at 10 |
 | `lastIndexedAt` | When the last block was stored |
-| `stalled` | `true` when the crawler holds the lease and has stored no block for 10 minutes |
+| `stalled` | `true` when the crawl is not paused and no block was stored for 10 minutes. That covers a crawler that holds the lease and stands still, and a crawl no process runs any more. `pauseCrawler` clears it |
 | `nodeBehindSince` | Since when chain-sync waits for a node behind the cursor, else `null` |
 | `utxoSet` | `enabled`, `status`, `anchorSlot`, `anchorHash`, `importedAt`, `error` |
 | `epochSnapshots` | `enabled`, `source`, `lastEpoch`, `lastSource`, `lastSlot`, `accounts`, `lastAccountEpoch`, `lastAccountCount` |

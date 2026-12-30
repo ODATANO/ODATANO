@@ -100,7 +100,7 @@ describe('error answers in production', () => {
     });
 
     it('keeps its code, and answers with the text ODATANO built', () => {
-      const err = new ProviderUnavailableError('Application not initialized. Bootstrap failed: connect ECONNREFUSED 10.0.0.9:5432', 'odatano-bootstrap')
+      const err = new ProviderUnavailableError('Application not initialized, the start failed: connect ECONNREFUSED 10.0.0.9:5432. The start is retried in the background.', 'odatano-bootstrap')
         .answeredAs('The service is not initialized');
       expect(bodyOf(throughHook(err))).toEqual({ code: ERROR_CODES.PROVIDER_UNAVAILABLE, message: 'The service is not initialized' });
     });

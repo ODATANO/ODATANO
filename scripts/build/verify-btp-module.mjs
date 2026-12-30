@@ -22,6 +22,8 @@ try {
   execSync(`npx cds build --production --for nodejs --src srv --dest "${srvDir}" --opts contentPackageLockJson=false,contentCdsrcJson=false`, quiet);
   finishSrvModule(srvDir);
   execSync('npm ci --omit=dev --ignore-scripts --no-audit --no-fund', { ...quiet, cwd: srvDir });
+  // mta.yaml installs with scripts. Here only the module's own postinstall runs, which applies patches/.
+  execSync('npm run postinstall', { ...quiet, cwd: srvDir });
   execSync(`node scripts/build/check-srv-module.js "${srvDir}" ${capMajor}`, { stdio: 'inherit' });
   try {
     execSync('npm audit --omit=dev --audit-level=high', { cwd: srvDir, stdio: 'inherit' });

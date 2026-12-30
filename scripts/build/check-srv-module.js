@@ -1,6 +1,6 @@
 // `node scripts/build/check-srv-module.js <gen/srv> <cap major>`, after `npm ci --omit=dev` there.
-// Passes when the BTP module's production profile has its own database and login, and every service
-// implementation and the server module load as JavaScript from its own node_modules.
+// Passes when the module's production profile has its own database and login, its service implementations
+// and the server load as JavaScript from its own node_modules, and its libraries carry the patches.
 const fs = require('fs');
 const path = require('path');
 
@@ -31,11 +31,13 @@ for (const [name, def] of impls) {
   if (typeof (impl.default ?? impl) !== 'function') fail(`${name}: ${def['@impl']}.js exports no service implementation`);
 }
 try { require(path.join(dir, 'srv', 'server.js')); } catch (err) { fail(`srv/server.js does not load: ${err.message}`); }
+const unpatched = require(path.join(dir, 'srv', 'blockchain', 'transaction-building', 'redeemer-encoding.js')).libraryWithoutRedeemerMap();
+if (unpatched) fail(`${unpatched} is installed without its patch: the module's postinstall did not apply patches/`);
 const ts = (function walk(d) {
   return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === 'node_modules' ? []
     : e.isDirectory() ? walk(path.join(d, e.name)) : (e.name.endsWith('.ts') && !e.name.endsWith('.d.ts') ? [e.name] : []));
 })(path.join(dir, 'srv'));
 if (ts.length) fail(`the module still carries ${ts.length} TypeScript sources`);
 
-console.log(`ok   the BTP module runs @sap/cds ${cds.version} on hana with xsuaa; ${impls.length} service implementations and srv/server.js load as JavaScript`);
+console.log(`ok   the BTP module runs @sap/cds ${cds.version} on hana with xsuaa; ${impls.length} service implementations and srv/server.js load as JavaScript; redeemers are written as a map`);
 process.exit(0);

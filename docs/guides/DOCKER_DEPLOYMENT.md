@@ -1,6 +1,6 @@
 # Docker Deployment
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 ## What the stack contains
 
@@ -55,6 +55,9 @@ To run the node and Ogmios alone and point a local ODATANO at them:
 docker compose up -d cardano-node ogmios
 # then in your local .env: OGMIOS_URL=ws://localhost:1337
 ```
+
+Docker Compose reads the whole file, so this command needs `ODATANO_HTTP_PASSWORD` too, although the
+`odatano` service does not start.
 
 ### Pre-built image
 
@@ -212,6 +215,10 @@ curl -u "odatano:$ODATANO_HTTP_PASSWORD" http://localhost:4004/odata/v4/cardano-
 
 The last two are OData functions: HTTP GET with `()`, and POST answers 405. They need the login; the
 probes above them do not.
+
+After a host restart the node can take long to reopen its database, and Ogmios answers nothing until then.
+The `odatano` container stays up, answers `not_ready`, and starts crawler and worker by itself once a
+backend answers.
 
 ## Configuration
 

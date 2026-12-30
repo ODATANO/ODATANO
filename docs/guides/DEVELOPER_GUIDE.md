@@ -1,6 +1,6 @@
 # ODATANO Developer Guide
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 How the code is laid out, how the plugin starts, and which patterns a change has to follow. What the
 services do for a client is in the [User Guide](USER_GUIDE.md).
@@ -251,12 +251,14 @@ CAP loads every package that has a `cds-plugin.js` at its root.
 2. src/plugin.ts registers the kind 'odatano-core' with the schema and the seven service models.
 3. On 'loaded' it rewrites the relative @impl paths to package paths, so Node resolves them
    from the consumer project.
-4. On 'served' it calls initialize() from src/index.ts, which builds the app context and
+4. On 'served' it calls startService() from srv/server.ts, which builds the app context and
    starts the crawler and the wallet worker when configured.
 5. On 'shutdown' it calls shutdown().
 ```
 
-A failed start is logged and never thrown: the plugin must not stop the host application.
+A failed start is logged and never thrown: the plugin must not stop the host application. When no backend
+answers, `startService()` tries again in the background until one does: 5 seconds after the first failure,
+then with a doubled wait up to one minute. A configuration error is not retried.
 
 `PLUGIN_MODEL` and `IMPL_PATHS` in `src/plugin.ts` name every service file. A service missing there
 answers 404 in a consumer project. `test/unit/plugin.test.ts` checks both lists against `srv/*-service.cds`.
@@ -270,7 +272,8 @@ answers 404 in a consumer project. `test/unit/plugin.test.ts` checks both lists 
 ├── srv/                 # *.cds models, compiled *.js, blockchain/, utils/, cbor/
 ├── db/                  # schema.cds and its types
 ├── @cds-models/         # generated model types
-└── scripts/             # migrate-schema.mjs, deploy-schema.mjs, migrate-slot-leader.mjs
+├── scripts/             # migrate-schema.mjs, deploy-schema.mjs, migrate-slot-leader.mjs
+└── patches/             # patch-package files for two libraries, see Library patches
 ```
 
 `tsconfig.build.json` sets `outDir: "."`. The compiled `.js` files then sit next to the `.cds` files, where
@@ -284,6 +287,36 @@ npm pack --dry-run       # check the contents
 `prepublishOnly` (`scripts/publish-guard.mjs`) refuses to publish a tree that is not committed and tagged,
 and a commit whose "Release" workflow run is not green. It needs `gh`, logged in.
 
+### Library patches
+
+`patches/` holds two patch-package files, for the compiled files of `@harmoniclabs/cardano-ledger-ts` 0.6.1
+and `@harmoniclabs/buildooor` 0.3.0. Both versions are pinned exactly in `package.json`.
+
+- The ledger patch makes a witness set that is built from scratch write its redeemers as a map. A decoded
+  witness set keeps the form it arrived in, so adding a signature never changes a foreign transaction.
+- The builder patch makes the script data hash cover a redeemer map.
+- From protocol version 12 a node refuses redeemers written as a list. Both patches are needed: with the
+  ledger patch alone the script data hash is missing.
+
+The patches are applied in four places:
+
+| Where | How |
+|---|---|
+| This repository | `prepare` runs `patch-package` before the build, so `npm ci` and `npm install` apply them |
+| Docker image | The Dockerfile installs with `--ignore-scripts` and runs `npx patch-package` itself. After the last install a build step fails when a library lost its patch |
+| BTP module | `gen-srv-package.js` adds `patch-package`, a `postinstall` and the `patches` folder to `gen/srv` |
+| A project that uses the package | Its own `postinstall`: `patch-package --patch-dir node_modules/@odatano/core/patches` |
+
+The package has no install script of its own: it does not change other packages in a host project.
+`redeemer-encoding.ts` (`srv/blockchain/transaction-building/`) builds a witness set with one redeemer and
+names the library that handles a list only. The start logs that as a warning. The image build, the image
+smoke, the BTP module check and the consumer smoke call the same function.
+`test/unit/redeemer-encoding.test.ts` fails on an unpatched install.
+
+Once both libraries are released with the change: raise the two versions, delete `patches/`, the entry in
+`files`, `patch-package` and its call in `prepare`, the Dockerfile step, the `postinstall` of the BTP module
+and the patch steps of `scripts/smoke-consumer.mjs`. The check at the start can stay.
+
 ### Release gates
 
 `npm run release:check` runs them in this order and stops at the first failure. Each gate cleans up its
@@ -294,10 +327,10 @@ temp folder and image, also when it fails.
 | 1 | The version is the same in `package.json`, both places of `package-lock.json` and `mta.yaml`. On a tag in CI the tag names it too |
 | 1b | The CHANGELOG has a `## [vX]` heading for the version, and no tag `vX` points at another commit |
 | 2 | No stale `**Version:**` header in the docs. During a release candidate line the headers carry `vX.Y.Z-rc.x`; the final version accepts only `vX.Y.Z` |
-| 3 | typecheck, lint, `npm audit` of the production dependencies, the audits of the whole development tree, `app/router` and `app/wallet`, `npm pack --dry-run`, and `scripts/smoke-consumer.mjs` (the tarball in an empty CAP project, also under `NODE_ENV=production`) |
+| 3 | typecheck, lint, `npm audit` of the production dependencies, the audits of the whole development tree, `app/router` and `app/wallet`, `npm pack --dry-run`, and `scripts/smoke-consumer.mjs` (the tarball in an empty CAP project, also under `NODE_ENV=production`; the project's `postinstall` applies the shipped patches) |
 | 3b | `scripts/check-login-package.mjs`: the range, the lockfile and the installed copy of `@odatano/cap-auth` read `trustProxy` |
-| 4 | `scripts/build/verify-btp-module.mjs`: the BTP module built as `mta.yaml` does, installed, every service implementation loaded as JavaScript, and audited |
-| 5 | Where docker runs: the image is built and passes `scripts/smoke-image.mjs` (logins, the one SQLite writer, a restart, development users refused, no `@sap/cds-dk`, `tar` or `better-sqlite3` in the image) |
+| 4 | `scripts/build/verify-btp-module.mjs`: the BTP module built as `mta.yaml` does, installed, every service implementation loaded as JavaScript, the libraries patched, and audited |
+| 5 | Where docker runs: the image is built and passes `scripts/smoke-image.mjs` (logins, the one SQLite writer, a restart, development users refused, no `@sap/cds-dk`, `tar` or `better-sqlite3` in the image, the libraries patched) |
 
 `.github/workflows/release.yml` runs the same gates on a tag, checks that the tag names the version, and pushes the
 image it tested. Typecheck and lint are part of the Tests run. For the test suite it
@@ -344,14 +377,13 @@ into `process.env` on the first read of `cds.env`, so a test that clears variabl
 
 ### One start, two entry points
 
-Both `src/plugin.ts` and `srv/server.ts` listen to `served`. The plugin hook runs first and builds the app
-context. The hook in `server.ts` then returns:
+Both `src/plugin.ts` and `srv/server.ts` listen to `served`, and both call `startService()`. The plugin hook
+runs first; the call from `server.ts` is then a no-op:
 
 ```typescript
 cds.on('served', async () => {
-  if (appContext) return;            // the plugin built it
   if (autoInitSkipped()) return;     // SKIP_AUTO_INIT=true, used by tests
-  // standalone start
+  await startService();              // returns at once when the plugin hook already called it
 });
 ```
 
@@ -365,7 +397,7 @@ import type { CardanoClientConfig, Network, BackendName } from '@odatano/core';
 
 | Export | Description |
 |--------|-------------|
-| `initialize()` | Loads the configuration, builds the app context, starts crawler and worker when configured |
+| `initialize()` | Loads the configuration, builds the app context, starts crawler and worker when configured. One attempt: it rejects when no backend answers |
 | `shutdown()` | Stops worker and crawler, closes the backend connections |
 | `getStatus()` | `{ initialized, network, backends }` |
 | `getCardanoClient()`, `getCardanoIndexer()`, `getCardanoTxBuilder()` | The instances of the app context |

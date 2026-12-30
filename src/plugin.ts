@@ -85,9 +85,9 @@ cds.on('served', async () => {
   logger.debug('Plugin activation triggered');
 
   try {
-    const core = await import('./index.js');
-    await core.initialize();
-    logger.info('Plugin initialized successfully');
+    // Returns after the first attempt; a backend that is not up yet is retried in the background.
+    const server = await import('../srv/server.js');
+    await server.startService();
     initialized = true;
   } catch (err) {
     // Never throw: a plugin failure must not crash the host app.

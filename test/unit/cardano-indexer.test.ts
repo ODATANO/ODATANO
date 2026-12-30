@@ -7,6 +7,9 @@
 const mockRun = vi.fn().mockResolvedValue(undefined);
 const mockTx = { run: mockRun };
 
+// One logger for every module of this file, so a test can read what the indexer logged.
+const sharedLog = vi.hoisted(() => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+
 vi.mock('@sap/cds', () => {
   const mockEntries = vi.fn().mockReturnValue({});
   const mockFrom = vi.fn().mockReturnValue({
@@ -32,12 +35,7 @@ vi.mock('@sap/cds', () => {
   };
 
   const cdsMock = {
-    log: vi.fn(() => ({
-      info: vi.fn(),
-      debug: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-    })),
+    log: vi.fn(() => sharedLog),
     utils: {
       uuid: vi.fn(() => 'test-uuid-1234'),
     },
@@ -180,6 +178,7 @@ function createMockClient(overrides: Record<string, any> = {}) {
     getAddressUtxos: vi.fn(),
     getAssetInfo: vi.fn(),
     getAssetHistory: vi.fn(),
+    supports: vi.fn(() => true),
     ...overrides,
   } as any;
 }
@@ -273,6 +272,20 @@ describe('CardanoIndexer', () => {
       // Should complete without throwing
       expect(result).toBeDefined();
       expect(result.address).toBe('addr_test1qfail');
+      expect(sharedLog.error).toHaveBeenCalledWith('indexAddressTransactions failed for address addr_test1qfail: Backend timeout');
+    });
+
+    it('logs no error for the address transactions when no configured backend lists them', async () => {
+      mockClient.getAddress.mockResolvedValue({ address: 'addr_test1qlive', amount: [{ unit: 'lovelace', quantity: '5000000' }], utxos: [] });
+      mockClient.getAddressTransactionHashes.mockRejectedValue(new Error('no backend available (ogmios: does not support getAddressTransactions)'));
+      mockClient.supports.mockReturnValue(false);
+
+      const result = await indexer.indexAddress(mockTx as any, 'addr_test1qlive');
+
+      expect(result.address).toBe('addr_test1qlive');
+      expect(mockClient.supports).toHaveBeenCalledWith('getAddressTransactions');
+      expect(sharedLog.error).not.toHaveBeenCalled();
+      expect(sharedLog.debug).toHaveBeenCalledWith(expect.stringContaining('indexAddressTransactions failed for address addr_test1qlive'));
     });
 
     it('should supplement address assets from UTxOs', async () => {

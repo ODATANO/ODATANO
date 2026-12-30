@@ -631,20 +631,41 @@ export const bogusIndexPlaceholderRedeemer = {
   fields: [{ int: `__INPUT_IDX:${'cc'.repeat(32)}#0__` }],
 };
 
+// The answer of Koios to a plain request: HTTP status, and the SQL error code of a database error.
+async function koiosAnswer(path: string, body: unknown): Promise<{ status: number; sqlError: string | null }> {
+  const res = await fetch(`${process.env.KOIOS_API_URL}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (res.ok) return { status: res.status, sqlError: null };
+  const { code } = await res.json().catch(() => ({})) as { code?: unknown };
+  return { status: res.status, sqlError: typeof code === 'string' && /^42/.test(code) ? code : null };
+}
+
 let blockInfoError: Promise<string | null> | undefined;
 
 // The SQL error code Koios answers for a plain block_info request, or null when the request works.
 // With such an error every block read fails at the provider, whatever this code does.
 export function koiosBlockInfoError(): Promise<string | null> {
-  return blockInfoError ??= (async () => {
-    const res = await fetch(`${process.env.KOIOS_API_URL}/block_info`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ _block_hashes: [TEST_FIXTURES.validBlockHash] }),
-    });
-    if (res.ok) return null;
-    const { code } = await res.json().catch(() => ({})) as { code?: unknown };
-    return typeof code === 'string' && /^42/.test(code) ? code : null;
+  return blockInfoError ??= koiosAnswer('/block_info', { _block_hashes: [TEST_FIXTURES.validBlockHash] })
+    .then(answer => answer.sqlError);
+}
+
+let txInfoError: Promise<string | null> | undefined;
+
+// Why Koios does not serve a plain tx_info request: a database error or a 5xx status, three times
+// in a row. Null when the request works. Every transaction read fails at the provider then.
+export function koiosTxInfoError(): Promise<string | null> {
+  return txInfoError ??= (async () => {
+    let failure: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 2_000));
+      const { status, sqlError } = await koiosAnswer('/tx_info', { _tx_hashes: [TEST_FIXTURES.validTxHash] });
+      failure = sqlError ?? (status >= 500 ? `HTTP ${status}` : null);
+      if (!failure) return null;
+    }
+    return failure;
   })();
 }
 

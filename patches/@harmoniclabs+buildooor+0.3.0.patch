@@ -1,0 +1,14 @@
+diff --git a/node_modules/@harmoniclabs/buildooor/dist/TxBuilder/TxBuilder.js b/node_modules/@harmoniclabs/buildooor/dist/TxBuilder/TxBuilder.js
+index 52b4b1a..74a9528 100644
+--- a/node_modules/@harmoniclabs/buildooor/dist/TxBuilder/TxBuilder.js
++++ b/node_modules/@harmoniclabs/buildooor/dist/TxBuilder/TxBuilder.js
+@@ -1607,6 +1607,9 @@ function findWitnessKey(map, n) {
+         var k = _a.k;
+         return k instanceof cbor_1.CborUInt && Number(k.num) === n;
+     })) === null || _a === void 0 ? void 0 : _a.v;
++    // redeemers written as a map, the only form from protocol version 12
++    if (res instanceof cbor_1.CborMap)
++        return res.map.length === 0 ? undefined : res;
+     if (!(res instanceof cbor_1.CborArray))
+         return undefined;
+     if (res.array.length === 0)

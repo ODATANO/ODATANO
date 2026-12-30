@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `npm run smoke:consumer`: installs the packed tarball into an empty CAP project and serves it.
-// Passes when model, service implementations and schema load without the repository.
-// Needs the npm registry. Leaves nothing behind.
+// Passes when model, service implementations and schema load without the repository and the host's
+// postinstall applies the shipped library patches. Needs the npm registry. Leaves nothing behind.
 import { execSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { request } from './smoke-http.mjs';
 
-const { name, version } = JSON.parse(readFileSync('package.json', 'utf8'));
+const { name, version, devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const AUTH = { authorization: `Basic ${Buffer.from('alice:').toString('base64')}` };
 const SERVICES = ['cardano', 'cardano-transaction', 'cardano-sign', 'cardano-indexer', 'cardano-worker', 'cardano-backend', 'cardano-agent'];
 // One input, one output, no witness.
@@ -59,6 +59,15 @@ expectThat(!(cds.env.build?.tasks ?? []).length, 'no build tasks from the plugin
 expectThat(cds.env.typer?.ieee754compatible !== true, 'no typer setting from the plugin');
 `;
 
+// Runs in the consumer project. Prints the library that handles redeemers as a list only,
+// nothing when both carry their patch.
+const UNPATCHED_LIBRARY = `
+const { libraryWithoutRedeemerMap } = require('./node_modules/@odatano/core/srv/blockchain/transaction-building/redeemer-encoding.js');
+console.log(libraryWithoutRedeemerMap() ?? '');
+`;
+// The line a host project adds to its scripts, as the guides name it.
+const HOST_POSTINSTALL = 'patch-package --patch-dir node_modules/@odatano/core/patches';
+
 const fail = (msg) => {
   console.error(`FAIL ${msg}`);
   process.exitCode = 1;
@@ -98,7 +107,10 @@ try {
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({
     name: 'odatano-consumer-smoke',
     private: true,
-    dependencies: { '@sap/cds': '^10', '@cap-js/sqlite': '^3', '@odatano/core': `file:${tarball}` },
+    dependencies: {
+      '@sap/cds': '^10', '@cap-js/sqlite': '^3', '@odatano/core': `file:${tarball}`,
+      'patch-package': devDependencies['patch-package'],
+    },
     cds: {
       requires: {
         // a host maps its users to the service roles; mocked auth names them per user
@@ -110,6 +122,17 @@ try {
   }, null, 2));
   run('npm install --no-audit --no-fund', consumer);
   ok(`${tarball.split(/[\\/]/).pop()} installed into an empty CAP project`);
+
+  // The libraries come from the registry without the fix, so the check of the start must name one.
+  writeFileSync(join(consumer, 'unpatched-library.cjs'), UNPATCHED_LIBRARY);
+  const unpatchedLibrary = () => execSync('node unpatched-library.cjs', { cwd: consumer, encoding: 'utf8' }).trim();
+  if (!unpatchedLibrary()) fail('a fresh install passes the redeemer check, although the libraries are released without the fix');
+  const manifest = JSON.parse(readFileSync(join(consumer, 'package.json'), 'utf8'));
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({ ...manifest, scripts: { postinstall: HOST_POSTINSTALL } }, null, 2));
+  run('npm install --no-audit --no-fund', consumer);
+  const unpatched = unpatchedLibrary();
+  if (unpatched) fail(`${unpatched} is still unpatched after the host's postinstall`);
+  ok('the check names an unpatched library, and the host\'s postinstall applies the shipped patches');
 
   writeFileSync(join(consumer, 'transaction-contract.cjs'), TRANSACTION_CONTRACT);
   run('node transaction-contract.cjs', consumer);

@@ -45,6 +45,8 @@ cds serve
 curl -u alice: http://localhost:4004/odata/v4/cardano/NetworkInformation
 ```
 
+- **Library patches.** Plutus transactions on a network at protocol version 12 need the two patches the
+  package ships. A project applies them with one `postinstall` line: [Quick Start](docs/QUICK_START.md#1-install).
 - **Backend.** Koios needs no account. Ogmios with a local node and another ODATANO are the
   alternatives: [Backend Configuration](docs/guides/BACKEND_CONFIGURATION.md).
 - **Login.** `alice` is a development user of CAP and the password is not checked, so never expose a

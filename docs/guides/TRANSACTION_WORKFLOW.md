@@ -1,6 +1,6 @@
 # Transaction Workflow Guide
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 How to build, sign and submit a Cardano transaction through the ODATANO API.
 
@@ -219,6 +219,10 @@ inline datum on the output.
 
 `BuildPlutusSpendTransaction` spends a UTxO at a Plutus script address.
 
+A built transaction carries its redeemers as a map, the only form a node accepts from protocol version 12.
+A project that uses the package applies the two library patches for that:
+[Quick Start](../QUICK_START.md#1-install). The image and the BTP module carry them.
+
 - `inlineDatumJson` puts a datum on the continuing output, as a state machine needs it.
 - `lockOnScript` together with `scriptParamsJson` sends the output back to the script address.
 - `requiredSignersJson` fills `extra_signatories`.
@@ -252,10 +256,15 @@ example is a batcher that fills orders against a state UTxO.
 **Certificates (`certificatesJson`)**
 
 - They register or deregister a stake credential, in the same transaction as a withdrawal if needed.
-- A registration without a script is the legacy certificate. It needs no witness, also for a script
-  credential.
-- A registration with a script is the Conway deposit certificate. The script runs under the Certifying
-  purpose.
+- From protocol version 12 the ledger knows only the certificates that carry the deposit:
+  - A key credential needs the signature of its stake key, for a registration and a deregistration.
+  - A script credential needs its staking script and a redeemer. The script runs under the Certifying purpose.
+  - `deposit` is the amount paid at the registration. It defaults to the stake deposit of the protocol
+    parameters.
+- Before protocol version 12 a registration without a script is the legacy certificate, which needs no
+  witness, also for a script credential. A registration with a script, and a deregistration with `deposit`,
+  are the deposit certificates there too.
+- When the parameters name no protocol version, the builder takes the deposit certificates.
 - The builder balances the deposit.
 
 **Inputs of another party (`forceInputsJson`)**

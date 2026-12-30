@@ -10,10 +10,12 @@ WORKDIR /app
 
 # Copy package files first for better caching
 COPY package*.json ./
+COPY patches ./patches
 
 # --ignore-scripts is required. The prepare script runs tsc, which fails with TS5058
 # while only the manifests exist. The real build runs below, after the source is copied.
-RUN npm ci --ignore-scripts
+# patch-package is the other half of prepare: it applies the library patches of patches/.
+RUN npm ci --ignore-scripts && npx patch-package
 
 # Copy source code
 COPY . .
@@ -40,6 +42,9 @@ RUN ADAPTERS="$(node -p 'const p = require("./package-lock.json").packages; ["@c
  && node -e 'const fs = require("fs"); const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8")); for (const k of Object.keys(lock.packages)) if (/^node_modules\/(@sap\/cds-dk|better-sqlite3)(\/|$)/.test(k)) delete lock.packages[k]; fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2));' \
  && npm install --ignore-scripts --save-exact $ADAPTERS \
  && npm ls --all > /dev/null
+
+# The installs above must leave the patched libraries untouched: redeemers are still written as a map.
+RUN node -e 'const lib = require("./srv/blockchain/transaction-building/redeemer-encoding.js").libraryWithoutRedeemerMap(); if (lib) { console.error(lib + " lost its patch"); process.exit(1); }'
 
 # Add metadata labels
 LABEL org.opencontainers.image.version="${VERSION}" \

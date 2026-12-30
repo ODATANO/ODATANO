@@ -162,7 +162,11 @@ describe('reward-account registration (integration: live preview backends)', () 
       if (!ready) return ctx.skip();
       const { status, data } = await test.post('/odata/v4/cardano-transaction/BuildPlutusTransaction', {
         ...withdrawZero(UNREGISTERED_WITHDRAW_SCRIPT, TEST_FIXTURES.unitScript, TEST_FIXTURES.unregisteredWithdrawScriptParams),
-        certificatesJson: JSON.stringify([{ type: 'registerStake', stakeAddress: UNREGISTERED_WITHDRAW_SCRIPT }]),
+        // From protocol version 12 the registration runs the script as well.
+        certificatesJson: JSON.stringify([{
+          type: 'registerStake', stakeAddress: UNREGISTERED_WITHDRAW_SCRIPT, stakingScript: TEST_FIXTURES.unitScript,
+          scriptParamsJson: JSON.stringify(TEST_FIXTURES.unregisteredWithdrawScriptParams), redeemerJson: UNIT_REDEEMER,
+        }]),
       });
       expect(status, JSON.stringify(data)).to.equal(200);
       expect(data.unsignedTxCbor).to.match(/^84/);

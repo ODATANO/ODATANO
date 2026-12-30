@@ -1,6 +1,6 @@
 # Backend Configuration Guide
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 ## Architecture Overview
 
@@ -193,6 +193,18 @@ unless the row says otherwise.
 | Output datum repair, `backfillOutputDatums` | Koios or a remote ODATANO | Reads again, in batches, the transactions whose stored outputs hold a datum hash and no inline datum. Ogmios serves no transaction by hash; with Ogmios only, `backfillTransactions` fills the same fields from the node. |
 | Certificate backfill, `backfillCertificates` | Ogmios | Replays the crawled range over a second chain-sync stream and writes only `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits`. The pagination backends would need a request per block for the same range. |
 | Crawler certificates (`CRAWLER_CERTIFICATES`) | Ogmios chain-sync or Koios | Certificates and withdrawals are block content on both: chain-sync delivers them decoded, Koios returns them in the `/tx_info` call the crawl already makes. On a crawl whose source reports neither, the two tables stay empty and a warning is logged once. |
+
+### Start Without a Backend
+
+The service needs one backend that answers before it serves requests.
+
+- A backend that fails at the start stays configured. As long as another one answers, the service starts,
+  and the failed backend is tried again with the requests that need it.
+- When no backend answers, the service tries the start again on its own: 5 seconds after the first
+  failure, then with a doubled wait up to one minute, without an end. Until then requests answer 503 and
+  `getReadiness()` answers 503 with `context: false`.
+- Once a backend answers, the crawler and the wallet worker start as they do at a normal start.
+- A configuration error, for example an unknown name in `BACKENDS`, is not retried. The log names it.
 
 ### Fallback Behavior
 

@@ -26,6 +26,10 @@ const STAKING_SCRIPT = '46010100224981';
 const SCRIPT_PARAMS = [{ int: 0 }];
 
 const REDEEMER = { constructor: 0, fields: [] };
+// The script with its parameters and redeemer, for the certificate and for the withdrawal
+const SCRIPT_WITNESS = {
+  stakingScript: STAKING_SCRIPT, scriptParamsJson: JSON.stringify(SCRIPT_PARAMS), redeemerJson: JSON.stringify(REDEEMER),
+};
 const CONFIRMATION_TIMEOUT_MS = 10 * 60 * 1000;
 
 function scriptStakeAddress(scriptCborHex: string): string {
@@ -100,7 +104,8 @@ async function main() {
     const txHash = await buildSignSubmit('register', {
       senderAddress: SENDER_ADDRESS,
       outputsJson: JSON.stringify([{ address: SENDER_ADDRESS, lovelaceAmount: '2000000' }]),
-      certificatesJson: JSON.stringify([{ type: 'registerStake', stakeAddress }]),
+      // From protocol version 12 the registration of a script credential runs the script.
+      certificatesJson: JSON.stringify([{ type: 'registerStake', stakeAddress, ...SCRIPT_WITNESS }]),
     });
     await waitConfirmed(txHash);
     // the node lists only delegated credentials, so a provider must have indexed the certificate
@@ -115,13 +120,7 @@ async function main() {
   const txHash = await buildSignSubmit('withdraw-zero', {
     senderAddress: SENDER_ADDRESS,
     outputsJson: JSON.stringify([{ address: SENDER_ADDRESS, lovelaceAmount: '2000000' }]),
-    withdrawalsJson: JSON.stringify([{
-      rewardAddress: stakeAddress,
-      lovelace: '0',
-      stakingScript: STAKING_SCRIPT,
-      scriptParamsJson: JSON.stringify(SCRIPT_PARAMS),
-      redeemerJson: JSON.stringify(REDEEMER),
-    }]),
+    withdrawalsJson: JSON.stringify([{ rewardAddress: stakeAddress, lovelace: '0', ...SCRIPT_WITNESS }]),
   });
   await waitConfirmed(txHash);
   console.log('\nwithdraw-zero from the script confirmed');

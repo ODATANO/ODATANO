@@ -1,6 +1,6 @@
 # ODATANO Production Deployment Guide
 
-**Version:** v2.1.0
+**Version:** v2.1.1
 
 ---
 
@@ -162,10 +162,12 @@ BTP Cloud Foundry
 - The build runs `npm ci`, `cds-typer`, `tsc -p tsconfig.build.json`, `cds build --production` and
   `scripts/build/gen-srv-package.js`, in this order. `tsc` must come first: the module runs compiled
   JavaScript, and `gen-srv-package.js` refuses a build whose sources have no compiled twin.
-- `gen-srv-package.js` writes the module's `package.json` with `@sap/cds`, the HANA adapter and
-  `@sap/xssec` at the versions of the root `package-lock.json`, the root `overrides`, the optional
-  `pkcs11js` and Node.js `^22.12.0 || ^24.0.0 || ^26.0.0`. It writes a lockfile, and the module installs with
-  `npm ci --omit=dev`.
+- `gen-srv-package.js` writes the module's `package.json` with `@sap/cds`, the HANA adapter,
+  `@sap/xssec` and `patch-package` at the versions of the root `package-lock.json`, the root `overrides`,
+  the optional `pkcs11js` and Node.js `^22.12.0 || ^24.0.0 || ^26.0.0`. It writes a lockfile, and the module
+  installs with `npm ci --omit=dev`.
+- The module's `postinstall` runs `patch-package` on the `patches` folder that `gen-srv-package.js` copies
+  into `gen/srv`, so the libraries are patched after every install, also the one of the buildpack.
 - The build task (`.cdsrc.json`) is `nodejs`. It copies neither the root lockfile nor `.cdsrc.json` into
   `gen/srv`.
 - `odatano-srv` runs one instance with the properties `NETWORK: preview`, `BACKENDS: koios` and
@@ -341,8 +343,13 @@ at them, not at the service document of the read service: that one needs a login
 | `/odata/v4/cardano-indexer/getLiveness()` | GET | 200 `{ status: "alive", timestamp, uptime, version, network }` while the process runs. No backend and no database is asked |
 | `/odata/v4/cardano-indexer/getReadiness()` | GET | 200 `{ status: "ready", timestamp, context, database, hsm }`, or 503 with `status: "not_ready"` while the app context, the database or a configured HSM is missing. `hsm` is `null` without an HSM |
 
+An instance that starts before its node or its network is up answers `not_ready` with `context: false`. It
+keeps trying and turns `ready` on its own once a backend answers, so liveness is the probe for a restart
+and readiness the one for traffic.
+
 The state of crawler, worker and backends needs a login: `getStatus()`, `GetWorkerStatus()`,
-`GetNetworkInformation`.
+`GetNetworkInformation`. For a crawled instance, alert on `getStatus().stalled`: it is `true` when the
+crawl is not paused and stored no block for 10 minutes.
 
 ---
 

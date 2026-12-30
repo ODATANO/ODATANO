@@ -1,5 +1,6 @@
 import cds from '@sap/cds';
 import type { EventEmitter } from 'events';
+import fs from 'fs';
 import path from 'path';
 import packageJson from '../../package.json';
 import routerPackageJson from '../../app/router/package.json';
@@ -11,7 +12,7 @@ const cdsBus = cds as unknown as EventEmitter;
 
 /**
  * Plugin bootstrap contract: the `served` handler in src/plugin.ts must swallow (log only)
- * a failing initialize() so a host CAP app never crashes. Exercised by mocking src/index.
+ * a failing start so a host CAP app never crashes. Exercised by mocking srv/server.
  */
 
 describe('src/plugin.ts — bootstrap fault tolerance', () => {
@@ -31,9 +32,17 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
   });
 
   it('builds package artifacts during prepare without duplicate pack hooks', () => {
-    expect(packageJson.scripts.prepare).toBe('npm run build:package');
+    expect(packageJson.scripts.prepare).toBe('patch-package && npm run build:package');
     expect((packageJson.scripts as Record<string, string | undefined>).prepack).toBeUndefined();
-    expect(packageJson.dependencies['@harmoniclabs/cardano-ledger-ts']).toBe('^0.6.1');
+    // The library patches name exact versions. An install script of the package would run in every host project.
+    expect(packageJson.dependencies['@harmoniclabs/cardano-ledger-ts']).toBe('0.6.1');
+    expect(packageJson.dependencies['@harmoniclabs/buildooor']).toBe('0.3.0');
+    expect(fs.readdirSync(path.resolve(__dirname, '../../patches')).sort()).toEqual([
+      '@harmoniclabs+buildooor+0.3.0.patch', '@harmoniclabs+cardano-ledger-ts+0.6.1.patch',
+    ]);
+    expect(packageJson.files).toContain('patches/');
+    const scripts = packageJson.scripts as Record<string, string | undefined>;
+    expect([scripts.preinstall, scripts.install, scripts.postinstall]).toEqual([undefined, undefined, undefined]);
     expect(packageJson.overrides.esbuild).toBe('0.28.2');
     expect(packageJson.overrides.ws).toBe('7.5.14');
     expect(routerPackageJson.dependencies['@sap/approuter']).toBe('24.0.0');
@@ -74,17 +83,15 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
     for (const fn of originalLoadedListeners) cds.on('loaded', fn as never);
   });
 
-  it('does not throw when core.initialize() rejects', async () => {
-    // Mock the dynamic `import('./index')` target so initialize() throws.
-    vi.doMock('../../src/index', () => ({
-      initialize: vi.fn().mockRejectedValue(new Error('synthetic init failure')),
-      shutdown: vi.fn().mockResolvedValue(undefined),
-    }));
+  it('does not throw when the start rejects', async () => {
+    // Mock the dynamic `import('../srv/server')` target so the start throws.
+    const startService = vi.fn().mockRejectedValue(new Error('synthetic start failure'));
+    vi.doMock('../../srv/server', () => ({ startService }));
 
     // Loading plugin.ts registers its `served`/`shutdown`/`loaded` listeners.
     await import('../../src/plugin.js');
 
-    // Emitting 'served' should not reject — the plugin must swallow init errors.
+    // Emitting 'served' should not reject — the plugin must swallow start errors.
     let caught: unknown;
     try {
       await Promise.resolve(cdsBus.emit('served'));
@@ -92,6 +99,23 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
       caught = e;
     }
     expect(caught).toBeUndefined();
+    expect(startService).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts through the retrying start of the server module', async () => {
+    const startService = vi.fn().mockResolvedValue(undefined);
+    const shutdown = vi.fn().mockResolvedValue(undefined);
+    vi.doMock('../../srv/server', () => ({ startService }));
+    vi.doMock('../../src/index', () => ({ initialize: vi.fn(), shutdown }));
+    await import('../../src/plugin.js');
+
+    await Promise.resolve(cdsBus.emit('served'));
+    await Promise.resolve(cdsBus.emit('served'));
+    expect(startService).toHaveBeenCalledTimes(1);
+
+    // A start that is still retrying is ended by the shutdown as well.
+    cdsBus.emit('shutdown');
+    await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
   });
 
   it('registers every service model of the package, so a consumer project serves all of them', async () => {

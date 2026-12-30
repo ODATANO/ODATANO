@@ -25,8 +25,9 @@ function cfNodeRange(rootRange) {
   return CF_NODE_RANGE;
 }
 
-/** Packages the BTP module needs beside the plugin's runtime dependencies. */
-const APPLICATION_PACKAGES = ['@sap/cds', '@cap-js/hana', '@sap/xssec'];
+// Packages the BTP module needs beside the plugin's runtime dependencies.
+// patch-package applies patches/ after every install of the module.
+const APPLICATION_PACKAGES = ['@sap/cds', '@cap-js/hana', '@sap/xssec', 'patch-package'];
 
 /** Exact version of a package in the root lockfile. */
 function lockedVersion(lock, name) {
@@ -52,7 +53,7 @@ function srvPackage(root, lock, cdsrc) {
     overrides: root.overrides,
     cds: { ...root.cds, requires: { db: production.db, auth: production.auth } },
     engines: { ...root.engines, node: cfNodeRange(root.engines?.node) },
-    scripts: { start: 'cds-serve' },
+    scripts: { start: 'cds-serve', postinstall: 'patch-package' },
   };
 }
 
@@ -104,6 +105,8 @@ function finishSrvModule(genSrv) {
   const srcModels = path.join(projectRoot, '@cds-models');
   if (!fs.existsSync(srcModels)) throw new Error('@cds-models/ not found, run npm run cds:types first');
   fs.cpSync(srcModels, path.join(genSrv, '@cds-models'), { recursive: true });
+  // the library patches the module's postinstall applies
+  fs.cpSync(path.join(projectRoot, 'patches'), path.join(genSrv, 'patches'), { recursive: true });
   return { compiled, dependencies: Object.keys(pkg.dependencies).length };
 }
 

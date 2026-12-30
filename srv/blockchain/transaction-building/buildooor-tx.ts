@@ -141,6 +141,9 @@ function protocolParamsFingerprint(p: LedgerProtocolParameter): string {
   return JSON.stringify(p);
 }
 
+// The last protocol version whose ledger takes a stake certificate without a deposit.
+const LAST_MAJOR_WITH_LEGACY_STAKE_CERTS = 11;
+
 /** Ledger limit for one text or bytes metadatum, counted in bytes. */
 const METADATA_BYTE_LIMIT = 64;
 
@@ -179,6 +182,8 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
   private cardanoClient!: CardanoClient;
   private genesisInfos!: NonNullable<ConstructorParameters<typeof TxBuilder>[1]>;
   private paramsFingerprint: string | undefined;
+  // undefined: the parameters name no protocol version
+  private protocolMajor: number | undefined;
   /** Chain cost-model arrays kept verbatim for language-view hashing. */
   private rawCostModelArrays: RawCostModelArrays = {};
 
@@ -208,6 +213,12 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
   private _applyProtocolParameters(params: LedgerProtocolParameter, fingerprint: string): void {
     this.txBuilder = new TxBuilder(this._mapLedgerParametersToBuildooorParams(params), this.genesisInfos);
     this.paramsFingerprint = fingerprint;
+    this.protocolMajor = toUInt(params.protocolMajorVer) || undefined;
+  }
+
+  // The deposit forms are valid from Conway on, so an unknown protocol version takes them too.
+  private _legacyStakeCertificates(): boolean {
+    return this.protocolMajor !== undefined && this.protocolMajor <= LAST_MAJOR_WITH_LEGACY_STAKE_CERTS;
   }
 
   /** Build an unsigned transfer transaction (ADA-only or with native assets). */
@@ -613,6 +624,7 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
 
       // Certificates: the credential from the stake address; a script runs under the Certifying purpose
       const stakeDeposit = BigInt(String(this.txBuilder.protocolParamters.stakeAddressDeposit ?? defaultProtocolParameters.stakeAddressDeposit));
+      const legacyCerts = this._legacyStakeCertificates();
       const certEntries = (req.certificates ?? []).map((c, i) => {
         const at = `certificates[${i}]`;
         const stake = StakeAddress.fromString(c.stakeAddress);
@@ -627,15 +639,21 @@ export class BuildooorTxBuilder implements CardanoTxBuilder {
           if (!scripted && c.type === 'deregisterStake') {
             throw new TransactionValidationError(`${at} deregisters the script credential ${c.stakeAddress}; its staking script and redeemer are needed`);
           }
+          if (!scripted && !legacyCerts) {
+            throw new TransactionValidationError(
+              `${at} registers the script credential ${c.stakeAddress}; from protocol version ${LAST_MAJOR_WITH_LEGACY_STAKE_CERTS + 1} its staking script and redeemer are needed`
+            );
+          }
         } else if (scripted) {
           throw new TransactionValidationError(`${at} ${c.stakeAddress} is a key credential; it takes no staking script`);
         }
         const stakeCredential = stake.type === 'script' ? Credential.script(stake.credentials) : Credential.keyHash(stake.credentials);
         const deposit = c.deposit ? BigInt(c.deposit) : stakeDeposit;
-        // Without a script the witness-free legacy registration; the deposit forms need the witness
+        // The legacy registration needs no witness. The deposit forms need the key's signature or the script.
+        const withDeposit = !legacyCerts || (c.type === 'registerStake' ? scripted : Boolean(c.deposit));
         const cert = c.type === 'registerStake'
-          ? (scripted ? new CertRegistrationDeposit({ stakeCredential, deposit }) : new CertStakeRegistration({ stakeCredential }))
-          : (c.deposit ? new CertUnRegistrationDeposit({ stakeCredential, deposit }) : new CertStakeDeRegistration({ stakeCredential }));
+          ? (withDeposit ? new CertRegistrationDeposit({ stakeCredential, deposit }) : new CertStakeRegistration({ stakeCredential }))
+          : (withDeposit ? new CertUnRegistrationDeposit({ stakeCredential, deposit }) : new CertStakeDeRegistration({ stakeCredential }));
         return { c, cert, deposit, ...witness };
       });
 

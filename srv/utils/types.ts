@@ -546,13 +546,13 @@ export type WithdrawalInput = {
   redeemerCbor?: string;
 };
 
-// Stake certificate for BuildPlutusTransaction. Registration without a script uses the witness-free
-// legacy form, with a script the Conway deposit form. Deregistration needs the key's witness or the script.
+// Stake certificate for BuildPlutusTransaction. From protocol version 12 both types carry the deposit and need
+// the key's witness or the script. Before that, a registration without a script is the witness-free legacy form.
 export type CertificateInput = {
   type: 'registerStake' | 'deregisterStake';
   /** Bech32 stake address of the credential. */
   stakeAddress: string;
-  /** Explicit deposit (lovelace) for the Conway forms; defaults to the protocol's stake deposit. */
+  /** Deposit (lovelace) of the deposit forms; defaults to the protocol's stake deposit. */
   deposit?: string;
   stakingScript?: string;
   referenceScript?: { txHash: string; outputIndex: number };

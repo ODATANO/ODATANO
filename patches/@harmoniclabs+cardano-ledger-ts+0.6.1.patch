@@ -1,0 +1,64 @@
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/conway/tx/ConwayTxWitnessSet.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/conway/tx/ConwayTxWitnessSet.js
+index c07b56c..7babcdc 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/conway/tx/ConwayTxWitnessSet.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/conway/tx/ConwayTxWitnessSet.js
+@@ -196,7 +196,7 @@ var ConwayTxWitnessSet = /** @class */ (function () {
+                     k: new cbor_1.CborUInt(5),
+                     v: (_g = (_f = this.sourceFields) === null || _f === void 0 ? void 0 : _f[5]) !== null && _g !== void 0 ? _g : (this.redeemers.cborRef instanceof cbor_1.SubCborRef ?
+                         cbor_1.Cbor.parse(this.redeemers.cborRef.toBuffer()) :
+-                        new cbor_1.CborArray(this.redeemers.map(function (r) { return r.toCborObj(); })))
++                        new cbor_1.CborMap(this.redeemers.map(function (r) { return r.toCborMapEntry(); })))
+                 },
+             this.plutusV2Scripts === undefined ? undefined :
+                 {
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/dijkstra/tx/DijkstraTxWitnessSet.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/dijkstra/tx/DijkstraTxWitnessSet.js
+index 52f876a..4c7d481 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/dijkstra/tx/DijkstraTxWitnessSet.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/eras/dijkstra/tx/DijkstraTxWitnessSet.js
+@@ -197,7 +197,7 @@ var DijkstraTxWitnessSet = /** @class */ (function () {
+             this.redeemers === undefined ? undefined :
+                 {
+                     k: new cbor_1.CborUInt(5),
+-                    v: (0, witnessSetCbor_1.unchangedWitnessField)((_f = this.sourceFields) === null || _f === void 0 ? void 0 : _f[5], this.redeemers.map(function (r) { return r.toCborObj(); }))
++                    v: (0, witnessSetCbor_1.encodeRedeemers)((_f = this.sourceFields) === null || _f === void 0 ? void 0 : _f[5], this.redeemers)
+                 },
+             this.plutusV2Scripts === undefined ? undefined :
+                 {
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/TxWitnessSet.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/TxWitnessSet.js
+index 9df095c..bc12890 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/TxWitnessSet.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/tx/TxWitnessSet/TxWitnessSet.js
+@@ -182,7 +182,7 @@ var TxWitnessSet = /** @class */ (function () {
+             this.redeemers === undefined ? undefined :
+                 {
+                     k: new cbor_1.CborUInt(5),
+-                    v: (0, witnessSetCbor_1.unchangedWitnessField)((_f = this.sourceFields) === null || _f === void 0 ? void 0 : _f[5], this.redeemers.map(function (r) { return r.toCborObj(); }))
++                    v: (0, witnessSetCbor_1.encodeRedeemers)((_f = this.sourceFields) === null || _f === void 0 ? void 0 : _f[5], this.redeemers)
+                 },
+             this.plutusV2Scripts === undefined ? undefined :
+                 {
+diff --git a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/utils/witnessSetCbor.js b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/utils/witnessSetCbor.js
+index 94e2dce..3431239 100644
+--- a/node_modules/@harmoniclabs/cardano-ledger-ts/dist/utils/witnessSetCbor.js
++++ b/node_modules/@harmoniclabs/cardano-ledger-ts/dist/utils/witnessSetCbor.js
+@@ -1,6 +1,6 @@
+ "use strict";
+ Object.defineProperty(exports, "__esModule", { value: true });
+-exports.unchangedWitnessField = exports.encodeCborSetLike = void 0;
++exports.encodeRedeemers = exports.unchangedWitnessField = exports.encodeCborSetLike = void 0;
+ var cbor_1 = require("@harmoniclabs/cbor");
+ /**
+  * Cardano ledger's `nonempty_set<T>` accepts both the tagged (`#6.258`) and the
+@@ -26,3 +26,12 @@ function unchangedWitnessField(sourceField, elements) {
+     return sourceField !== null && sourceField !== void 0 ? sourceField : new cbor_1.CborArray(elements);
+ }
+ exports.unchangedWitnessField = unchangedWitnessField;
++/**
++ * Redeemers built from scratch are written as a map: the only form the ledger
++ * accepts from protocol version 12, and valid since Conway. A decoded field
++ * keeps the form it arrived in.
++ */
++function encodeRedeemers(sourceField, redeemers) {
++    return sourceField !== null && sourceField !== void 0 ? sourceField : new cbor_1.CborMap(redeemers.map(function (r) { return r.toCborMapEntry(); }));
++}
++exports.encodeRedeemers = encodeRedeemers;
