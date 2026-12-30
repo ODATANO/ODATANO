@@ -27,6 +27,7 @@ new. Stop a running `cds watch` first: it holds the file.
 
 - Node.js 22.5 or later.
 - Nothing for Koios. The suite calls `https://preview.koios.rest/api/v1`; `KOIOS_API_URL` overrides it.
+  While Koios does not serve a plain `tx_info` request, `core.koios` is skipped; the first lines of the run say so.
 - A synced Ogmios at `OGMIOS_URL` (default `ws://localhost:1337`) for `core-ogmios`, `crawler` and
   `reward-accounts`. The last two skip their tests when Ogmios is missing.
 

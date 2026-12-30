@@ -12,6 +12,7 @@ export interface TestConfiguration {
   backendName: BackendType;
   txBuilderName: TxBuilderType;
   apiKey?: string;
+  skip?: boolean; // default false; true = the suite is collected as skipped and its hooks do not run
 }
 
 /** signedTxCbor2 with an expiry `aheadMs` from now; ODATANO sends only transactions with a near expiry. */
@@ -631,9 +632,12 @@ export const bogusIndexPlaceholderRedeemer = {
   fields: [{ int: `__INPUT_IDX:${'cc'.repeat(32)}#0__` }],
 };
 
+/** Koios of the network the fixtures are from; KOIOS_API_URL overrides it. */
+export const koiosUrl = (): string => process.env.KOIOS_API_URL || 'https://preview.koios.rest/api/v1';
+
 // The answer of Koios to a plain request: HTTP status, and the SQL error code of a database error.
 async function koiosAnswer(path: string, body: unknown): Promise<{ status: number; sqlError: string | null }> {
-  const res = await fetch(`${process.env.KOIOS_API_URL}${path}`, {
+  const res = await fetch(`${koiosUrl()}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -652,21 +656,17 @@ export function koiosBlockInfoError(): Promise<string | null> {
     .then(answer => answer.sqlError);
 }
 
-let txInfoError: Promise<string | null> | undefined;
-
 // Why Koios does not serve a plain tx_info request: a database error or a 5xx status, three times
 // in a row. Null when the request works. Every transaction read fails at the provider then.
-export function koiosTxInfoError(): Promise<string | null> {
-  return txInfoError ??= (async () => {
-    let failure: string | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 2_000));
-      const { status, sqlError } = await koiosAnswer('/tx_info', { _tx_hashes: [TEST_FIXTURES.validTxHash] });
-      failure = sqlError ?? (status >= 500 ? `HTTP ${status}` : null);
-      if (!failure) return null;
-    }
-    return failure;
-  })();
+export async function koiosTxInfoError(): Promise<string | null> {
+  let failure: string | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 2_000));
+    const { status, sqlError } = await koiosAnswer('/tx_info', { _tx_hashes: [TEST_FIXTURES.validTxHash] });
+    failure = sqlError ?? (status >= 500 ? `HTTP ${status}` : null);
+    if (!failure) return null;
+  }
+  return failure;
 }
 
 /** Pin the environment to a single backend before cds.test() boots the server. */

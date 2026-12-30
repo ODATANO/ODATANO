@@ -8,7 +8,7 @@ export function createErrorBackendSuite(backendConfig: TestConfiguration) {
 	// Configure environment BEFORE cds.test() - server uses these via cds.on('served')
 	configureBackendForTest(backendConfig);
 
-	describe(`Error Handling – Backend-Specific [${backendConfig.backendName.toUpperCase()}]`, () => {
+	describe.skipIf(backendConfig.skip)(`Error Handling – Backend-Specific [${backendConfig.backendName.toUpperCase()}]`, () => {
 		// No vi.setConfig here: it is file-scoped and would override the sibling
 		// createBackendTestSuite's 200s budget for the slow live Koios reads.
 

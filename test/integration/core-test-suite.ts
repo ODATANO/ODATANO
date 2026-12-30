@@ -17,7 +17,7 @@ export function createBackendTestSuite(backendConfig: TestConfiguration) {
   // Configure environment BEFORE cds.test() - server will use these automatically via cds.on('served')
   configureBackendForTest(backendConfig);
 
-  describe(`Complete Service Tests Cardano Service [${backendConfig.backendName.toUpperCase()}]`, () => {
+  describe.skipIf(backendConfig.skip)(`Complete Service Tests Cardano Service [${backendConfig.backendName.toUpperCase()}]`, () => {
     // 200s covers slow live-network reads (Koios pool/account lookups take 10-30s);
     // set inside the describe so the value is snapshotted for these tests only.
     vi.setConfig({ testTimeout: 200000, hookTimeout: 200000 });

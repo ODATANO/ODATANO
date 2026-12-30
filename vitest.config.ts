@@ -50,7 +50,9 @@ export default defineConfig({
                     name: 'integration',
                     include: ['test/integration/**/*.test.ts'],
                     // Integration suites call live providers, and concurrent boots trip their rate limits.
-                    fileParallelism: false
+                    fileParallelism: false,
+                    // Tells the Koios suite whether Koios serves transactions.
+                    globalSetup: ['test/integration/vitest.globalSetup.ts']
                 }
             }
         ]
