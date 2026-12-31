@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.1.2
+**Version:** v2.1.3
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -350,7 +350,8 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 `none` after a restart.
 
 - Each kind runs once per process at a time. `pruneInputAssetCopies` and `restoreInputAssetCopies` never
-  run together, and neither runs while `backfillTransactions` does.
+  run together, and neither runs while `backfillTransactions` does. `backfillMetadataPayloads` and
+  `backfillTransactions` never run together.
 - `cancelMaintenance(run)` stops a running backfill or walk at its next window, page or batch. `run` is the
   `getStatus()` key, for example `metadataBackfill`. What it wrote stays, and the status turns `cancelled`.
   A new start begins again at its first slot or key.
@@ -360,6 +361,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 |---|---|---|---|
 | `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
 | `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`, metadata payloads that differ from the chain; brings rows to the ledger view | Ogmios | `transactionBackfill` |
+| `backfillMetadataPayloads(fromSlot, toSlot)` | metadata payloads that are missing or differ from the chain, and nothing else | Ogmios | `metadataPayloadBackfill` |
 | `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios or another ODATANO | `datumBackfill` |
 | `backfillPaymentCredentials()` | `paymentCredential` of rows that lack it | none | `credentialBackfill` |
 | `backfillAssetDecimals()` | `Assets.decimals` | none | `decimalsBackfill` |
@@ -400,7 +402,8 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → transactionBackfill.
 
 - It fills empty input fields only: the outpoint, `utxoData`, a missing address with its assets.
 - It fills the empty datum and reference-script fields of stored outputs (`transactionBackfill.outputs`).
-- It writes `TransactionRedeemers` and `TransactionDatums` (`transactionBackfill.datums`).
+- It writes the `TransactionRedeemers` rows that are missing or differ and the `TransactionDatums` rows that
+  are missing. `transactionBackfill.redeemers` and `.datums` count the rows written, so a repeat run shows 0.
 - It replaces a stored metadata payload that is missing or differs from the chain, and stores a label the
   index lacks (`transactionBackfill.metadata`). Two payloads with the same content in another key order count
   as equal. This needs Ogmios started with `--include-metadata-cbor`; a label that arrives without its CBOR
@@ -411,6 +414,22 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → transactionBackfill.
 - A transaction whose stored inputs cannot be matched is left as it is and counted in
   `transactionBackfill.skipped`. That is the case with another count, other flags, another address or
   lovelace amount per position, or no outpoint to move by.
+
+**`backfillMetadataPayloads`.** The repair for an index crawled over Ogmios without
+`--include-metadata-cbor`: its metadata payloads lack the byte strings. Same range rules and lifecycle as
+`backfillCertificates`, and Ogmios must run with the flag:
+
+```
+POST /odata/v4/cardano-indexer/backfillMetadataPayloads   { "fromSlot": "…", "toSlot": "…" }
+GET  /odata/v4/cardano-indexer/getStatus()            # → metadataPayloadBackfill: status, atSlot, labels, payloads, incomplete, error
+```
+
+- It reads and writes `TransactionMetadata` only: one read per batch of blocks, and a write for the payloads
+  that are missing or differ (`payloads`). A repeat run writes nothing. On a large index it is the faster
+  way; `backfillTransactions` does the same next to its other work.
+- `labels` counts the labels read from their CBOR, `incomplete` those that came without readable CBOR and
+  stay as stored.
+- A stream without any metadata CBOR ends the run as `failed`: Ogmios runs without the flag.
 
 **`backfillOutputDatums`.** An output read through Koios by an earlier version has its `utxo_dataHash` but
 an empty `utxo_inlineDatum`, also where the datum is inline. Without Ogmios, this backfill repairs such rows

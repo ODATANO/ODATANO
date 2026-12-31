@@ -55,6 +55,8 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         datumBackfill : DatumBackfillStatus;
         // one-off chain-position fill of metadata rows (this process)
         metadataBackfill : MetadataBackfillStatus;
+        // one-off repair of stored metadata payloads over already crawled blocks (this process)
+        metadataPayloadBackfill : MetadataPayloadBackfillStatus;
         // one-off fill of the derived columns of stored asset rows (this process)
         sliceBackfill : AssetSliceBackfillStatus;
         // rebuild of epoch rows from the crawled blocks (this process)
@@ -110,8 +112,8 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         transactions : Integer64;
         inputs       : Integer64; // input rows that got at least one field
         outputs      : Integer64; // output rows that got a datum or reference-script field
-        redeemers    : Integer64;
-        datums       : Integer64;
+        redeemers    : Integer64; // redeemer rows that were missing or differed from the chain
+        datums       : Integer64; // witness datum rows that were missing
         metadata     : Integer64; // metadata rows whose payload was missing or differed from the chain
         rewritten    : Integer64; // transactions whose stored rows differed in order or extent from the ledger view, now rewritten
         skipped      : Integer64; // transactions whose stored inputs differ from the stream
@@ -253,6 +255,23 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         startedAt  : Timestamp;
         finishedAt : Timestamp;
         error      : String;
+    }
+
+    @title      : 'Metadata Payload Backfill Status'
+    @description: 'Progress of the payload repair started with backfillMetadataPayloads; process-local, none after a restart'
+    type MetadataPayloadBackfillStatus {
+        status       : String;    // none | running | done | failed | cancelled
+        fromSlot     : String;
+        toSlot       : String;
+        atSlot       : String;    // last slot handled
+        blocks       : Integer64;
+        transactions : Integer64;
+        labels       : Integer64; // metadata labels read from their CBOR
+        payloads     : Integer64; // stored payloads that were missing or differed from the chain, now written
+        incomplete   : Integer64; // labels that came without readable CBOR; their stored payload stays
+        startedAt    : Timestamp;
+        finishedAt   : Timestamp;
+        error        : String;
     }
 
     @title      : 'Asset Slice Backfill Status'
@@ -409,6 +428,12 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @odatano.agent: 'operator'
     action   backfillMetadataPositions(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns BackfillResult;
 
+    @title      : 'Backfill Metadata Payloads'
+    @description: 'Replace the stored payload of TransactionMetadata rows that is missing or differs from the chain, for blocks the crawl already holds, from a second chain-sync stream (Ogmios started with --include-metadata-cbor). A crawl over Ogmios without that flag stored metadata without its byte strings. Reads and writes only that table and writes only rows that differ, so a repeat run writes nothing. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().metadataPayloadBackfill.'
+    @requires   : 'Admin'
+    @odatano.agent: 'operator'
+    action   backfillMetadataPayloads(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;
+
     @title      : 'Backfill Asset Slices'
     @description: 'Write policy id, asset name in hex and decoded, and CIP-14 fingerprint of every stored asset row (TransactionOutputAssets, TransactionInputAssetCopies, LedgerUTxOAssets, LedgerAddressAssets, and every slice of UTxOAssets and AddressAssets) as derived from its unit. Rows that already agree are left alone; a repeat changes nothing. No backend call; the crawler may keep running. Runs in the background; progress via getStatus().sliceBackfill.'
     @requires   : 'Admin'
@@ -443,7 +468,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @description: 'A backfill or walk cancelMaintenance can stop, named as in getStatus()'
     type MaintenanceRun : String enum {
         certificateBackfill; transactionBackfill; credentialBackfill; decimalsBackfill; registryBackfill; epochDataImport;
-        datumBackfill; metadataBackfill; epochBackfill; failedRecheck; sliceBackfill; copyPrune; copyRestore;
+        datumBackfill; metadataBackfill; metadataPayloadBackfill; epochBackfill; failedRecheck; sliceBackfill; copyPrune; copyRestore;
     }
 
     @title      : 'Cancel Maintenance'

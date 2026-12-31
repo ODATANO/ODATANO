@@ -48,7 +48,7 @@ vi.mock('../../srv/blockchain/crawler/sync-state', () => ({
 }));
 
 import cds from '@sap/cds';
-import { backfillTransactions, inputFillStatement, samePayload } from '../../srv/blockchain/crawler/transaction-backfill';
+import { backfillTransactions, inputFillStatement } from '../../srv/blockchain/crawler/transaction-backfill';
 import type { ChainSyncCallbacks, ChainSyncHandle } from '../../srv/blockchain/backends/cardano-backend';
 import type { Transaction, TxInputLine } from '../../srv/utils/types';
 
@@ -82,11 +82,15 @@ const resolver = {
 };
 
 type Row = Record<string, unknown>;
-/** Stored metadata rows the next fakeIndex answers with. */
+/** Stored metadata, redeemer and datum rows the next fakeIndex answers with. */
 let storedMetadata: Row[] = [];
+let storedRedeemers: Row[] = [];
+let storedDatums: Row[] = [];
 function fakeIndex(inputs: Row[], lovelace: Row[] = [], assets: Row[] = lovelace, outputs: Row[] = []) {
   dbRun.mockImplementation(async (q: Q) => {
     if (q.entity === 'TransactionMetadata' && q._op === 'SELECT.many') return storedMetadata;
+    if (q.entity === 'TransactionRedeemers' && q._op === 'SELECT.many') return storedRedeemers;
+    if (q.entity === 'TransactionDatums' && q._op === 'SELECT.many') return storedDatums;
     if (q.entity === 'Blocks') {
       if (q._op === 'SELECT.one') return { hash: 'start', slot: 100 };
       return [{ hash: 'b1' }];
@@ -122,7 +126,7 @@ const updates = () => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'UPD
 const upserts = (entity: string) => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'UPSERT' && q.entity === entity);
 const run = (txs: Transaction[]) => backfillTransactions({ client: fakeClient([[block(SLOT, 'b1'), txs]]), indexer: resolver, fromSlot: SLOT, toSlot: SLOT });
 
-beforeEach(() => { dbRun.mockReset(); resolver.resolveInputs.mockClear(); storedMetadata = []; });
+beforeEach(() => { dbRun.mockReset(); resolver.resolveInputs.mockClear(); storedMetadata = []; storedRedeemers = []; storedDatums = []; });
 
 describe('backfillTransactions', () => {
   it('fills outpoint and datum of old rows and writes the redeemers and witness datums', async () => {
@@ -143,6 +147,30 @@ describe('backfillTransactions', () => {
     ]);
     expect(upserts('TransactionDatums')[0].entries).toEqual([{ tx_hash: T, dataHash: 'd'.repeat(64), datum: 'd8799f182aff' }]);
     expect(r).toMatchObject({ blocks: 1, transactions: 1, inputs: 2, redeemers: 1, datums: 1, skipped: 0, atSlot: SLOT });
+  });
+
+  it('writes a redeemer only where it is missing or differs, a datum only where it is missing', async () => {
+    const redeemer = (index: number, mem = '1') => ({ purpose: 'spend', index, data: 'd87980', mem, steps: '2', txHash: A, outputIndex: index, policyId: null });
+    const held = (redeemerIndex: number, over: Row = {}): Row =>
+      ({ tx_hash: T, purpose: 'spend', redeemerIndex, data: 'd87980', mem: '1', steps: '2', spentTxHash: A, spentOutputIndex: redeemerIndex, policyId: null, ...over });
+    // Int64 columns read back as text: redeemer 0 is the same row, 1 holds another budget, 2 is missing
+    storedRedeemers = [held(0), held(1, { mem: '9' })];
+    storedDatums = [{ tx_hash: T, dataHash: 'd'.repeat(64) }];
+    fakeIndex([]);
+    const datums = [{ hash: 'd'.repeat(64), cbor: 'd8799f182aff' }, { hash: 'e'.repeat(64), cbor: 'd87980' }];
+    const r = await run([chainTx([], { redeemers: [redeemer(0), redeemer(1), redeemer(2)], datums })]);
+
+    expect(upserts('TransactionRedeemers').flatMap(q => q.entries as Row[]).map(e => e.redeemerIndex)).toEqual([1, 2]);
+    expect(upserts('TransactionDatums').flatMap(q => q.entries)).toEqual([{ tx_hash: T, dataHash: 'e'.repeat(64), datum: 'd87980' }]);
+    expect(r).toMatchObject({ redeemers: 2, datums: 1 });
+
+    // a repeat over rows that are all stored writes nothing
+    dbRun.mockClear();
+    storedRedeemers = [held(0), held(1), held(2)];
+    storedDatums = datums.map(d => ({ tx_hash: T, dataHash: d.hash }));
+    const again = await run([chainTx([], { redeemers: [redeemer(0), redeemer(1), redeemer(2)], datums })]);
+    expect(again).toMatchObject({ redeemers: 0, datums: 0 });
+    expect([...upserts('TransactionRedeemers'), ...upserts('TransactionDatums')]).toEqual([]);
   });
 
   it('fills the empty datum of a stored output from the stream, before the inputs are resolved', async () => {
@@ -314,15 +342,6 @@ describe('backfillTransactions', () => {
       const result = await run([chainTx([], { metadata: [label('1155', { v: 1 }, true)] })]);
       expect(result.metadata).toBe(0);
       expect(dbRun.mock.calls.map(c => c[0]).filter(q => q.entity === 'TransactionMetadata')).toEqual([]);
-    });
-
-    it('compares payloads by content', () => {
-      expect(samePayload('{"a":1,"b":[1,2]}', '{"b":[1,2],"a":1}')).toBe(true);
-      expect(samePayload('{"a":1,"b":[1,2]}', '{"a":1,"b":[2,1]}')).toBe(false);
-      expect(samePayload('{"n":18446744073709551615}', '{"n":18446744073709551614}')).toBe(false);
-      expect(samePayload(null, null)).toBe(true);
-      expect(samePayload(null, '{}')).toBe(false);
-      expect(samePayload('not json', '{}')).toBe(false);
     });
   });
 

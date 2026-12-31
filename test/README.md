@@ -130,7 +130,7 @@ Each file is `<name>.test.ts`.
 | File | Covers |
 |---|---|
 | `cardano-client` | Backend setup, routing, fallback, evaluation |
-| `circuit-breaker` | States and transitions per backend |
+| `circuit-breaker` | States and transitions per backend and per operation |
 | `concurrency` | Parallel requests and the start race |
 | `request-coalescer` | One backend call for concurrent equal requests |
 | `backend-lazy-load` | A provider SDK loads only when its backend is configured |
@@ -174,6 +174,7 @@ Each file is `<name>.test.ts`.
 | `plutus-placeholders` | `__INPUT_IDX__` placeholders |
 | `plutus-data-json` | `DecodePlutusData` |
 | `cbor-parse` | `ParseTransactionCbor` |
+| `metadatum-json` | Transaction metadata as JSON, decoded from CBOR |
 | `derive-script-address` | `DeriveScriptAddress` |
 | `extract-payment-key-hash` | `ExtractPaymentKeyHash` |
 | `keep-relevant` | Coin selection |
@@ -228,6 +229,8 @@ Each file is `<name>.test.ts`.
 | `credential-backfill` | `backfillPaymentCredentials` |
 | `output-datum-backfill` | `backfillOutputDatums` |
 | `metadata-position-backfill` | `backfillMetadataPositions` |
+| `metadata-payload-backfill` | `backfillMetadataPayloads` |
+| `metadata-rewrite` | The metadata rewrite of the backfills on an in-memory SQLite |
 | `asset-slice-backfill` | `backfillAssetSlices` on a real SQLite |
 | `asset-registry-backfill` | `backfillAssetRegistry` from Koios |
 | `asset-registry-files` | `backfillAssetRegistry` from entry files, on an in-memory SQLite |

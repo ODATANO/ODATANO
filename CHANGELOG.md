@@ -5,6 +5,33 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.3] - Metadata payload repair as its own backfill
+
+### Added
+
+- `backfillMetadataPayloads(fromSlot, toSlot)` on the indexer service (Admin): replaces the stored payload of
+  `TransactionMetadata` rows that is missing or differs from the chain, from a second chain-sync stream
+  over the crawled range. It reads and writes that table only and writes only the rows that differ, so it
+  is the repair for a large index crawled over Ogmios without `--include-metadata-cbor`. Progress is in
+  `getStatus().metadataPayloadBackfill` (`labels`, `payloads`, `incomplete`), and `cancelMaintenance` stops
+  it. A stream without any metadata CBOR ends the run as failed and names the Ogmios flag.
+
+### Changed
+
+- `backfillTransactions` writes a redeemer only where the stored row is missing or differs, and a witness
+  datum only where it is missing. It wrote every row of the range again on each run. `redeemers` and
+  `datums` of `getStatus().transactionBackfill` now count the rows written; a repeat run shows 0.
+- `backfillTransactions` and `backfillMetadataPayloads` do not run at the same time.
+- `$metadata` of the indexer service: the action `backfillMetadataPayloads`, the type
+  `MetadataPayloadBackfillStatus` with the property `metadataPayloadBackfill` of the status, and the value
+  `metadataPayloadBackfill` of `MaintenanceRun`.
+
+### Upgrade
+
+- No schema change. An index whose range `backfillTransactions` of 2.1.2 already covered needs no further
+  run. For the rest, start Ogmios with `--include-metadata-cbor` and run `backfillMetadataPayloads` over the
+  crawled range, whole or in slices.
+
 ## [v2.1.2] - A failing provider endpoint no longer stops the other reads, metadata bytes from Ogmios
 
 ### Fixed

@@ -14,6 +14,7 @@ import {
 import { backfillOutputDatums, type OutputDatumBackfillProgress } from './blockchain/crawler/output-datum-backfill';
 import { checkEpochDataFile, importEpochData, type EpochDataImportProgress } from './blockchain/crawler/epoch-data-import';
 import { backfillMetadataPositions, type MetadataPositionProgress } from './blockchain/crawler/metadata-position-backfill';
+import { backfillMetadataPayloads, type MetadataPayloadBackfillProgress } from './blockchain/crawler/metadata-payload-backfill';
 import { backfillAssetSlices, type AssetSliceBackfillProgress } from './blockchain/crawler/asset-slice-backfill';
 import {
   pruneInputAssetCopies, restoreInputAssetCopies, type InputCopyPruneProgress, type InputCopyRestoreProgress,
@@ -55,6 +56,11 @@ const datumRun = new DetachedRun<OutputDatumBackfillProgress>(
   'Output-datum backfill', { scanned: 0, candidates: 0, transactions: 0, missing: 0, outputs: 0, inputs: 0, ledgerUtxos: 0 },
 );
 const metadataRun = new DetachedRun<MetadataPositionProgress>('Metadata-position backfill', { atSlot: 0, toSlot: 0, rows: 0 }, ['atSlot', 'toSlot']);
+const payloadRun = new DetachedRun<MetadataPayloadBackfillProgress & { fromSlot: number; toSlot: number }>(
+  'Metadata-payload backfill',
+  { fromSlot: 0, toSlot: 0, atSlot: 0, blocks: 0, transactions: 0, labels: 0, payloads: 0, incomplete: 0 },
+  ['fromSlot', 'toSlot', 'atSlot'],
+);
 const sliceRun = new DetachedRun<AssetSliceBackfillProgress>('Asset-slice backfill', { table: null, outputs: 0, inputs: 0, ledgerUtxos: 0, ledgerAddresses: 0, utxoSlices: 0, addressSlices: 0 });
 const epochRun = new DetachedRun<EpochBackfillProgress>('Epoch backfill', { atEpoch: 0, toEpoch: 0, updated: 0, created: 0 });
 const recheckRun = new DetachedRun<FailedRecheckProgress>('Re-check of failed submits', { submissions: 0, requests: 0, jobs: 0, restored: 0 });
@@ -73,6 +79,7 @@ const CANCELLABLE = {
   epochDataImport: epochDataRun,
   datumBackfill: datumRun,
   metadataBackfill: metadataRun,
+  metadataPayloadBackfill: payloadRun,
   epochBackfill: epochRun,
   failedRecheck: recheckRun,
   sliceBackfill: sliceRun,
@@ -247,6 +254,7 @@ module.exports = (srv: cds.Service) => {
     const data = (req.data ?? {}) as BackfillData;
     if (transactionRun.isBusy()) return busy(req, 'backfillTransactions', transactionRun);
     if (copyWalkBusy()) return rejectInvalid(req, 'backfillTransactions', 'A prune or restore of input asset copies is running; it moves the inputs this backfill rewrites');
+    if (payloadRun.isBusy()) return rejectInvalid(req, 'backfillTransactions', 'A metadata-payload backfill is running; both write the stored metadata');
     if (!getCardanoClient().getChainSyncBackend()) return rejectInvalid(req, 'backfillTransactions', 'No chain-sync backend available (needs Ogmios)');
     return handleRequest(req, (db) => transactionRun.start(async () => {
       const { fromSlot, toSlot } = await backfillRange(db, data);
@@ -264,6 +272,34 @@ module.exports = (srv: cds.Service) => {
           fromSlot: String(fromSlot),
           toSlot: String(toSlot),
           message: `Transaction backfill started for slots ${fromSlot}..${toSlot}; poll getStatus().transactionBackfill.`,
+        },
+      };
+    }));
+  });
+
+  // backfillMetadataPayloads: a second chain-sync stream over crawled blocks.
+  // Replaces stored metadata payloads that differ from the chain and runs detached.
+  srv.on('backfillMetadataPayloads', async (req: Request) => {
+    const data = (req.data ?? {}) as BackfillData;
+    if (payloadRun.isBusy()) return busy(req, 'backfillMetadataPayloads', payloadRun);
+    if (transactionRun.isBusy()) return rejectInvalid(req, 'backfillMetadataPayloads', 'A transaction backfill is running; both write the stored metadata');
+    if (!getCardanoClient().getChainSyncBackend()) return rejectInvalid(req, 'backfillMetadataPayloads', 'No chain-sync backend available (needs Ogmios)');
+    return handleRequest(req, (db) => payloadRun.start(async () => {
+      const { fromSlot, toSlot } = await backfillRange(db, data);
+      return {
+        initial: { fromSlot, toSlot, atSlot: fromSlot },
+        run: (ctl) => backfillMetadataPayloads({
+          client: getCardanoClient(), fromSlot, toSlot, shouldStop: ctl.shouldStop,
+          onProgress: (p) => {
+            ctl.progress(p);
+            if (p.blocks % 20_000 < 200) logger.info(`Metadata-payload backfill at slot ${p.atSlot}: ${p.blocks} blocks, ${p.labels} labels, ${p.payloads} payloads written`);
+          },
+        }),
+        answer: {
+          accepted: true,
+          fromSlot: String(fromSlot),
+          toSlot: String(toSlot),
+          message: `Metadata-payload backfill started for slots ${fromSlot}..${toSlot}; poll getStatus().metadataPayloadBackfill.`,
         },
       };
     }));

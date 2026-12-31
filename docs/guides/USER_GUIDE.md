@@ -1,6 +1,6 @@
 # ODATANO User Guide
 
-**Version:** v2.1.2
+**Version:** v2.1.3
 
 How to call the ODATANO services: reading chain data, building, signing and submitting transactions, and
 the optional crawler, wallet worker and agent grants.
@@ -180,7 +180,8 @@ POST /DecodePlutusData
 - A whole number is a JSON number.
 - A map key is text: a number in decimal, a byte string as `0x` plus hex, a list or a map as its JSON text.
 - A crawl over Ogmios needs `--include-metadata-cbor` for the byte strings, see
-  [Backend Configuration](BACKEND_CONFIGURATION.md).
+  [Backend Configuration](BACKEND_CONFIGURATION.md). Rows crawled without the flag are repaired by
+  `backfillMetadataPayloads`, see [Backfills](CRAWLER_GUIDE.md#backfills).
 
 **Epoch parameters and stake distribution.** `EpochParameters` holds the nonce and `maxTxSize` per epoch.
 `EpochStakeDistributions` and `EpochPoolStakes` hold the stake per pool that an epoch uses. See

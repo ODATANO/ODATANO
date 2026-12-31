@@ -6,7 +6,7 @@
 
 // vi.mock factories are hoisted above all statements — every mock object they
 // capture must be created inside vi.hoisted.
-const { fakeDb, crawlerMock, readCursorMock, serverMock, readinessMock, backfillMock, txBackfillMock, credentialBackfillMock, decimalsBackfillMock, registryBackfillMock, registryFilesMock, registryEntryFilesMock, datumBackfillMock, metadataBackfillMock, sliceBackfillMock, copyPruneMock, copyRestoreMock } = vi.hoisted(() => ({
+const { fakeDb, crawlerMock, readCursorMock, serverMock, readinessMock, backfillMock, txBackfillMock, credentialBackfillMock, decimalsBackfillMock, registryBackfillMock, registryFilesMock, registryEntryFilesMock, datumBackfillMock, metadataBackfillMock, payloadBackfillMock, sliceBackfillMock, copyPruneMock, copyRestoreMock } = vi.hoisted(() => ({
   fakeDb: { run: vi.fn() },
   readinessMock: vi.fn(),
   backfillMock: vi.fn(),
@@ -18,6 +18,7 @@ const { fakeDb, crawlerMock, readCursorMock, serverMock, readinessMock, backfill
   registryEntryFilesMock: vi.fn(),
   datumBackfillMock: vi.fn(),
   metadataBackfillMock: vi.fn(),
+  payloadBackfillMock: vi.fn(),
   sliceBackfillMock: vi.fn(),
   copyPruneMock: vi.fn(),
   copyRestoreMock: vi.fn(),
@@ -77,6 +78,7 @@ vi.mock('../../srv/blockchain/crawler/asset-registry-backfill', () => ({
 }));
 vi.mock('../../srv/blockchain/crawler/output-datum-backfill', () => ({ backfillOutputDatums: datumBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/metadata-position-backfill', () => ({ backfillMetadataPositions: metadataBackfillMock }));
+vi.mock('../../srv/blockchain/crawler/metadata-payload-backfill', () => ({ backfillMetadataPayloads: payloadBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/asset-slice-backfill', () => ({ backfillAssetSlices: sliceBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/input-asset-copies', () => ({ pruneInputAssetCopies: copyPruneMock, restoreInputAssetCopies: copyRestoreMock }));
 
@@ -144,6 +146,10 @@ describe('CardanoIndexerService.getStatus', () => {
         startedAt: null, finishedAt: null, error: null,
       },
       metadataBackfill: { status: 'none', atSlot: '0', toSlot: '0', rows: 0, startedAt: null, finishedAt: null, error: null },
+      metadataPayloadBackfill: {
+        status: 'none', fromSlot: '0', toSlot: '0', atSlot: '0', blocks: 0, transactions: 0, labels: 0, payloads: 0, incomplete: 0,
+        startedAt: null, finishedAt: null, error: null,
+      },
       sliceBackfill: { status: 'none', table: null, outputs: 0, inputs: 0, ledgerUtxos: 0, ledgerAddresses: 0, utxoSlices: 0, addressSlices: 0, startedAt: null, finishedAt: null, error: null },
       epochBackfill: { status: 'none', atEpoch: 0, toEpoch: 0, updated: 0, created: 0, startedAt: null, finishedAt: null, error: null },
       failedRecheck: { status: 'none', submissions: 0, requests: 0, jobs: 0, restored: 0, startedAt: null, finishedAt: null, error: null },
@@ -531,6 +537,79 @@ describe('CardanoIndexerService.backfillOutputDatums', () => {
     await new Promise((r) => setImmediate(r));
 
     expect(await handlers.getStatus({})).toMatchObject({ datumBackfill: { status: 'failed', error: 'provider down' } });
+  });
+});
+
+describe('CardanoIndexerService.backfillMetadataPayloads', () => {
+  const cursor = { startSlot: 100, startBlockHash: 'start', lastSlot: 900 };
+  const withChainSync = () => serverMock.getCardanoClient.mockReturnValue({ network: 'preview', getChainSyncBackend: () => ({}) } as any);
+
+  it('refuses without a chain-sync backend or past the cursor', async () => {
+    serverMock.getCardanoClient.mockReturnValue({ network: 'preview', getChainSyncBackend: () => null } as any);
+    const handlers = boot();
+    await expect(handlers.backfillMetadataPayloads({ data: {} })).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('chain-sync') });
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    await expect(handlers.backfillMetadataPayloads({ data: { toSlot: '901' } })).rejects.toThrow(/past the crawler cursor/);
+    expect(payloadBackfillMock).not.toHaveBeenCalled();
+  });
+
+  it('runs detached over the slot range, reports its counters in getStatus and stops on cancelMaintenance', async () => {
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    let stop!: () => boolean;
+    let finishRun!: (r: unknown) => void;
+    payloadBackfillMock.mockImplementation((opts: { shouldStop: () => boolean; onProgress: (p: unknown) => void }) => new Promise((r) => {
+      opts.onProgress({ atSlot: 300, blocks: 5, transactions: 9, labels: 4, payloads: 2, incomplete: 0 });
+      stop = opts.shouldStop;
+      finishRun = r;
+    }));
+    const handlers = boot();
+
+    expect(await handlers.backfillMetadataPayloads({ data: { fromSlot: '200', toSlot: '400' } })).toMatchObject({
+      accepted: true, fromSlot: '200', toSlot: '400', message: expect.stringContaining('getStatus().metadataPayloadBackfill'),
+    });
+    expect(payloadBackfillMock.mock.calls[0][0]).toMatchObject({ fromSlot: 200, toSlot: 400 });
+    await expect(handlers.backfillMetadataPayloads({ data: {} })).rejects.toThrow(/already running/);
+    expect(await handlers.getStatus({})).toMatchObject({
+      metadataPayloadBackfill: { status: 'running', fromSlot: '200', toSlot: '400', atSlot: '300', labels: 4, payloads: 2, incomplete: 0, error: null },
+    });
+
+    expect(await handlers.cancelMaintenance({ data: { run: 'metadataPayloadBackfill' } })).toMatchObject({ accepted: true });
+    expect(stop()).toBe(true);
+    finishRun({ atSlot: 320, blocks: 6, transactions: 11, labels: 5, payloads: 3, incomplete: 0, fromSlot: 200, toSlot: 400, intersection: 'origin' });
+    await new Promise((r) => setImmediate(r));
+    expect(await handlers.getStatus({})).toMatchObject({ metadataPayloadBackfill: { status: 'cancelled', atSlot: '320', payloads: 3 } });
+  });
+
+  it('shows the error of a failed run', async () => {
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    payloadBackfillMock.mockRejectedValue(new Error('None of the 1200 metadata labels read from slot 200 on came with its CBOR. Start Ogmios with --include-metadata-cbor.'));
+    const handlers = boot();
+    await handlers.backfillMetadataPayloads({ data: { fromSlot: '200' } });
+    await new Promise((r) => setImmediate(r));
+    expect(await handlers.getStatus({})).toMatchObject({ metadataPayloadBackfill: { status: 'failed', error: expect.any(String) } });
+  });
+
+  it('never runs next to a transaction backfill, which writes the same rows', async () => {
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    let finishPayloads!: (r: unknown) => void;
+    let finishTransactions!: (r: unknown) => void;
+    payloadBackfillMock.mockReturnValue(new Promise((r) => { finishPayloads = r; }));
+    txBackfillMock.mockReturnValue(new Promise((r) => { finishTransactions = r; }));
+    const handlers = boot();
+
+    await handlers.backfillMetadataPayloads({ data: {} });
+    await expect(handlers.backfillTransactions({ data: {} })).rejects.toThrow(/metadata-payload backfill is running/);
+    finishPayloads({ atSlot: 900, blocks: 1, transactions: 1, labels: 0, payloads: 0, incomplete: 0 });
+    await new Promise((r) => setImmediate(r));
+
+    await handlers.backfillTransactions({ data: {} });
+    await expect(handlers.backfillMetadataPayloads({ data: {} })).rejects.toThrow(/transaction backfill is running/);
+    finishTransactions({ atSlot: 900, blocks: 1, transactions: 1, inputs: 0, outputs: 0, redeemers: 0, datums: 0, metadata: 0, rewritten: 0, skipped: 0 });
+    await new Promise((r) => setImmediate(r));
   });
 });
 

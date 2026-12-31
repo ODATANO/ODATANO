@@ -2,15 +2,15 @@ import cds from '@sap/cds';
 import type { Transaction as CapTransaction } from '@sap/cds';
 import type { CardanoClient } from '../cardano-client';
 import type { ChainPoint } from '../backends/cardano-backend';
-import type { JSONValue, Transaction, TxInputLine } from '../../utils/types';
-import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, mapTransactionMetadata, transactionSeq } from '../../utils/mappers';
-import { parseJson, stringifyJson } from '../../utils/deep-json';
+import type { Transaction, TxInputLine } from '../../utils/types';
+import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, transactionSeq } from '../../utils/mappers';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { streamCrawledBlocks } from './certificate-backfill';
 import { fillOutputFields } from './output-datum-backfill';
+import { rewriteMetadata } from './metadata-payload-backfill';
 import { bulkSqlKind, connectedDbKind, jsonFillUpdate, type FillColumn } from '../../utils/db-kind';
 import type { LedgerLookup } from '../ledger-state';
-import { TransactionInputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputs, TransactionOutputAssets, TransactionRedeemers, TransactionDatums, TransactionMetadata, type TransactionInput } from '#cds-models/odatano/cardano';
+import { TransactionInputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputs, TransactionOutputAssets, TransactionRedeemers, TransactionDatums, type TransactionInput } from '#cds-models/odatano/cardano';
 
 const { SELECT, UPDATE, UPSERT, DELETE } = cds.ql;
 const logger = cds.log('TransactionBackfill');
@@ -35,7 +35,9 @@ export interface TransactionBackfillProgress {
   inputs: number;
   /** Output rows that got a datum or reference-script field. */
   outputs: number;
+  /** Redeemer rows that were missing or differed from the chain, now written. */
   redeemers: number;
+  /** Witness datum rows that were missing, now written. */
   datums: number;
   /** Metadata rows whose payload was missing or differed from the chain. */
   metadata: number;
@@ -217,44 +219,35 @@ async function dropUnappliedOutputs(tx: CapTransaction, txs: Transaction[]): Pro
   return touched;
 }
 
-/** JSON text of `value` with the keys of every object in order, so two payloads compare by content. */
-function sortedJson(value: JSONValue): string {
-  const sort = (v: JSONValue): JSONValue => {
-    if (Array.isArray(v)) return v.map(sort);
-    if (v === null || typeof v !== 'object') return v;
-    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])]));
-  };
-  return stringifyJson(sort(value));
-}
+type RedeemerRow = ReturnType<typeof mapTransactionRedeemers>[number];
+type DatumRow = ReturnType<typeof mapTransactionDatums>[number];
+/** The fields of a redeemer row next to its key. */
+const REDEEMER_FIELDS = ['data', 'mem', 'steps', 'spentTxHash', 'spentOutputIndex', 'policyId'] as const;
 
-/** True when two stored payloads say the same; a payload too deep to compare counts as different. */
-export function samePayload(stored: string | null | undefined, fresh: string | null | undefined): boolean {
-  if (stored == null || fresh == null) return stored == null && fresh == null;
-  if (stored === fresh) return true;
-  try {
-    return sortedJson(parseJson(stored)) === sortedJson(parseJson(fresh));
-  } catch {
-    return false;
-  }
-}
-
-// Store the metadata of the stream where the stored payload is missing or says something else.
-// A label the stream could not read in full is left as it is. Returns the rows written.
-export async function rewriteMetadata(tx: CapTransaction, txs: Transaction[]): Promise<number> {
-  const fresh = txs.flatMap((t) => mapTransactionMetadata((t.metadata ?? []).filter((m) => !m.incomplete), transactionSeq(t)));
-  if (!fresh.length) return 0;
-  const rowKey = (hash: unknown, id: unknown): string => `${String(hash)}#${String(id)}`;
-  const stored = new Map<string, string | null>();
+/** Redeemer rows the index lacks or holds with other values. */
+async function changedRedeemers(tx: CapTransaction, fresh: RedeemerRow[]): Promise<RedeemerRow[]> {
+  const rowKey = (r: RedeemerRow): string => `${String(r.tx_hash)}#${String(r.purpose)}#${String(r.redeemerIndex)}`;
+  const text = (v: unknown): string | null => (v == null ? null : String(v));
+  const stored = new Map<string, RedeemerRow>();
   for (const hashes of chunk([...new Set(fresh.map((r) => r.tx_hash as string))], IN_CHUNK)) {
-    const rows = (await tx.run(SELECT.from(TransactionMetadata).columns('id', 'tx_hash', 'payload').where({ tx_hash: { in: hashes } }))) as Array<{ id: number | string; tx_hash: string; payload: string | null }>;
-    for (const r of rows ?? []) stored.set(rowKey(r.tx_hash, r.id), r.payload);
+    const rows = (await tx.run(SELECT.from(TransactionRedeemers).where({ tx_hash: { in: hashes } }))) as RedeemerRow[];
+    for (const r of rows ?? []) stored.set(rowKey(r), r);
   }
-  const changed = fresh.filter((r) => {
-    const key = rowKey(r.tx_hash, r.id);
-    return !stored.has(key) || !samePayload(stored.get(key), r.payload);
+  return fresh.filter((r) => {
+    const held = stored.get(rowKey(r));
+    return !held || REDEEMER_FIELDS.some((f) => text(held[f]) !== text(r[f]));
   });
-  if (changed.length) await tx.run(UPSERT.into(TransactionMetadata).entries(changed));
-  return changed.length;
+}
+
+// Datum rows the index lacks. The key holds the hash of the datum, so a stored row is the same row.
+async function missingDatums(tx: CapTransaction, fresh: DatumRow[]): Promise<DatumRow[]> {
+  const rowKey = (r: DatumRow): string => `${String(r.tx_hash)}#${String(r.dataHash)}`;
+  const stored = new Set<string>();
+  for (const hashes of chunk([...new Set(fresh.map((r) => r.tx_hash as string))], IN_CHUNK)) {
+    const rows = (await tx.run(SELECT.from(TransactionDatums).columns('tx_hash', 'dataHash').where({ tx_hash: { in: hashes } }))) as DatumRow[];
+    for (const r of rows ?? []) stored.add(rowKey(r));
+  }
+  return fresh.filter((r) => !stored.has(rowKey(r)));
 }
 
 export async function backfillTransactions(opts: TransactionBackfillOptions): Promise<TransactionBackfillResult> {
@@ -336,10 +329,10 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       for (const seq of await dropUnappliedOutputs(tx, txs)) rewritten.add(seq);
       progress.rewritten += rewritten.size;
 
-      const redeemerRows = txs.flatMap((t) => mapTransactionRedeemers(t.hash, t.redeemers ?? []));
+      const redeemerRows = await changedRedeemers(tx, txs.flatMap((t) => mapTransactionRedeemers(t.hash, t.redeemers ?? [])));
       progress.redeemers += redeemerRows.length;
       if (redeemerRows.length) await tx.run(UPSERT.into(TransactionRedeemers).entries(redeemerRows));
-      const datumRows = txs.flatMap((t) => mapTransactionDatums(t.hash, t.datums ?? []));
+      const datumRows = await missingDatums(tx, txs.flatMap((t) => mapTransactionDatums(t.hash, t.datums ?? [])));
       progress.datums += datumRows.length;
       if (datumRows.length) await tx.run(UPSERT.into(TransactionDatums).entries(datumRows));
       progress.metadata += await rewriteMetadata(tx, txs);

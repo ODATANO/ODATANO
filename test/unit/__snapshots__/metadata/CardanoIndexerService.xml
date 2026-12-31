@@ -36,6 +36,7 @@
         <ActionImport Name="backfillPaymentCredentials" Action="CardanoIndexerService.backfillPaymentCredentials"/>
         <ActionImport Name="backfillOutputDatums" Action="CardanoIndexerService.backfillOutputDatums"/>
         <ActionImport Name="backfillMetadataPositions" Action="CardanoIndexerService.backfillMetadataPositions"/>
+        <ActionImport Name="backfillMetadataPayloads" Action="CardanoIndexerService.backfillMetadataPayloads"/>
         <ActionImport Name="backfillAssetSlices" Action="CardanoIndexerService.backfillAssetSlices"/>
         <ActionImport Name="recheckFailedSubmits" Action="CardanoIndexerService.recheckFailedSubmits"/>
         <ActionImport Name="backfillEpochs" Action="CardanoIndexerService.backfillEpochs"/>
@@ -111,6 +112,7 @@
         <Property Name="epochDataImport" Type="CardanoIndexerService.EpochDataImportStatus"/>
         <Property Name="datumBackfill" Type="CardanoIndexerService.DatumBackfillStatus"/>
         <Property Name="metadataBackfill" Type="CardanoIndexerService.MetadataBackfillStatus"/>
+        <Property Name="metadataPayloadBackfill" Type="CardanoIndexerService.MetadataPayloadBackfillStatus"/>
         <Property Name="sliceBackfill" Type="CardanoIndexerService.AssetSliceBackfillStatus"/>
         <Property Name="epochBackfill" Type="CardanoIndexerService.EpochBackfillStatus"/>
         <Property Name="failedRecheck" Type="CardanoIndexerService.FailedRecheckStatus"/>
@@ -218,6 +220,20 @@
         <Property Name="atSlot" Type="Edm.String"/>
         <Property Name="toSlot" Type="Edm.String"/>
         <Property Name="rows" Type="Edm.Int64"/>
+        <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
+        <Property Name="error" Type="Edm.String"/>
+      </ComplexType>
+      <ComplexType Name="MetadataPayloadBackfillStatus">
+        <Property Name="status" Type="Edm.String"/>
+        <Property Name="fromSlot" Type="Edm.String"/>
+        <Property Name="toSlot" Type="Edm.String"/>
+        <Property Name="atSlot" Type="Edm.String"/>
+        <Property Name="blocks" Type="Edm.Int64"/>
+        <Property Name="transactions" Type="Edm.Int64"/>
+        <Property Name="labels" Type="Edm.Int64"/>
+        <Property Name="payloads" Type="Edm.Int64"/>
+        <Property Name="incomplete" Type="Edm.Int64"/>
         <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
         <Property Name="finishedAt" Type="Edm.DateTimeOffset" Precision="7"/>
         <Property Name="error" Type="Edm.String"/>
@@ -359,6 +375,11 @@
         <Parameter Name="fromSlot" Type="Edm.Int64"/>
         <Parameter Name="toSlot" Type="Edm.Int64"/>
         <ReturnType Type="CardanoIndexerService.BackfillResult"/>
+      </Action>
+      <Action Name="backfillMetadataPayloads" IsBound="false">
+        <Parameter Name="fromSlot" Type="Edm.Int64"/>
+        <Parameter Name="toSlot" Type="Edm.Int64"/>
+        <ReturnType Type="CardanoIndexerService.CertificateBackfillResult"/>
       </Action>
       <Action Name="backfillAssetSlices" IsBound="false">
         <ReturnType Type="CardanoIndexerService.BackfillResult"/>
@@ -656,6 +677,10 @@
         <Annotation Term="Common.Label" String="Metadata Backfill Status"/>
         <Annotation Term="Core.Description" String="Progress of the chain-position fill started with backfillMetadataPositions; process-local, none after a restart"/>
       </Annotations>
+      <Annotations Target="CardanoIndexerService.CrawlerStatus/metadataPayloadBackfill">
+        <Annotation Term="Common.Label" String="Metadata Payload Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the payload repair started with backfillMetadataPayloads; process-local, none after a restart"/>
+      </Annotations>
       <Annotations Target="CardanoIndexerService.CrawlerStatus/sliceBackfill">
         <Annotation Term="Common.Label" String="Asset Slice Backfill Status"/>
         <Annotation Term="Core.Description" String="Progress of the fill started with backfillAssetSlices; process-local, none after a restart"/>
@@ -715,6 +740,10 @@
       <Annotations Target="CardanoIndexerService.MetadataBackfillStatus">
         <Annotation Term="Common.Label" String="Metadata Backfill Status"/>
         <Annotation Term="Core.Description" String="Progress of the chain-position fill started with backfillMetadataPositions; process-local, none after a restart"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.MetadataPayloadBackfillStatus">
+        <Annotation Term="Common.Label" String="Metadata Payload Backfill Status"/>
+        <Annotation Term="Core.Description" String="Progress of the payload repair started with backfillMetadataPayloads; process-local, none after a restart"/>
       </Annotations>
       <Annotations Target="CardanoIndexerService.AssetSliceBackfillStatus">
         <Annotation Term="Common.Label" String="Asset Slice Backfill Status"/>
@@ -872,6 +901,19 @@
       <Annotations Target="CardanoIndexerService.backfillMetadataPositions()/$ReturnType">
         <Annotation Term="Common.Label" String="Backfill Result"/>
       </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPayloads()">
+        <Annotation Term="Common.Label" String="Backfill Metadata Payloads"/>
+        <Annotation Term="Core.Description" String="Replace the stored payload of TransactionMetadata rows that is missing or differs from the chain, for blocks the crawl already holds, from a second chain-sync stream (Ogmios started with --include-metadata-cbor). A crawl over Ogmios without that flag stored metadata without its byte strings. Reads and writes only that table and writes only rows that differ, so a repeat run writes nothing. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().metadataPayloadBackfill."/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPayloads()/fromSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPayloads()/toSlot">
+        <Annotation Term="Validation.Minimum" Int="0"/>
+      </Annotations>
+      <Annotations Target="CardanoIndexerService.backfillMetadataPayloads()/$ReturnType">
+        <Annotation Term="Common.Label" String="Certificate Backfill Result"/>
+      </Annotations>
       <Annotations Target="CardanoIndexerService.backfillAssetSlices()">
         <Annotation Term="Common.Label" String="Backfill Asset Slices"/>
         <Annotation Term="Core.Description" String="Write policy id, asset name in hex and decoded, and CIP-14 fingerprint of every stored asset row (TransactionOutputAssets, TransactionInputAssetCopies, LedgerUTxOAssets, LedgerAddressAssets, and every slice of UTxOAssets and AddressAssets) as derived from its unit. Rows that already agree are left alone; a repeat changes nothing. No backend call; the crawler may keep running. Runs in the background; progress via getStatus().sliceBackfill."/>
@@ -965,6 +1007,10 @@
               <PropertyValue Property="Value" String="metadataBackfill"/>
             </Record>
             <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="metadataPayloadBackfill"/>
+              <PropertyValue Property="Value" String="metadataPayloadBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
               <Annotation Term="Core.SymbolicName" String="epochBackfill"/>
               <PropertyValue Property="Value" String="epochBackfill"/>
             </Record>
@@ -1027,6 +1073,10 @@
             <Record Type="Validation.AllowedValue">
               <Annotation Term="Core.SymbolicName" String="metadataBackfill"/>
               <PropertyValue Property="Value" String="metadataBackfill"/>
+            </Record>
+            <Record Type="Validation.AllowedValue">
+              <Annotation Term="Core.SymbolicName" String="metadataPayloadBackfill"/>
+              <PropertyValue Property="Value" String="metadataPayloadBackfill"/>
             </Record>
             <Record Type="Validation.AllowedValue">
               <Annotation Term="Core.SymbolicName" String="epochBackfill"/>

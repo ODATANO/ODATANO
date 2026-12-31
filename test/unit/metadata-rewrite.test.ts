@@ -1,10 +1,10 @@
 /**
- * The metadata rewrite of backfillTransactions against the real model on an in-memory SQLite:
+ * The metadata rewrite of the backfills against the real model on an in-memory SQLite:
  * stored rows are matched by transaction and label, and a second run writes nothing.
  */
 import cds from '@sap/cds';
 import path from 'path';
-import { rewriteMetadata } from '../../srv/blockchain/crawler/transaction-backfill';
+import { rewriteMetadata } from '../../srv/blockchain/crawler/metadata-payload-backfill';
 import type { MetadataLabelTx, Transaction } from '../../srv/utils/types';
 
 const { SELECT, INSERT, DELETE } = cds.ql;
