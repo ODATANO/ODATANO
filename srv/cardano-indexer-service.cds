@@ -112,6 +112,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         outputs      : Integer64; // output rows that got a datum or reference-script field
         redeemers    : Integer64;
         datums       : Integer64;
+        metadata     : Integer64; // metadata rows whose payload was missing or differed from the chain
         rewritten    : Integer64; // transactions whose stored rows differed in order or extent from the ledger view, now rewritten
         skipped      : Integer64; // transactions whose stored inputs differ from the stream
         startedAt    : Timestamp;
@@ -385,7 +386,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     action   backfillCertificates(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;
 
     @title      : 'Backfill Transactions'
-    @description: 'Complete transactions the crawl already holds from a second chain-sync stream (Ogmios): input outpoints, the spent output datum and reference-script hash, missing input addresses, empty datum and reference-script fields of stored outputs, TransactionRedeemers and TransactionDatums. Fills empty fields only; a transaction whose stored inputs differ from the stream is skipped. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().transactionBackfill.'
+    @description: 'Complete transactions the crawl already holds from a second chain-sync stream (Ogmios): input outpoints, the spent output datum and reference-script hash, missing input addresses, empty datum and reference-script fields of stored outputs, TransactionRedeemers and TransactionDatums. Fills empty fields only; a transaction whose stored inputs differ from the stream is skipped. A stored metadata payload that is missing or differs from the chain is replaced, where Ogmios sends the metadata CBOR (--include-metadata-cbor). fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().transactionBackfill.'
     @requires   : 'Admin'
     @odatano.agent: 'operator'
     action   backfillTransactions(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;

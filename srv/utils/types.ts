@@ -260,6 +260,7 @@ export interface MetadataLabelTx {
   txHash: Hex;
   label: number | string;
   json?: JSONValue;
+  incomplete?: boolean; // default false; true = the source may have left byte strings out of json
 }
 
 /** Stake account information */

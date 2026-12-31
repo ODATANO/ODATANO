@@ -13,6 +13,7 @@ import {
   SubmitOutcomeUnknownError,
   isSubmitRejection,
   isBackendVerdict,
+  isOperationFailure,
   errorText,
   ERROR_TEXT_MAX,
   nodeRejectionReason,
@@ -840,6 +841,37 @@ describe('isSubmitRejection', () => {
   it('is false as soon as one asked backend gave no verdict, and when none was asked', () => {
     expect(isSubmitRejection(new AllBackendsFailedError([outage, refusal]))).toBe(false);
     expect(isSubmitRejection(new AllBackendsFailedError([], undefined, ['koios: circuit open']))).toBe(false);
+  });
+});
+
+describe('isOperationFailure', () => {
+  const httpError = (status: number, data: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data } });
+
+  it('is true for a server error and a database error the provider answered with', () => {
+    expect(isOperationFailure(normalizeBackendError(httpError(503), 'koios'))).toBe(true);
+    expect(isOperationFailure(normalizeBackendError(httpError(502), 'koios'))).toBe(true);
+    const sqlFault = normalizeBackendError(httpError(400, { code: '42804', message: 'structure of query does not match' }), 'koios');
+    expect(sqlFault).toBeInstanceOf(ProviderUnavailableError);
+    expect(isOperationFailure(sqlFault)).toBe(true);
+  });
+
+  it('is false without an answer: not reachable, a timeout of the call', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED' });
+    expect(isOperationFailure(normalizeBackendError(refused, 'koios'))).toBe(false);
+    expect(isOperationFailure(new ProviderUnavailableError('Backend timeout', 'koios', 60_000))).toBe(false);
+  });
+
+  it('is false for a rate limit and a refused key, which concern every call', () => {
+    expect(isOperationFailure(normalizeBackendError(httpError(429), 'koios'))).toBe(false);
+    expect(isOperationFailure(normalizeBackendError(httpError(503, { error: 'rate limit reached' }), 'koios'))).toBe(false);
+    for (const status of [401, 402, 403]) expect(isOperationFailure(normalizeBackendError(httpError(status), 'koios'))).toBe(false);
+  });
+
+  it('keeps the status of the answer out of the response body', () => {
+    const err = normalizeBackendError(httpError(503), 'koios');
+    expect(err.providerStatus).toBe(503);
+    expect(Object.keys(err)).not.toContain('providerStatus');
   });
 });
 

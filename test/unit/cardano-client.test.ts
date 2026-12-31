@@ -594,7 +594,7 @@ describe('CardanoClient Configuration', () => {
       // Force circuit open for primary backend
       const cb = (client as any).circuitBreaker;
       for (let i = 0; i < 6; i++) {
-        cb.recordFailure('odatano');
+        cb.recordBackendFailure('odatano');
       }
 
       const result = await client.getNetworkInformation();
@@ -616,7 +616,7 @@ describe('CardanoClient Configuration', () => {
       // Force circuit open for koios
       const cb = (client as any).circuitBreaker;
       for (let i = 0; i < 6; i++) {
-        cb.recordFailure('koios');
+        cb.recordBackendFailure('koios');
       }
 
       await expect(client.getNetworkInformation()).rejects.toThrow(AllBackendsFailedError);
@@ -643,7 +643,7 @@ describe('CardanoClient Configuration', () => {
       const result = await client.getNetworkInformation();
       expect(result).toBe(mockNetworkInfo);
       expect(live.getNetworkInformation).not.toHaveBeenCalled();
-      expect((client as any).circuitBreaker.shouldAttempt('ogmios')).toBe(true);
+      expect((client as any).circuitBreaker.refusal('ogmios', 'getNetworkInformation')).toBeNull();
     });
 
     it('keeps the circuit closed on 4xx client errors but opens it on 5xx', async () => {
@@ -654,6 +654,7 @@ describe('CardanoClient Configuration', () => {
       const mockBackend = {
         name: 'koios',
         getNetworkInformation: vi.fn().mockRejectedValue(new TransactionValidationError('bad input')), // 400
+        getLatestBlock: vi.fn(),
       };
       (client as any).historicalBackends = [mockBackend];
       (client as any).initialized = true;
@@ -663,23 +664,75 @@ describe('CardanoClient Configuration', () => {
       for (let i = 0; i < 6; i++) {
         await expect(client.getNetworkInformation()).rejects.toThrow(AllBackendsFailedError);
       }
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.getState('koios')).toBe('closed');
+      expect(cb.getState('koios', 'getNetworkInformation')).toBe('closed');
 
       // a rate limit is no verdict about the request: the backend is backed off like on a 5xx
       mockBackend.getNetworkInformation.mockRejectedValue(new RateLimitError('rate limited', 'koios')); // 429
       for (let i = 0; i < 6; i++) {
         await expect(client.getNetworkInformation()).rejects.toThrow(AllBackendsFailedError);
       }
-      expect(cb.shouldAttempt('koios')).toBe(false);
-      cb.recordSuccess('koios');
-      (cb as any).circuits.clear();
+      expect(cb.getState('koios')).toBe('open');
+      cb.reset();
 
-      // real backend-health errors (5xx) open the circuit
+      // a backend that gives no answer is taken out for every operation
       mockBackend.getNetworkInformation.mockRejectedValue(new ProviderUnavailableError('koios down', 'koios')); // 503
       for (let i = 0; i < 6; i++) {
         await expect(client.getNetworkInformation()).rejects.toThrow(AllBackendsFailedError);
       }
-      expect(cb.shouldAttempt('koios')).toBe(false);
+      expect(cb.getState('koios')).toBe('open');
+      await expect(client.getLatestBlock()).rejects.toThrow('no backend available (koios: circuit open)');
+      expect(mockBackend.getLatestBlock).not.toHaveBeenCalled();
+    });
+
+    it('takes only the operation out when the provider answers its calls with a server error', async () => {
+      const config = createTestConfig({ backends: ['koios'] });
+      const client = new CardanoClient(config);
+      // what an HTTP client throws for an answered 503
+      const answered = Object.assign(new Error('Request failed with status code 503'), { response: { status: 503, data: {} } });
+      const mockBackend = {
+        name: 'koios',
+        getTransaction: vi.fn().mockRejectedValue(answered),
+        getLatestBlock: vi.fn().mockResolvedValue({ hash: 'b'.repeat(64) }),
+      };
+      (client as any).historicalBackends = [mockBackend];
+      (client as any).initialized = true;
+      const cb = (client as any).circuitBreaker;
+
+      for (let i = 0; i < 5; i++) await expect(client.getTransaction('a'.repeat(64))).rejects.toThrow(AllBackendsFailedError);
+      await expect(client.getTransaction('a'.repeat(64))).rejects.toThrow('no backend available (koios: circuit open for getTransaction)');
+      expect(mockBackend.getTransaction).toHaveBeenCalledTimes(5);
+
+      expect(cb.getState('koios')).toBe('closed');
+      expect(await client.getLatestBlock()).toEqual({ hash: 'b'.repeat(64) });
+    });
+
+    it('counts a refused key for the whole backend', async () => {
+      const config = createTestConfig({ backends: ['koios'] });
+      const client = new CardanoClient(config);
+      const refused = Object.assign(new Error('Request failed with status code 403'), { response: { status: 403, data: {} } });
+      const mockBackend = { name: 'koios', getTransaction: vi.fn().mockRejectedValue(refused), getLatestBlock: vi.fn() };
+      (client as any).historicalBackends = [mockBackend];
+      (client as any).initialized = true;
+
+      for (let i = 0; i < 5; i++) await expect(client.getTransaction('a'.repeat(64))).rejects.toThrow(AllBackendsFailedError);
+      await expect(client.getLatestBlock()).rejects.toThrow('no backend available (koios: circuit open)');
+      expect(mockBackend.getLatestBlock).not.toHaveBeenCalled();
+    });
+
+    it('counts a failed init retry as a failure of the backend', async () => {
+      const config = createTestConfig({ backends: ['koios'] });
+      const client = new CardanoClient(config);
+      const mockBackend = { name: 'koios', init: vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED')), getLatestBlock: vi.fn() };
+      (client as any).historicalBackends = [mockBackend];
+      (client as any).initialized = true;
+      (client as any).uninitializedBackends.add(mockBackend);
+
+      for (let i = 0; i < 5; i++) await expect(client.getLatestBlock()).rejects.toThrow(AllBackendsFailedError);
+      expect(mockBackend.init).toHaveBeenCalledTimes(5);
+      await expect(client.getLatestBlock()).rejects.toThrow('no backend available (koios: circuit open)');
+      expect(mockBackend.init).toHaveBeenCalledTimes(5);
+      expect(mockBackend.getLatestBlock).not.toHaveBeenCalled();
     });
 
     it('closes a half-open circuit when the probes answer 404, so the backend is not shut out', async () => {
@@ -699,7 +752,7 @@ describe('CardanoClient Configuration', () => {
       await expect(client.getAccount('stake_test1x')).rejects.toThrow();
       await expect(client.getAccount('stake_test1x')).rejects.toThrow();
       expect(cb.getState('koios')).toBe('closed');
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.getState('koios', 'getAccount')).toBe('closed');
     });
   });
 
@@ -876,9 +929,9 @@ describe('CardanoClient Configuration', () => {
         evaluateTransaction: vi.fn().mockResolvedValue([]),
       };
       const cb = (client as any).circuitBreaker;
-      for (let i = 0; i < 6; i++) cb.recordFailure('ogmios');
+      for (let i = 0; i < 6; i++) cb.recordBackendFailure('ogmios');
 
-      await expect(client.evaluateTransaction('deadbeef')).rejects.toThrow(/circuit open/i);
+      await expect(client.evaluateTransaction('deadbeef')).rejects.toThrow('ogmios: circuit open');
       expect((client as any).liveBackend.evaluateTransaction).not.toHaveBeenCalled();
     });
   });
@@ -908,10 +961,10 @@ describe('CardanoClient Configuration', () => {
       expect(result).toBe(txMap);
       expect(healthy.getTransactionsBatch).toHaveBeenCalledTimes(1);
 
-      // the 5xx failure was recorded against the failing backend
+      // the failure was recorded against the failing backend
       const cb = (client as any).circuitBreaker;
-      for (let i = 0; i < 5; i++) cb.recordFailure('odatano');
-      expect(cb.shouldAttempt('odatano')).toBe(false); // 1 (recorded) + 5 = threshold reached
+      for (let i = 0; i < 4; i++) cb.recordBackendFailure('odatano');
+      expect(cb.getState('odatano')).toBe('open'); // 1 (recorded) + 4 = threshold reached
     });
   });
 

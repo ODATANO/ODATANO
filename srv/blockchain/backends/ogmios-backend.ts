@@ -15,6 +15,7 @@ import { ogmiosReferenceScript } from '../../utils/reference-script';
 import { handleBackendRequest } from '../../utils/backend-request-handler';
 import { BackendInitError, ChainSyncClosedError, ChainSyncFrameError, NotFoundError, ProviderUnavailableError, TransactionAlreadySubmittedError, TransactionValidationError, normalizeBackendError, errorText } from '../../utils/errors';
 import { getTxHashFromCbor } from '../../utils/tx-build-helper';
+import { metadatumJsonFromCbor } from '../../cbor/metadatum-json';
 import { installOgmiosFrameGuard } from './ogmios-frame-guard';
 import { callSignal } from './call-signal';
 import { epochOfSlot, epochStartSlot, slotToPosixSeconds } from '../../utils/epoch-slots';
@@ -376,6 +377,8 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
   private scanContext: Awaited<ReturnType<typeof createInteractionContext>> | null = null;
   private scanConnecting: Promise<Awaited<ReturnType<typeof createLedgerStateQueryClient>>> | null = null;
   private isShutdown = false;
+  /** True once the missing metadata CBOR was logged. */
+  private warnedMetadataWithoutCbor = false;
   private reconnectPromise: Promise<void> | null = null;
   private network: Network;
   private timeoutMs: number;
@@ -1484,6 +1487,22 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
 
   // A phase-2 invalid tx consumes its collaterals and creates only the collateral-return output.
   // `spends` selects which side the ledger applied, and the fee follows it.
+  // One metadata label, read from its CBOR where Ogmios sends it. The JSON of Ogmios has no byte
+  // strings: a map lacks those entries, and a label that is one has no JSON at all.
+  private mapMetadataLabel(txHash: string, label: string, value: { json?: unknown; cbor?: string }): MetadataLabelTx {
+    if (value.cbor) {
+      try {
+        return { txHash, label, json: metadatumJsonFromCbor(value.cbor) };
+      } catch (err: unknown) {
+        logger.warn(`Metadata label ${label} of transaction ${txHash} cannot be read from its CBOR, the JSON of Ogmios is stored: ${errorText(err)}`);
+      }
+    } else if (!this.warnedMetadataWithoutCbor) {
+      this.warnedMetadataWithoutCbor = true;
+      logger.warn('Ogmios sends metadata without its CBOR, so byte strings in metadata are not stored. Start Ogmios with --include-metadata-cbor.');
+    }
+    return { txHash, label, json: value.json as MetadataLabelTx['json'], incomplete: true };
+  }
+
   private mapOgmiosTx(tx: OgmiosChainSyncTx, block: OgmiosPraosBlock, index: number, position: number): Transaction {
     const mapInput = (
       input: { transaction: { id: string }; index: number },
@@ -1526,13 +1545,8 @@ export class OgmiosBackend implements EvaluatingBackend, ChainSyncBackend, Ledge
           : [])
       : (tx.outputs ?? []).map((output, outputIndex) => mapOutput(output, outputIndex, false));
 
-    const metadataEntries: MetadataLabelTx[] = tx.metadata?.labels
-      ? Object.entries(tx.metadata.labels).map(([label, v]) => ({
-          txHash: tx.id,
-          label,
-          json: v.json as MetadataLabelTx['json'],
-        }))
-      : [];
+    const metadataEntries: MetadataLabelTx[] = Object.entries(tx.metadata?.labels ?? {})
+      .map(([label, value]) => this.mapMetadataLabel(tx.id, label, value));
 
     // A phase-2 failure pays `total_collateral`, not the declared fee; the body often omits it,
     // so the indexer derives the rest from the resolved collateral inputs later.

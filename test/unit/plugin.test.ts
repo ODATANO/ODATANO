@@ -44,13 +44,13 @@ describe('src/plugin.ts — bootstrap fault tolerance', () => {
     const scripts = packageJson.scripts as Record<string, string | undefined>;
     expect([scripts.preinstall, scripts.install, scripts.postinstall]).toEqual([undefined, undefined, undefined]);
     expect(packageJson.overrides.esbuild).toBe('0.28.2');
-    expect(packageJson.overrides.ws).toBe('7.5.14');
+    expect(packageJson.overrides.ws).toBe('7.5.16');
     expect(routerPackageJson.dependencies['@sap/approuter']).toBe('24.0.0');
     // The router must not depend on the root package: a `file:../..` dependency makes
     // the MTA production install run the root `prepare` build without devDependencies.
     expect((routerPackageJson.dependencies as Record<string, string | undefined>)['@odatano/core']).toBeUndefined();
     expect((routerPackageJson.dependencies as Record<string, string | undefined>).odatano).toBeUndefined();
-    expect((routerPackageJson as Record<string, unknown>).overrides).toBeUndefined();
+    expect((routerPackageJson as Record<string, unknown>).overrides).toEqual({ ws: '8.23.4' });
   });
 
   it('gates crawler control actions with the XSUAA Admin scope', async () => {

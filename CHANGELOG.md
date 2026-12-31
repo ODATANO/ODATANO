@@ -5,6 +5,54 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.2] - A failing provider endpoint no longer stops the other reads, metadata bytes from Ogmios
+
+### Fixed
+
+- A crawl over Ogmios stored transaction metadata without its byte strings: a map lacked those entries, a
+  list with one was missing, and a label that is a byte string had an empty payload. The crawler now reads
+  each label from its CBOR, which Ogmios sends when started with `--include-metadata-cbor`. A byte string is
+  stored as `0x` plus its hex, the form Koios answers with and `metadataJson` of the build actions reads.
+  Without the flag the crawler stores the JSON of Ogmios as before and logs one warning.
+- A provider endpoint that answered its calls with a server error stopped every read of that backend: five
+  failures opened the circuit of the backend for 30 seconds, and until then reads the provider still served
+  answered 503 `no backend available (koios: circuit open)`. With Koios as the only backend one address read
+  was enough while `tx_info` answered 503. The circuit breaker now keeps one circuit per operation next to
+  the one per backend. A failure the provider answered itself, a 5xx or a database error, counts for that
+  operation only. No answer (not reachable, a timeout), a rate limit and a refused key count for the whole
+  backend as before.
+
+### Changed
+
+- The 503 of a skipped backend names the circuit: `koios: circuit open` for the backend,
+  `koios: circuit open for getTransaction` for one operation. A call that asks one backend only reads the
+  same; it read `Circuit open for ogmios` before.
+- A failed retry of a backend's init counts as a failure for every call that waited for it, no longer once
+  for the retry.
+- `backfillTransactions` replaces a stored metadata payload that is missing or differs from the chain and
+  counts the rows in `getStatus().transactionBackfill.metadata`.
+- `$metadata` of the indexer service: the property `metadata` of the transaction backfill status and the
+  description of `backfillTransactions`.
+- `docker-compose.yml` starts Ogmios with `--include-metadata-cbor`.
+
+### Security
+
+- `ws` 7.5.16 for the Ogmios client and 8.23.4 in the app router, the latter through an override because
+  `@sap/approuter` 24.0.0 names 8.23.2 (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w,
+  GHSA-25qv-j4h4-x525: a peer can exhaust memory, crash or block the process with WebSocket frames).
+
+### Upgrade
+
+- An instance that crawls over Ogmios starts Ogmios with `--include-metadata-cbor`, then runs
+  `backfillTransactions` over the crawled range once. It repairs the stored payloads; a second run writes
+  nothing. No schema change.
+- A project that uses the package takes `ws` 7.5.16 into its own lockfile with `npm update ws`.
+
+### Internal
+
+- The audit of the development tree excepts the `ws` 8.23.3 bundled in `@sap/cds-dk` 10.2.2 until
+  2027-02-28. It serves the live reload of `cds watch` and is in no tree that ships.
+
 ## [v2.1.1] - Transactions at protocol version 12, start retried until a backend answers
 
 ### Fixed

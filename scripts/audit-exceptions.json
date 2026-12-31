@@ -1,4 +1,8 @@
 {
+  ".": [
+    { "id": "GHSA-8862-65x6-997w", "until": "2027-02-28", "reason": "ws 8.23.3 bundled in @sap/cds-dk 10.2.2, the latest release; serves the live reload of cds watch, development only, in no tree that ships" },
+    { "id": "GHSA-25qv-j4h4-x525", "until": "2027-02-28", "reason": "ws 8.23.3 bundled in @sap/cds-dk 10.2.2, the latest release; serves the live reload of cds watch, development only, in no tree that ships" }
+  ],
   "app/wallet": [
     { "id": "GHSA-25mm-r35j-6hgm", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote and cacache need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },
     { "id": "GHSA-mhqm-9wj8-w7r4", "until": "2027-02-28", "reason": "tar 7 under @ui5/cli (pacote and cacache need ^7, fix only in tar 8); build tooling, nothing from that tree ships" },

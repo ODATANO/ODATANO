@@ -3,9 +3,11 @@
  * its message handlers driven with fixture payloads (mapping, ordering, tip, skip and error paths).
  */
 
+/** The one logger every module of this file gets. */
+const log = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }));
 vi.mock('@sap/cds', () => {
   const cdsMock = {
-  log: vi.fn(() => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() })),
+  log: vi.fn(() => log),
 };
   return { default: cdsMock, ...cdsMock };
 });
@@ -255,7 +257,48 @@ describe('OgmiosBackend.openChainSync', () => {
     expect(tx.outputs[0].inlineDatum).toBe('d87980');
     expect(tx.outputs[0].referenceScriptHash).toBeNull();
     // metadata labels mapped
-    expect(tx.metadata).toEqual([{ txHash: 'c'.repeat(64), label: '721', json: { name: 'nft' } }]);
+    expect(tx.metadata).toEqual([{ txHash: 'c'.repeat(64), label: '721', json: { name: 'nft' }, incomplete: true }]);
+  });
+
+  describe('metadata labels', () => {
+    const mapped = async (labels: Record<string, { json?: unknown; cbor?: string }>) => {
+      const { rolled } = await openStream();
+      const base = praosBlock().transactions[0];
+      await captured.handlers!.rollForward(
+        { block: praosBlock({ transactions: [{ ...base, metadata: { labels } }] }), tip: 'origin' }, vi.fn());
+      return rolled[0].txs[0].metadata;
+    };
+    const warnings = (): string[] => log.warn.mock.calls.map((c) => String(c[0]));
+    // {"v": 1, "hash": h'c8c8'}: the JSON of Ogmios leaves the byte string out
+    const withBytes = 'a26176016468617368' + '42c8c8';
+    beforeEach(() => { log.warn.mockClear(); });
+
+    it('reads a label from its CBOR, with the byte strings its JSON lacks', async () => {
+      expect(await mapped({ '1155': { json: { v: 1 }, cbor: withBytes } })).toEqual([
+        { txHash: 'c'.repeat(64), label: '1155', json: { v: 1, hash: '0xc8c8' } },
+      ]);
+      expect(warnings()).toEqual([]);
+    });
+
+    it('reads a label that has no JSON at all', async () => {
+      expect(await mapped({ '7': { cbor: '42c8c8' } })).toEqual([{ txHash: 'c'.repeat(64), label: '7', json: '0xc8c8' }]);
+    });
+
+    it('marks a label without CBOR as incomplete and names the Ogmios flag once', async () => {
+      expect(await mapped({ '1': { json: { v: 1 } }, '2': { json: 'two' } })).toEqual([
+        { txHash: 'c'.repeat(64), label: '1', json: { v: 1 }, incomplete: true },
+        { txHash: 'c'.repeat(64), label: '2', json: 'two', incomplete: true },
+      ]);
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain('--include-metadata-cbor');
+    });
+
+    it('keeps the JSON of Ogmios when the CBOR cannot be read', async () => {
+      expect(await mapped({ '1': { json: { v: 1 }, cbor: 'f5' } })).toEqual([
+        { txHash: 'c'.repeat(64), label: '1', json: { v: 1 }, incomplete: true },
+      ]);
+      expect(warnings()[0]).toContain('cannot be read from its CBOR');
+    });
   });
 
   it('hashes an output reference script', async () => {

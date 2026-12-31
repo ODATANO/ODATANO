@@ -1,6 +1,6 @@
 # ODATANO User Guide
 
-**Version:** v2.1.1
+**Version:** v2.1.2
 
 How to call the ODATANO services: reading chain data, building, signing and submitting transactions, and
 the optional crawler, wallet worker and agent grants.
@@ -173,6 +173,14 @@ POST /DecodePlutusData
   `fromSlot`.
 - A row stored by an earlier version has no `txSeq` and is left out until `backfillMetadataPositions` has
   run, see [Backfills](CRAWLER_GUIDE.md#backfills).
+
+**Metadata payload.** `payload` is the JSON of one label, the same on every source:
+
+- A byte string is the text `0x` plus its hex. `metadataJson` of the build actions reads such a text as bytes.
+- A whole number is a JSON number.
+- A map key is text: a number in decimal, a byte string as `0x` plus hex, a list or a map as its JSON text.
+- A crawl over Ogmios needs `--include-metadata-cbor` for the byte strings, see
+  [Backend Configuration](BACKEND_CONFIGURATION.md).
 
 **Epoch parameters and stake distribution.** `EpochParameters` holds the nonce and `maxTxSize` per epoch.
 `EpochStakeDistributions` and `EpochPoolStakes` hold the stake per pool that an epoch uses. See

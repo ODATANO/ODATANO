@@ -14,7 +14,7 @@ vi.mock('@sap/cds', () => {
 
 import { KoiosBackend, mapKoiosCertificates } from '../../srv/blockchain/backends/koios-backend';
 import { CARDANO_DEFAULTS } from '../../srv/utils/const';
-import { NotFoundError, ProviderUnavailableError } from '../../srv/utils/errors';
+import { NotFoundError, ProviderUnavailableError, isOperationFailure } from '../../srv/utils/errors';
 
 describe('KoiosBackend', () => {
   let backend: KoiosBackend;
@@ -358,6 +358,24 @@ describe('KoiosBackend', () => {
     });
   });
 
+  describe('failures of one endpoint', () => {
+    it('marks a 503 Koios answered itself as a failure of the operation, an unreachable Koios not', async () => {
+      nock(KOIOS_BASE_URL)
+        .post('/api/v1/tx_info')
+        .reply(503, '<html><body><h1>503 Service Unavailable</h1>No server is available to handle this request.</body></html>');
+      const answered = await backend.getTransaction('a'.repeat(64)).catch(e => e);
+      expect(answered).toBeInstanceOf(ProviderUnavailableError);
+      expect(isOperationFailure(answered)).toBe(true);
+
+      nock(KOIOS_BASE_URL)
+        .post('/api/v1/tx_info')
+        .replyWithError(Object.assign(new Error('connect ECONNREFUSED 203.0.113.1:443'), { code: 'ECONNREFUSED' }));
+      const unreachable = await backend.getTransaction('a'.repeat(64)).catch(e => e);
+      expect(unreachable).toBeInstanceOf(ProviderUnavailableError);
+      expect(isOperationFailure(unreachable)).toBe(false);
+    });
+  });
+
   describe('getAddress', () => {
     it('takes the script flag from /address_info and the type from the address', async () => {
       // an /address_info row as the Koios OpenAPI schema defines it
@@ -535,6 +553,7 @@ describe('KoiosBackend', () => {
       const err = await backend.getDrep(DREP_ID).catch(e => e);
       expect(err).toBeInstanceOf(ProviderUnavailableError);
       expect(err.statusCode).toBe(503);
+      expect(isOperationFailure(err)).toBe(true);
       expect(scope.isDone()).toBe(true);
     });
 

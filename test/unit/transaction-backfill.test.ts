@@ -37,6 +37,7 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   TransactionInputAssetCopies: 'TransactionInputAssetCopies',
   TransactionRedeemers: 'TransactionRedeemers',
   TransactionDatums: 'TransactionDatums',
+  TransactionMetadata: 'TransactionMetadata',
   TransactionOutputs: 'TransactionOutputs',
   TransactionOutputAssets: 'TransactionOutputAssets',
   Transactions: 'Transactions',
@@ -47,7 +48,7 @@ vi.mock('../../srv/blockchain/crawler/sync-state', () => ({
 }));
 
 import cds from '@sap/cds';
-import { backfillTransactions, inputFillStatement } from '../../srv/blockchain/crawler/transaction-backfill';
+import { backfillTransactions, inputFillStatement, samePayload } from '../../srv/blockchain/crawler/transaction-backfill';
 import type { ChainSyncCallbacks, ChainSyncHandle } from '../../srv/blockchain/backends/cardano-backend';
 import type { Transaction, TxInputLine } from '../../srv/utils/types';
 
@@ -81,8 +82,11 @@ const resolver = {
 };
 
 type Row = Record<string, unknown>;
+/** Stored metadata rows the next fakeIndex answers with. */
+let storedMetadata: Row[] = [];
 function fakeIndex(inputs: Row[], lovelace: Row[] = [], assets: Row[] = lovelace, outputs: Row[] = []) {
   dbRun.mockImplementation(async (q: Q) => {
+    if (q.entity === 'TransactionMetadata' && q._op === 'SELECT.many') return storedMetadata;
     if (q.entity === 'Blocks') {
       if (q._op === 'SELECT.one') return { hash: 'start', slot: 100 };
       return [{ hash: 'b1' }];
@@ -118,7 +122,7 @@ const updates = () => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'UPD
 const upserts = (entity: string) => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'UPSERT' && q.entity === entity);
 const run = (txs: Transaction[]) => backfillTransactions({ client: fakeClient([[block(SLOT, 'b1'), txs]]), indexer: resolver, fromSlot: SLOT, toSlot: SLOT });
 
-beforeEach(() => { dbRun.mockReset(); resolver.resolveInputs.mockClear(); });
+beforeEach(() => { dbRun.mockReset(); resolver.resolveInputs.mockClear(); storedMetadata = []; });
 
 describe('backfillTransactions', () => {
   it('fills outpoint and datum of old rows and writes the redeemers and witness datums', async () => {
@@ -271,6 +275,55 @@ describe('backfillTransactions', () => {
     } finally {
       delete (cds as unknown as { db?: unknown }).db;
     }
+  });
+
+  describe('metadata', () => {
+    const label = (id: string, json: unknown, incomplete?: boolean) => ({ txHash: T, label: id, json, ...(incomplete ? { incomplete } : {}) }) as any;
+    const stored = (id: number, payload: string | null): Row => ({ id: String(id), tx_hash: T, payload });
+
+    it('replaces a stored payload that lacks the byte values of the chain, and fills an empty one', async () => {
+      storedMetadata = [stored(1155, '{"v":1}'), stored(7, null)];
+      fakeIndex([]);
+      const result = await run([chainTx([], { metadata: [label('1155', { v: 1, hash: '0xc8c8' }), label('7', '0xbeef')] })]);
+
+      expect(result.metadata).toBe(2);
+      expect(upserts('TransactionMetadata')[0].entries).toEqual([
+        { id: 1155, tx_hash: T, label: '1155', payload: '{"v":1,"hash":"0xc8c8"}', txSeq: SEQ },
+        { id: 7, tx_hash: T, label: '7', payload: '"0xbeef"', txSeq: SEQ },
+      ]);
+    });
+
+    it('stores a label the index does not hold yet', async () => {
+      fakeIndex([]);
+      const result = await run([chainTx([], { metadata: [label('674', { msg: ['hi'] })] })]);
+      expect(result.metadata).toBe(1);
+      expect(upserts('TransactionMetadata')[0].entries).toEqual([{ id: 674, tx_hash: T, label: '674', payload: '{"msg":["hi"]}', txSeq: SEQ }]);
+    });
+
+    it('leaves a payload with the same content alone, whatever the order of its keys', async () => {
+      storedMetadata = [stored(1155, '{"hash":"0xc8c8","v":1,"point":{"b":2,"a":[1,"x"]}}')];
+      fakeIndex([]);
+      const result = await run([chainTx([], { metadata: [label('1155', { v: 1, point: { a: [1, 'x'], b: 2 }, hash: '0xc8c8' })] })]);
+      expect(result.metadata).toBe(0);
+      expect(upserts('TransactionMetadata')).toEqual([]);
+    });
+
+    it('never replaces a stored payload with a label the stream could not read in full', async () => {
+      storedMetadata = [stored(1155, '{"v":1,"hash":"0xc8c8"}')];
+      fakeIndex([]);
+      const result = await run([chainTx([], { metadata: [label('1155', { v: 1 }, true)] })]);
+      expect(result.metadata).toBe(0);
+      expect(dbRun.mock.calls.map(c => c[0]).filter(q => q.entity === 'TransactionMetadata')).toEqual([]);
+    });
+
+    it('compares payloads by content', () => {
+      expect(samePayload('{"a":1,"b":[1,2]}', '{"b":[1,2],"a":1}')).toBe(true);
+      expect(samePayload('{"a":1,"b":[1,2]}', '{"a":1,"b":[2,1]}')).toBe(false);
+      expect(samePayload('{"n":18446744073709551615}', '{"n":18446744073709551614}')).toBe(false);
+      expect(samePayload(null, null)).toBe(true);
+      expect(samePayload(null, '{}')).toBe(false);
+      expect(samePayload('not json', '{}')).toBe(false);
+    });
   });
 
   it('keeps existing values in the bulk statement (COALESCE) and has none for other databases', () => {

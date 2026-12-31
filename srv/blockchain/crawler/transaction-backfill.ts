@@ -2,20 +2,22 @@ import cds from '@sap/cds';
 import type { Transaction as CapTransaction } from '@sap/cds';
 import type { CardanoClient } from '../cardano-client';
 import type { ChainPoint } from '../backends/cardano-backend';
-import type { Transaction, TxInputLine } from '../../utils/types';
-import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, transactionSeq } from '../../utils/mappers';
+import type { JSONValue, Transaction, TxInputLine } from '../../utils/types';
+import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, mapTransactionMetadata, transactionSeq } from '../../utils/mappers';
+import { parseJson, stringifyJson } from '../../utils/deep-json';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { streamCrawledBlocks } from './certificate-backfill';
 import { fillOutputFields } from './output-datum-backfill';
 import { bulkSqlKind, connectedDbKind, jsonFillUpdate, type FillColumn } from '../../utils/db-kind';
 import type { LedgerLookup } from '../ledger-state';
-import { TransactionInputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputs, TransactionOutputAssets, TransactionRedeemers, TransactionDatums, type TransactionInput } from '#cds-models/odatano/cardano';
+import { TransactionInputs, TransactionInputAssets, TransactionInputAssetCopies, TransactionOutputs, TransactionOutputAssets, TransactionRedeemers, TransactionDatums, TransactionMetadata, type TransactionInput } from '#cds-models/odatano/cardano';
 
 const { SELECT, UPDATE, UPSERT, DELETE } = cds.ql;
 const logger = cds.log('TransactionBackfill');
 
 // Complete crawled transactions from a second chain-sync stream: spent outputs, input and output
-// fields, redeemers and witness datums. Only empty fields are filled. Mismatching transactions stay.
+// fields, redeemers, witness datums and metadata. Only empty fields are filled, and a metadata
+// payload that differs from the chain is replaced. Mismatching transactions stay.
 
 export class TransactionBackfillError extends Error {
   constructor(message: string) {
@@ -35,6 +37,8 @@ export interface TransactionBackfillProgress {
   outputs: number;
   redeemers: number;
   datums: number;
+  /** Metadata rows whose payload was missing or differed from the chain. */
+  metadata: number;
   /** Transactions whose stored rows differed from the ledger view (order, inputs or outputs the ledger did not apply) and were rewritten. */
   rewritten: number;
   /** Transactions left as they are: stored inputs differ from the stream. */
@@ -213,9 +217,49 @@ async function dropUnappliedOutputs(tx: CapTransaction, txs: Transaction[]): Pro
   return touched;
 }
 
+/** JSON text of `value` with the keys of every object in order, so two payloads compare by content. */
+function sortedJson(value: JSONValue): string {
+  const sort = (v: JSONValue): JSONValue => {
+    if (Array.isArray(v)) return v.map(sort);
+    if (v === null || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])]));
+  };
+  return stringifyJson(sort(value));
+}
+
+/** True when two stored payloads say the same; a payload too deep to compare counts as different. */
+export function samePayload(stored: string | null | undefined, fresh: string | null | undefined): boolean {
+  if (stored == null || fresh == null) return stored == null && fresh == null;
+  if (stored === fresh) return true;
+  try {
+    return sortedJson(parseJson(stored)) === sortedJson(parseJson(fresh));
+  } catch {
+    return false;
+  }
+}
+
+// Store the metadata of the stream where the stored payload is missing or says something else.
+// A label the stream could not read in full is left as it is. Returns the rows written.
+export async function rewriteMetadata(tx: CapTransaction, txs: Transaction[]): Promise<number> {
+  const fresh = txs.flatMap((t) => mapTransactionMetadata((t.metadata ?? []).filter((m) => !m.incomplete), transactionSeq(t)));
+  if (!fresh.length) return 0;
+  const rowKey = (hash: unknown, id: unknown): string => `${String(hash)}#${String(id)}`;
+  const stored = new Map<string, string | null>();
+  for (const hashes of chunk([...new Set(fresh.map((r) => r.tx_hash as string))], IN_CHUNK)) {
+    const rows = (await tx.run(SELECT.from(TransactionMetadata).columns('id', 'tx_hash', 'payload').where({ tx_hash: { in: hashes } }))) as Array<{ id: number | string; tx_hash: string; payload: string | null }>;
+    for (const r of rows ?? []) stored.set(rowKey(r.tx_hash, r.id), r.payload);
+  }
+  const changed = fresh.filter((r) => {
+    const key = rowKey(r.tx_hash, r.id);
+    return !stored.has(key) || !samePayload(stored.get(key), r.payload);
+  });
+  if (changed.length) await tx.run(UPSERT.into(TransactionMetadata).entries(changed));
+  return changed.length;
+}
+
 export async function backfillTransactions(opts: TransactionBackfillOptions): Promise<TransactionBackfillResult> {
   const { fromSlot, toSlot, indexer } = opts;
-  const progress: TransactionBackfillProgress = { atSlot: 0, blocks: 0, transactions: 0, inputs: 0, outputs: 0, redeemers: 0, datums: 0, rewritten: 0, skipped: 0 };
+  const progress: TransactionBackfillProgress = { atSlot: 0, blocks: 0, transactions: 0, inputs: 0, outputs: 0, redeemers: 0, datums: 0, metadata: 0, rewritten: 0, skipped: 0 };
   let started = false;
 
   const intersection = await streamCrawledBlocks(
@@ -298,6 +342,7 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       const datumRows = txs.flatMap((t) => mapTransactionDatums(t.hash, t.datums ?? []));
       progress.datums += datumRows.length;
       if (datumRows.length) await tx.run(UPSERT.into(TransactionDatums).entries(datumRows));
+      progress.metadata += await rewriteMetadata(tx, txs);
     },
     (atSlot) => {
       started = true;
@@ -308,7 +353,7 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
   if (!started) progress.atSlot = intersection === 'origin' ? 0 : intersection.slot;
   logger.info(
     `Transaction backfill ${fromSlot}..${toSlot}: ${progress.blocks} blocks, ${progress.inputs} inputs, ${progress.outputs} outputs, ` +
-    `${progress.redeemers} redeemers, ${progress.datums} datums, ${progress.rewritten} transactions rewritten, ${progress.skipped} skipped`
+    `${progress.redeemers} redeemers, ${progress.datums} datums, ${progress.metadata} metadata rows, ${progress.rewritten} transactions rewritten, ${progress.skipped} skipped`
   );
   return { ...progress, fromSlot, toSlot, intersection };
 }

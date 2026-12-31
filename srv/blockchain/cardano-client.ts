@@ -1,6 +1,6 @@
 import cds from '@sap/cds';
 import { CardanoBackend, isEvaluatingBackend, ChainSyncBackend, PaginatingBackend, EnumeratingBackend, LedgerStateBackend, EpochStateBackend, isEpochStateBackend, isChainSyncBackend, isPaginatingBackend, isEnumeratingBackend, isLedgerStateBackend, TokenRegistryBackend, isTokenRegistryBackend, RewardAccountStateBackend, isRewardAccountStateBackend, ProposalDepositBackend, isProposalDepositBackend } from './backends/cardano-backend';
-import { BackendError, ConfigError, AllBackendsFailedError, ProviderUnavailableError, AllBackendsInitFailedError, BackendInitError, normalizeBackendError, TransactionAlreadySubmittedError, isBackendVerdict, errorText } from '../utils/errors';
+import { BackendError, ConfigError, AllBackendsFailedError, ProviderUnavailableError, AllBackendsInitFailedError, BackendInitError, normalizeBackendError, TransactionAlreadySubmittedError, isBackendVerdict, isOperationFailure, errorText } from '../utils/errors';
 import { PendingSpends } from './pending-spends';
 import { DEFAULT_INDEX_TTL_MS, PROTOCOL_PARAMS_TTL_MS } from '../utils/const';
 import { CircuitBreakerManager, type CircuitBreakerConfig } from './circuit-breaker';
@@ -231,8 +231,8 @@ export class CardanoClient {
   }
 
   // Retries a failed startup init. Concurrent callers share one attempt, so a backend that holds
-  // a connection (Ogmios) opens one. False records a breaker failure.
-  private async ensureBackendInitialized(backend: CardanoBackend, errors?: BackendError[]): Promise<boolean> {
+  // a connection (Ogmios) opens one. False records a breaker failure for the caller's operation.
+  private async ensureBackendInitialized(backend: CardanoBackend, operation?: string, errors?: BackendError[]): Promise<boolean> {
     if (!this.uninitializedBackends.has(backend)) return true;
     let attempt = this.initRetries.get(backend);
     if (!attempt) {
@@ -242,7 +242,6 @@ export class CardanoClient {
         return true;
       }, (err: unknown) => {
         const initError = new BackendInitError(backend.name, err);
-        this.circuitBreaker.recordFailure(backend.name);
         logger.debug(`Lazy init retry for ${backend.name} failed: ${initError.message}`);
         throw initError;
       }).finally(() => this.initRetries.delete(backend));
@@ -251,6 +250,8 @@ export class CardanoClient {
     try {
       return await attempt;
     } catch (err: unknown) {
+      if (operation) this.circuitBreaker.recordFailure(backend.name, operation, 'backend');
+      else this.circuitBreaker.recordBackendFailure(backend.name);
       errors?.push(err instanceof BackendError ? err : new BackendInitError(backend.name, err));
       return false;
     }
@@ -288,38 +289,44 @@ export class CardanoClient {
   }
 
   // One backend call with the same breaker, timeout and recording rules as executeWithPriority.
-  // For paths that cannot fail over.
-  private async callWithResilience<T>(backend: CardanoBackend, fn: () => Promise<T>): Promise<T> {
-    if (!this.circuitBreaker.shouldAttempt(backend.name)) {
-      throw new ProviderUnavailableError(`Circuit open for ${backend.name}`, backend.name);
-    }
+  // For paths that cannot fail over. `operation` names the circuit of the call.
+  private async callWithResilience<T>(backend: CardanoBackend, operation: string, fn: () => Promise<T>): Promise<T> {
+    const refusal = this.circuitRefusal(backend, operation);
+    if (refusal) throw new ProviderUnavailableError(`${backend.name}: ${refusal}`, backend.name);
     // Sync check first keeps fn() synchronous for the request coalescers.
-    if (this.uninitializedBackends.has(backend) && !(await this.ensureBackendInitialized(backend))) {
+    if (this.uninitializedBackends.has(backend) && !(await this.ensureBackendInitialized(backend, operation))) {
       throw new ProviderUnavailableError(`Backend ${backend.name} is not initialized (lazy retry failed)`, backend.name);
     }
     try {
       const result = await this.withTimeout(fn, this.getTimeoutForBackend(backend), backend.name);
-      this.circuitBreaker.recordSuccess(backend.name);
+      this.circuitBreaker.recordSuccess(backend.name, operation);
       return result;
     } catch (err: unknown) {
       const backendError = normalizeBackendError(err, backend.name);
-      this.recordOutcome(backend, backendError);
+      this.recordOutcome(backend, operation, backendError);
       throw backendError;
     }
   }
 
+  /** Why the circuits refuse a call, or null. The backend's circuit covers all its operations. */
+  private circuitRefusal(backend: CardanoBackend, operation: string): string | null {
+    const refusedBy = this.circuitBreaker.refusal(backend.name, operation);
+    if (!refusedBy) return null;
+    return refusedBy === 'backend' ? 'circuit open' : `circuit open for ${operation}`;
+  }
+
   // A verdict about the request (404, 400) comes from a healthy backend: it releases a half-open
-  // probe and is no failure. Anything else, a rate limit included, counts as a failure.
-  private recordOutcome(backend: CardanoBackend, error: BackendError): void {
-    if (isBackendVerdict(error)) this.circuitBreaker.recordVerdict(backend.name);
-    else this.circuitBreaker.recordFailure(backend.name);
+  // probe and is no failure. A failure the backend answered itself counts for the operation only.
+  private recordOutcome(backend: CardanoBackend, operation: string, error: BackendError): void {
+    if (isBackendVerdict(error)) this.circuitBreaker.recordVerdict(backend.name, operation);
+    else this.circuitBreaker.recordFailure(backend.name, operation, isOperationFailure(error) ? 'operation' : 'backend');
   }
 
   /** Execute on backends in preference order (live vs historical) with automatic fallback. */
   private async executeWithPriority<T>(
     fn: (backend: CardanoBackend) => Promise<T>,
     preferLive: boolean,
-    methodName?: string,
+    methodName: string,
     finalOnClientError = false
   ): Promise<T> {
     await this.ensureInitialized();
@@ -340,18 +347,19 @@ export class CardanoClient {
     // Try each backend in order, respecting circuit breaker state
     for (const backend of allBackends) {
       // capability routing: declared non-support is a skip, not a failure
-      if (methodName && backend.unsupportedMethods?.has(methodName)) {
+      if (backend.unsupportedMethods?.has(methodName)) {
         logger.debug(`${backend.name} does not support ${methodName}, skipping`);
         skipped.push(`${backend.name}: does not support ${methodName}`);
         continue;
       }
-      if (!this.circuitBreaker.shouldAttempt(backend.name)) {
-        logger.debug(`Circuit open for ${backend.name}, skipping`);
-        skipped.push(`${backend.name}: circuit open`);
+      const refusal = this.circuitRefusal(backend, methodName);
+      if (refusal) {
+        logger.debug(`${backend.name}: ${refusal}, skipping`);
+        skipped.push(`${backend.name}: ${refusal}`);
         continue;
       }
       // Sync check first, so only the rare failure case awaits the init retry.
-      if (this.uninitializedBackends.has(backend) && !(await this.ensureBackendInitialized(backend, errors))) {
+      if (this.uninitializedBackends.has(backend) && !(await this.ensureBackendInitialized(backend, methodName, errors))) {
         continue;
       }
 
@@ -360,12 +368,12 @@ export class CardanoClient {
         logger.debug(`Calling backend: ${backend.name} (${backendType})`);
 
         const result = await this.withTimeout(() => fn(backend), this.getTimeoutForBackend(backend), backend.name);
-        this.circuitBreaker.recordSuccess(backend.name);
+        this.circuitBreaker.recordSuccess(backend.name, methodName);
         return result;
       } catch (err: unknown) {
         const backendError = normalizeBackendError(err, backend.name);
         errors.push(backendError);
-        this.recordOutcome(backend, backendError);
+        this.recordOutcome(backend, methodName, backendError);
 
         const logLevel = backendError.statusCode === 404 ? 'debug' : 'warn';
         logger[logLevel](
@@ -414,7 +422,7 @@ export class CardanoClient {
         'koios'
       );
     }
-    return this.credCoalescer.get(credHash, () => this.firstAnswer(capable, b => b.getCredentialUtxos!(credHash)));
+    return this.credCoalescer.get(credHash, () => this.firstAnswer(capable, 'getCredentialUtxos', b => b.getCredentialUtxos!(credHash)));
   }
 
   /** Backends that pass `can`, the one named `preferred` first. */
@@ -425,11 +433,11 @@ export class CardanoClient {
 
   // Asks `backends` in order with the breaker and timeout rules and fails over to the next one.
   // A verdict other than 404 ends the round.
-  private async firstAnswer<T>(backends: CardanoBackend[], fn: (b: CardanoBackend) => Promise<T>): Promise<T> {
+  private async firstAnswer<T>(backends: CardanoBackend[], operation: string, fn: (b: CardanoBackend) => Promise<T>): Promise<T> {
     const errors: BackendError[] = [];
     for (const backend of backends) {
       try {
-        return await this.callWithResilience(backend, () => fn(backend));
+        return await this.callWithResilience(backend, operation, () => fn(backend));
       } catch (err: unknown) {
         const backendError = normalizeBackendError(err, backend.name);
         errors.push(backendError);
@@ -474,7 +482,7 @@ export class CardanoClient {
     if (account.withdrawableAmount != null) return account;
     for (const provider of this.historicalBackends) {
       try {
-        return await this.callWithResilience(provider, () => provider.getAccount(stakeAddress));
+        return await this.callWithResilience(provider, 'getAccount', () => provider.getAccount(stakeAddress));
       } catch (err: unknown) {
         logger.debug(`getAccount on ${provider.name} failed, trying the next provider: ${errorText(err)}`);
       }
@@ -495,8 +503,8 @@ export class CardanoClient {
       if (backend.unsupportedMethods?.has('getAccount') && !backend.isRewardAccountRegistered) continue;
       try {
         const verdict = backend.isRewardAccountRegistered
-          ? await this.callWithResilience(backend, () => backend.isRewardAccountRegistered!(stakeAddress))
-          : (await this.callWithResilience(backend, () => backend.getAccount(stakeAddress))).active;
+          ? await this.callWithResilience(backend, 'isRewardAccountRegistered', () => backend.isRewardAccountRegistered!(stakeAddress))
+          : (await this.callWithResilience(backend, 'getAccount', () => backend.getAccount(stakeAddress))).active;
         answered = true;
         if (verdict !== null) return verdict;
       } catch (err: unknown) {
@@ -528,7 +536,7 @@ export class CardanoClient {
         'asset-history'
       );
     }
-    return this.firstAnswer(capable, b => b.getAssetHistory!(unit, limit));
+    return this.firstAnswer(capable, 'getAssetHistory', b => b.getAssetHistory!(unit, limit));
   }
 
   //-----------------------------------------------------------------------------
@@ -541,7 +549,7 @@ export class CardanoClient {
     for (const backend of allBackends) {
       if (backend.getAddressTransactionHashes) {
         try {
-          return await this.callWithResilience(backend, () => backend.getAddressTransactionHashes!(address, limit));
+          return await this.callWithResilience(backend, 'getAddressTransactionHashes', () => backend.getAddressTransactionHashes!(address, limit));
         } catch (err: unknown) {
           logger.debug(`getAddressTransactionHashes failed on ${backend.name}: ${errorText(err)}, trying next backend`);
         }
@@ -558,7 +566,7 @@ export class CardanoClient {
     for (const backend of allBackends) {
       if (backend.getTransactionsBatch) {
         try {
-          return await this.callWithResilience(backend, () => backend.getTransactionsBatch!(txHashes));
+          return await this.callWithResilience(backend, 'getTransactionsBatch', () => backend.getTransactionsBatch!(txHashes));
         } catch (err: unknown) {
           logger.debug(`getTransactionsBatch failed on ${backend.name}: ${errorText(err)}, trying next backend`);
         }
@@ -612,7 +620,7 @@ export class CardanoClient {
   // may lag it. A reference the backend does not know is not unspent.
   async readLedger(refs: Array<{ txHash: string; outputIndex: number }>): Promise<{ live: boolean; tip: number; unspent: boolean[] }> {
     const backends = [this.liveBackend, ...this.historicalBackends].filter((b): b is CardanoBackend => !!b);
-    return this.firstAnswer(backends, async (b) => {
+    return this.firstAnswer(backends, 'readLedger', async (b) => {
       const tip = await b.getCurrentSlot();
       const unspent: boolean[] = [];
       for (const ref of refs) unspent.push(await b.isUtxoUnspent(ref.txHash, ref.outputIndex));
@@ -630,7 +638,7 @@ export class CardanoClient {
     // a backend with the whole ledger first
     const backends = [...usable.filter(b => isLedgerStateBackend(b)), ...usable.filter(b => !isLedgerStateBackend(b))];
     if (!backends.length) return null;
-    return this.firstAnswer(backends, b => (b as CardanoBackend & OutputLookupBackend).getUnspentOutputs(refs));
+    return this.firstAnswer(backends, 'getUnspentOutputs', b => (b as CardanoBackend & OutputLookupBackend).getUnspentOutputs(refs));
   }
 
   /** True when an initialized backend implements `method` and does not declare it unsupported. */
@@ -826,6 +834,6 @@ export class CardanoClient {
     }
 
     // timeout + breaker, so a hanging socket cannot block Plutus builds
-    return this.callWithResilience(backend, () => backend.evaluateTransaction(unsignedTxCbor));
+    return this.callWithResilience(backend, 'evaluateTransaction', () => backend.evaluateTransaction(unsignedTxCbor));
   }
 }

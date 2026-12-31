@@ -17,14 +17,14 @@ describe('CircuitBreakerManager', () => {
 
   describe('Initial State', () => {
     it('should allow attempts for unknown backends (default closed)', () => {
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
       expect(cb.getState('koios')).toBe('closed');
     });
 
     it('should allow attempts for multiple backends independently', () => {
-      expect(cb.shouldAttempt('koios')).toBe(true);
-      expect(cb.shouldAttempt('odatano')).toBe(true);
-      expect(cb.shouldAttempt('ogmios')).toBe(true);
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
+      expect(cb.refusal('odatano', 'getBlock')).toBeNull();
+      expect(cb.refusal('ogmios', 'getBlock')).toBeNull();
     });
   });
 
@@ -34,44 +34,44 @@ describe('CircuitBreakerManager', () => {
 
   describe('Closed → Open Transition', () => {
     it('should remain closed below failure threshold', () => {
-      cb.recordFailure('koios');
-      cb.recordFailure('koios');
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('closed');
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
     });
 
     it('should open after reaching failure threshold', () => {
-      cb.recordFailure('koios');
-      cb.recordFailure('koios');
-      cb.recordFailure('koios');
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
-      expect(cb.shouldAttempt('koios')).toBe(false);
+      expect(cb.refusal('koios', 'getBlock')).toBe('backend');
     });
 
     it('should reset failure count on success', () => {
-      cb.recordFailure('koios');
-      cb.recordFailure('koios');
-      cb.recordSuccess('koios');
-      cb.recordFailure('koios'); // should be 1 again, not 3
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordSuccess('koios', 'getBlock');
+      cb.recordFailure('koios', 'getBlock', 'backend'); // should be 1 again, not 3
       expect(cb.getState('koios')).toBe('closed');
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
     });
 
     it('a verdict (404, 400) does not wipe the count of real failures', () => {
-      cb.recordFailure('koios');
-      cb.recordFailure('koios');
-      cb.recordVerdict('koios');
-      cb.recordFailure('koios');
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordVerdict('koios', 'getBlock');
+      cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
     });
 
     it('a verdict releases a half-open probe and counts toward closing', async () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       await new Promise(r => setTimeout(r, 1100));
-      expect(cb.shouldAttempt('koios')).toBe(true);
-      expect(cb.shouldAttempt('koios')).toBe(true);
-      cb.recordVerdict('koios');
-      cb.recordVerdict('koios');
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
+      cb.recordVerdict('koios', 'getBlock');
+      cb.recordVerdict('koios', 'getBlock');
       expect(cb.getState('koios')).toBe('closed');
     });
   });
@@ -82,19 +82,19 @@ describe('CircuitBreakerManager', () => {
 
   describe('Open → Half-Open Transition', () => {
     it('should block attempts while open', () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
-      expect(cb.shouldAttempt('koios')).toBe(false);
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
+      expect(cb.refusal('koios', 'getBlock')).toBe('backend');
     });
 
     it('should transition to half-open after reset timeout', async () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
 
       // Wait for reset timeout
       await new Promise(r => setTimeout(r, 1100));
 
       expect(cb.getState('koios')).toBe('half-open');
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
     });
   });
 
@@ -104,28 +104,28 @@ describe('CircuitBreakerManager', () => {
 
   describe('Half-Open → Closed (Recovery)', () => {
     it('should close after enough successes in half-open', async () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       await new Promise(r => setTimeout(r, 1100));
 
-      // Trigger half-open via shouldAttempt
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      // Trigger half-open via refusal
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
 
-      cb.recordSuccess('koios');
-      cb.recordSuccess('koios');
+      cb.recordSuccess('koios', 'getBlock');
+      cb.recordSuccess('koios', 'getBlock');
       expect(cb.getState('koios')).toBe('closed');
     });
 
     it('should allow normal operation after recovery', async () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       await new Promise(r => setTimeout(r, 1100));
-      cb.shouldAttempt('koios'); // trigger half-open
+      cb.refusal('koios', 'getBlock'); // trigger half-open
 
-      cb.recordSuccess('koios');
-      cb.recordSuccess('koios');
+      cb.recordSuccess('koios', 'getBlock');
+      cb.recordSuccess('koios', 'getBlock');
 
       // Should behave like fresh closed state
-      expect(cb.shouldAttempt('koios')).toBe(true);
-      cb.recordFailure('koios');
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
+      cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('closed'); // 1 failure, not at threshold
     });
   });
@@ -136,13 +136,13 @@ describe('CircuitBreakerManager', () => {
 
   describe('Half-Open → Open (Re-failure)', () => {
     it('should re-open on failure during half-open', async () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       await new Promise(r => setTimeout(r, 1100));
-      cb.shouldAttempt('koios'); // trigger half-open
+      cb.refusal('koios', 'getBlock'); // trigger half-open
 
-      cb.recordFailure('koios');
+      cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
-      expect(cb.shouldAttempt('koios')).toBe(false);
+      expect(cb.refusal('koios', 'getBlock')).toBe('backend');
     });
   });
 
@@ -152,15 +152,15 @@ describe('CircuitBreakerManager', () => {
 
   describe('Per-Backend Independence', () => {
     it('should track backends independently', () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
       expect(cb.getState('odatano')).toBe('closed');
-      expect(cb.shouldAttempt('odatano')).toBe(true);
+      expect(cb.refusal('odatano', 'getBlock')).toBeNull();
     });
 
     it('should not affect other backends when one opens', () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
-      cb.recordFailure('odatano');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
+      cb.recordFailure('odatano', 'getBlock', 'backend');
 
       expect(cb.getState('koios')).toBe('open');
       expect(cb.getState('odatano')).toBe('closed');
@@ -174,19 +174,104 @@ describe('CircuitBreakerManager', () => {
   describe('Half-Open Probe Requests', () => {
     it('should allow subsequent probe requests in half-open state', async () => {
       // Transition to open
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
 
       // Wait for reset timeout
       await new Promise(r => setTimeout(r, 1100));
 
-      // First shouldAttempt transitions to half-open
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      // The first admitted call transitions to half-open
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
       expect(cb.getState('koios')).toBe('half-open');
 
-      // Second shouldAttempt in half-open should still return true
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      // A second call in half-open is still admitted
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
       expect(cb.getState('koios')).toBe('half-open');
+    });
+  });
+
+  // ==========================================================================
+  // Operation circuits
+  // ==========================================================================
+
+  describe('Operation circuits', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('a failure the backend answered opens the circuit of that operation only', () => {
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getTransaction', 'operation');
+
+      expect(cb.getState('koios', 'getTransaction')).toBe('open');
+      expect(cb.getState('koios')).toBe('closed');
+      expect(cb.refusal('koios', 'getTransaction')).toBe('operation');
+      expect(cb.refusal('koios', 'getLatestBlock')).toBeNull();
+    });
+
+    it('a failure without an answer refuses every operation of the backend', () => {
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getTransaction', 'backend');
+
+      expect(cb.getState('koios')).toBe('open');
+      expect(cb.refusal('koios', 'getLatestBlock')).toBe('backend');
+      expect(cb.refusal('odatano', 'getLatestBlock')).toBeNull();
+    });
+
+    it('a failure that belongs to no operation counts for the backend alone', () => {
+      for (let i = 0; i < 3; i++) cb.recordBackendFailure('ogmios');
+
+      expect(cb.getState('ogmios')).toBe('open');
+      expect(cb.refusal('ogmios', 'getLatestBlock')).toBe('backend');
+    });
+
+    it('the success of another operation resets the count of the backend, not of the operation', () => {
+      cb.recordFailure('koios', 'getTransaction', 'backend');
+      cb.recordFailure('koios', 'getTransaction', 'backend');
+      cb.recordSuccess('koios', 'getLatestBlock');
+      cb.recordFailure('koios', 'getTransaction', 'backend');
+
+      expect(cb.getState('koios', 'getTransaction')).toBe('open');
+      expect(cb.getState('koios')).toBe('closed');
+    });
+
+    it('an answered failure counts toward closing the half-open circuit of the backend', () => {
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getTransaction', 'backend');
+      vi.advanceTimersByTime(1100);
+
+      expect(cb.refusal('koios', 'getLatestBlock')).toBeNull();
+      cb.recordFailure('koios', 'getLatestBlock', 'operation');
+      expect(cb.refusal('koios', 'getLatestBlock')).toBeNull();
+      cb.recordFailure('koios', 'getLatestBlock', 'operation');
+
+      expect(cb.getState('koios')).toBe('closed');
+      expect(cb.getState('koios', 'getLatestBlock')).toBe('closed'); // two of three failures
+    });
+
+    it('a call refused by the circuit of its operation takes no probe slot of the backend', () => {
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getTransaction', 'backend');
+      vi.advanceTimersByTime(1100);
+      expect(cb.refusal('koios', 'getTransaction')).toBeNull();
+      expect(cb.refusal('koios', 'getTransaction')).toBeNull();
+      // the operation is open again, the backend keeps one probe slot in use
+      cb.recordFailure('koios', 'getTransaction', 'operation');
+
+      expect(cb.refusal('koios', 'getTransaction')).toBe('operation');
+      expect(cb.refusal('koios', 'getTransaction')).toBe('operation');
+      expect(cb.refusal('koios', 'getLatestBlock')).toBeNull();
+      expect(cb.refusal('koios', 'getLatestBlock')).toBe('backend');
+    });
+
+    it('a recovered operation needs its own successes to close', () => {
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getTransaction', 'operation');
+      vi.advanceTimersByTime(1100);
+
+      expect(cb.refusal('koios', 'getTransaction')).toBeNull();
+      cb.recordSuccess('koios', 'getLatestBlock');
+      cb.recordSuccess('koios', 'getLatestBlock');
+      expect(cb.getState('koios', 'getTransaction')).toBe('half-open');
+
+      cb.recordSuccess('koios', 'getTransaction');
+      expect(cb.refusal('koios', 'getTransaction')).toBeNull();
+      cb.recordSuccess('koios', 'getTransaction');
+      expect(cb.getState('koios', 'getTransaction')).toBe('closed');
     });
   });
 
@@ -196,12 +281,12 @@ describe('CircuitBreakerManager', () => {
 
   describe('Reset', () => {
     it('should clear all circuit states', () => {
-      for (let i = 0; i < 3; i++) cb.recordFailure('koios');
+      for (let i = 0; i < 3; i++) cb.recordFailure('koios', 'getBlock', 'backend');
       expect(cb.getState('koios')).toBe('open');
 
       cb.reset();
       expect(cb.getState('koios')).toBe('closed');
-      expect(cb.shouldAttempt('koios')).toBe(true);
+      expect(cb.refusal('koios', 'getBlock')).toBeNull();
     });
   });
 
@@ -213,9 +298,9 @@ describe('CircuitBreakerManager', () => {
     it('should use defaults when no config provided', () => {
       const defaultCb = new CircuitBreakerManager();
       // Default threshold is 5
-      for (let i = 0; i < 4; i++) defaultCb.recordFailure('test');
+      for (let i = 0; i < 4; i++) defaultCb.recordFailure('test', 'getBlock', 'backend');
       expect(defaultCb.getState('test')).toBe('closed');
-      defaultCb.recordFailure('test');
+      defaultCb.recordFailure('test', 'getBlock', 'backend');
       expect(defaultCb.getState('test')).toBe('open');
     });
   });

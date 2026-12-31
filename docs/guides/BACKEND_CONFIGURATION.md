@@ -1,6 +1,6 @@
 # Backend Configuration Guide
 
-**Version:** v2.1.1
+**Version:** v2.1.2
 
 ## Architecture Overview
 
@@ -127,6 +127,9 @@ Transactions the crawler reads over Ogmios chain-sync:
 - `Transactions.size` needs the transaction bytes. Ogmios sends them only when it is started with
   `--include-transaction-cbor`; without the flag `size` is null. The flag makes every chain-sync frame
   larger.
+- Byte strings in transaction metadata need the metadata CBOR. Start Ogmios with `--include-metadata-cbor`.
+  The JSON Ogmios sends for a label has no byte strings: a map lacks those entries, a list with one is
+  missing as a whole. Without the flag the crawler stores that JSON and logs one warning.
 - `Transactions.deposit` is derived from the transaction's inputs, withdrawals, outputs, fee and
   treasury donation. It is null for a transaction with certificates or proposals while one of its
   spent inputs is not indexed (an output created before the crawl start).
@@ -189,7 +192,7 @@ unless the row says otherwise.
 | Token registry fill, `backfillAssetRegistry` | Koios, or no backend with `source: file` | The CIP-26 registry is off-chain. Koios lists it whole (`asset_token_registry`). With `source: file` the entries come from a checkout of the registry repository on the server. |
 | Crawler account snapshots (`CRAWLER_ACCOUNT_SNAPSHOTS`) | Ogmios | Reads the reward accounts from the node's ledger at the snapshot block (`rewardAccountSummaries`, 2000 accounts per request, one acquired ledger state). The node lists an account delegated to a pool or a DRep, and Ogmios 7.0 reports the balance only with a pool delegation. No provider serves accounts as of a block. Without Ogmios a warning is logged once and no account snapshot is taken. |
 | Crawler UTxO set import, `importUtxoSet` with `source: ogmios` | Ogmios | Acquires the node's ledger state at the crawler cursor (`acquireLedgerState` and a whole-set `queryLedgerState/utxo`). The point must be within the node's volatile window, so the crawl has to be at the tip. No provider offers a whole-set dump. On preview, preprod and mainnet the set is too large for that query: use `source: file` with a `cardano-cli query utxo --whole-utxo` dump. The per-block maintenance works on every source. Without Ogmios the action is accepted and the import fails: `getStatus().utxoSet` shows the status `invalid` and the error. |
-| Transaction backfill, `backfillTransactions` | Ogmios | Replays the crawled range over a second chain-sync stream. It fills empty input fields (outpoint, datum, address) and empty datum and reference-script fields of stored outputs, and writes `TransactionRedeemers` and `TransactionDatums`. |
+| Transaction backfill, `backfillTransactions` | Ogmios | Replays the crawled range over a second chain-sync stream. It fills empty input fields (outpoint, datum, address) and empty datum and reference-script fields of stored outputs, and writes `TransactionRedeemers` and `TransactionDatums`. It replaces a stored metadata payload that differs from the chain, where Ogmios sends the metadata CBOR. |
 | Output datum repair, `backfillOutputDatums` | Koios or a remote ODATANO | Reads again, in batches, the transactions whose stored outputs hold a datum hash and no inline datum. Ogmios serves no transaction by hash; with Ogmios only, `backfillTransactions` fills the same fields from the node. |
 | Certificate backfill, `backfillCertificates` | Ogmios | Replays the crawled range over a second chain-sync stream and writes only `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits`. The pagination backends would need a request per block for the same range. |
 | Crawler certificates (`CRAWLER_CERTIFICATES`) | Ogmios chain-sync or Koios | Certificates and withdrawals are block content on both: chain-sync delivers them decoded, Koios returns them in the `/tx_info` call the crawl already makes. On a crawl whose source reports neither, the two tables stay empty and a warning is logged once. |
@@ -215,6 +218,14 @@ The service needs one backend that answers before it serves requests.
 - A refused key (401, 402, 403) and a rate limit (429) count as an outage: the next backend is asked, and
   the circuit breaker counts the failure. Any other 4xx is a verdict about the request. It is not a failure
   for the circuit breaker, and the next backend is still asked.
+- The circuit breaker keeps one circuit per backend and one per operation on a backend. Five failures
+  without a success in between open a circuit for 30 seconds. Then two probe calls are let through: two
+  answers close the circuit, a failure opens it again.
+- A failure the provider answered itself, a 5xx or a database error, counts for that operation only. One
+  broken endpoint of a provider does not stop its other reads. No answer (not reachable, a timeout), a rate
+  limit and a refused key count for the whole backend.
+- The 503 of a skipped backend names the circuit: `koios: circuit open` for the backend,
+  `koios: circuit open for getTransaction` for one operation.
 - `submitTransaction` stops at the first verdict. All backends submit to the same ledger.
 - `GetUTxOsByCredential` and the asset history stop at a verdict other than 404.
 - A block whose transaction list comes back shorter than its `txCount` is refused (503), and the crawler

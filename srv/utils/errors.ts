@@ -6,6 +6,8 @@ import { Request } from '@sap/cds';
 export class BackendError extends Error {
   /** Text of a 5xx answer in place of `message`; set where `message` quotes a provider. */
   declare publicMessage?: string;
+  /** HTTP status the provider answered the failed call with; unset when it gave no answer. */
+  declare providerStatus?: number;
   /** CAP's flag on an error; `false` keeps the body of a 5xx in production. CAP removes it. */
   declare $sanitize?: boolean;
 
@@ -22,7 +24,7 @@ export class BackendError extends Error {
     Error.captureStackTrace(this, this.constructor);
     // CAP copies enumerable fields into the response body; these stay server-side
     for (const key of ['name', 'backendName', 'originalError']) Object.defineProperty(this, key, { enumerable: false });
-    Object.defineProperty(this, 'publicMessage', { value: undefined, writable: true, enumerable: false });
+    for (const key of ['publicMessage', 'providerStatus']) Object.defineProperty(this, key, { value: undefined, writable: true, enumerable: false });
   }
 
   /** Sets the text a 5xx answer carries; `message` keeps the provider's words for the log. */
@@ -221,6 +223,14 @@ export function isBackendVerdict(err: unknown): boolean {
     && err.statusCode >= 400 && err.statusCode < 500 && err.statusCode !== 429;
 }
 
+// True when the provider answered a failed call itself, so the failure is about the operation
+// asked. No answer, a rate limit and a refused key concern every call to that provider.
+export function isOperationFailure(err: BackendError): boolean {
+  const status = err.providerStatus;
+  if (status === undefined || err instanceof RateLimitError) return false;
+  return ![401, 402, 403, 429].includes(status);
+}
+
 // True when every backend that was asked refused the transaction itself. A timeout, a 5xx or a
 // rate limit is no verdict: the transaction may have been accepted before the answer was lost.
 export function isSubmitRejection(err: unknown): boolean {
@@ -265,10 +275,15 @@ export function isPostgrestServerErrorCode(code: unknown): boolean {
   return typeof code === 'string' && PG_SERVER_ERROR_CODE_CLASSES.some(c => code.startsWith(c));
 }
 
+/** HTTP status the provider answered with; undefined when the call got no answer. */
+function answeredStatus(err: unknown): number | undefined {
+  const e = (err ?? {}) as HttpErrorLike;
+  return e.status ?? e.response?.status;
+}
+
 /** HTTP status of an HttpErrorLike, default 500. */
 export function getErrorStatus(err: HttpErrorLike | unknown): number {
-  const e = (err ?? {}) as HttpErrorLike;
-  return e.status ?? e.response?.status ?? 500;
+  return answeredStatus(err) ?? 500;
 }
 
 /** Message of an HttpErrorLike: `response.data.error` (Koios), else `message`. */
@@ -286,7 +301,7 @@ export function getErrorMessage(err: HttpErrorLike | unknown): string {
 // The provider's own words may name a host or a URL, so they stay in the log.
 export function providerFault(err: unknown, backendName?: string): string {
   const e = (err ?? {}) as HttpErrorLike;
-  const status = e.status ?? e.response?.status;
+  const status = answeredStatus(err);
   const who = backendName ?? 'backend';
   if (status != null) return `${who}: HTTP ${status}`;
   if (typeof e.code === 'string' && /^E[A-Z0-9_]+$/.test(e.code)) return `${who}: not reachable (${e.code})`;
@@ -335,7 +350,13 @@ export function normalizeBackendError(
   backendName?: string,
 ): BackendError {
   if (err instanceof BackendError) return err;
+  const error = classifyBackendError(err, backendName);
+  const status = answeredStatus(err);
+  if (typeof status === 'number') error.providerStatus = status;
+  return error;
+}
 
+function classifyBackendError(err: unknown, backendName?: string): BackendError {
   // TypeError from calling a method on an uninitialized (null) backend client
   if (err instanceof TypeError &&
       (err.message.includes('Cannot read properties of null') ||

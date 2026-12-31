@@ -37,6 +37,7 @@ services:
       - --host=0.0.0.0
       - --node-socket=/ipc/node.socket
       - --node-config=/config/ogmios.json
+      - --include-metadata-cbor
     volumes:
       - ./config/preview/cardano-node:/config:ro
       - node-ipc:/ipc

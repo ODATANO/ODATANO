@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.1.1
+**Version:** v2.1.2
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -359,7 +359,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 | Action | Fills | Backend | `getStatus()` key |
 |---|---|---|---|
 | `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
-| `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`; brings rows to the ledger view | Ogmios | `transactionBackfill` |
+| `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`, metadata payloads that differ from the chain; brings rows to the ledger view | Ogmios | `transactionBackfill` |
 | `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios or another ODATANO | `datumBackfill` |
 | `backfillPaymentCredentials()` | `paymentCredential` of rows that lack it | none | `credentialBackfill` |
 | `backfillAssetDecimals()` | `Assets.decimals` | none | `decimalsBackfill` |
@@ -401,6 +401,10 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → transactionBackfill.
 - It fills empty input fields only: the outpoint, `utxoData`, a missing address with its assets.
 - It fills the empty datum and reference-script fields of stored outputs (`transactionBackfill.outputs`).
 - It writes `TransactionRedeemers` and `TransactionDatums` (`transactionBackfill.datums`).
+- It replaces a stored metadata payload that is missing or differs from the chain, and stores a label the
+  index lacks (`transactionBackfill.metadata`). Two payloads with the same content in another key order count
+  as equal. This needs Ogmios started with `--include-metadata-cbor`; a label that arrives without its CBOR
+  is left as stored.
 - It rewrites rows that an earlier pagination crawl stored differently to the ledger view. Inputs
   are moved by their outpoint. The regular inputs of a failed script and outputs that were never produced
   are removed (`transactionBackfill.rewritten`).

@@ -1,6 +1,6 @@
 # Error Handling in ODATANO
 
-**Version:** v2.1.1
+**Version:** v2.1.2
 
 How a failure becomes a typed error and an HTTP answer. The classes are in `srv/utils/errors.ts`, the codes in
 `srv/utils/error-codes.ts`.
@@ -15,6 +15,7 @@ How a failure becomes a typed error and an HTTP answer. The classes are in `srv/
 - `originalError`: the error it was made from; stays on the server
 - `target`: the field or resource the error is about
 - `publicMessage`: the text a 5xx answers with in place of `message`; set where `message` quotes a provider
+- `providerStatus`: the HTTP status the provider answered the failed call with; unset when it gave no answer
 
 | Class | Status | Meaning | Retry |
 |---|---|---|---|
@@ -156,6 +157,9 @@ Why the order matters:
 
 A 4xx other than 429 is the verdict of a healthy backend. It is no failure for the circuit breaker, and in
 the half-open state it counts like a success. A 429 and an outage count as failures.
+
+A failure with a `providerStatus` other than 401, 402, 403 and 429 counts for the circuit of the operation
+only (`isOperationFailure`). Every other failure counts for the circuit of the backend as well.
 
 ## Utilities
 

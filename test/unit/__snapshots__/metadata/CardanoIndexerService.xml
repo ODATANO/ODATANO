@@ -151,6 +151,7 @@
         <Property Name="outputs" Type="Edm.Int64"/>
         <Property Name="redeemers" Type="Edm.Int64"/>
         <Property Name="datums" Type="Edm.Int64"/>
+        <Property Name="metadata" Type="Edm.Int64"/>
         <Property Name="rewritten" Type="Edm.Int64"/>
         <Property Name="skipped" Type="Edm.Int64"/>
         <Property Name="startedAt" Type="Edm.DateTimeOffset" Precision="7"/>
@@ -833,7 +834,7 @@
       </Annotations>
       <Annotations Target="CardanoIndexerService.backfillTransactions()">
         <Annotation Term="Common.Label" String="Backfill Transactions"/>
-        <Annotation Term="Core.Description" String="Complete transactions the crawl already holds from a second chain-sync stream (Ogmios): input outpoints, the spent output datum and reference-script hash, missing input addresses, empty datum and reference-script fields of stored outputs, TransactionRedeemers and TransactionDatums. Fills empty fields only; a transaction whose stored inputs differ from the stream is skipped. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().transactionBackfill."/>
+        <Annotation Term="Core.Description" String="Complete transactions the crawl already holds from a second chain-sync stream (Ogmios): input outpoints, the spent output datum and reference-script hash, missing input addresses, empty datum and reference-script fields of stored outputs, TransactionRedeemers and TransactionDatums. Fills empty fields only; a transaction whose stored inputs differ from the stream is skipped. A stored metadata payload that is missing or differs from the chain is replaced, where Ogmios sends the metadata CBOR (--include-metadata-cbor). fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Runs in the background; progress via getStatus().transactionBackfill."/>
       </Annotations>
       <Annotations Target="CardanoIndexerService.backfillTransactions()/fromSlot">
         <Annotation Term="Validation.Minimum" Int="0"/>

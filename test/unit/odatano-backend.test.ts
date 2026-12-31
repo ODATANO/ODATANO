@@ -96,6 +96,15 @@ describe('OdatanoBackend', () => {
     await expect(b.getLatestBlock()).rejects.toBeInstanceOf(ProviderUnavailableError);
   });
 
+  it('marks a failure the remote answered with its status, and a call without an answer not at all', async () => {
+    const b = new OdatanoBackend('preview', 5000, undefined, 'k');
+    post.mockRejectedValueOnce(httpError(503, 'All backends failed: koios: HTTP 503'));
+    await expect(b.getTransaction('aa')).rejects.toMatchObject({ providerStatus: 503 });
+    post.mockRejectedValueOnce(Object.assign(new Error('connect ECONNREFUSED'), { isAxiosError: true, code: 'ECONNREFUSED' }));
+    await expect(b.getTransaction('aa')).rejects.toSatisfy((e: unknown) =>
+      e instanceof ProviderUnavailableError && e.providerStatus === undefined);
+  });
+
   it('keeps a remote script failure a ScriptValidationError and other 400s a TransactionValidationError', async () => {
     const b = new OdatanoBackend('preview', 5000, undefined, 'k');
     post.mockRejectedValueOnce(httpError(400, '[ODATANO_SCRIPT_VALIDATION_FAILURE] EvaluateTransaction: Script validation failed (3010): x'));

@@ -44,7 +44,7 @@ const certificateRun = new DetachedRun<CertificateBackfillProgress & { fromSlot:
 );
 const transactionRun = new DetachedRun<TransactionBackfillProgress & { fromSlot: number; toSlot: number }>(
   'Transaction backfill',
-  { fromSlot: 0, toSlot: 0, atSlot: 0, blocks: 0, transactions: 0, inputs: 0, outputs: 0, redeemers: 0, datums: 0, rewritten: 0, skipped: 0 },
+  { fromSlot: 0, toSlot: 0, atSlot: 0, blocks: 0, transactions: 0, inputs: 0, outputs: 0, redeemers: 0, datums: 0, metadata: 0, rewritten: 0, skipped: 0 },
   ['fromSlot', 'toSlot', 'atSlot'],
 );
 const credentialRun = new DetachedRun<CredentialBackfillProgress>('Payment-credential backfill', { table: null, outputs: 0, inputs: 0, ledgerUtxos: 0 });

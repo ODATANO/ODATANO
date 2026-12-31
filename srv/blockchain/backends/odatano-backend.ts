@@ -229,6 +229,8 @@ export class OdatanoBackend implements CardanoBackend, EvaluatingBackend, Pagina
     }
     const unavailable = new ProviderUnavailableError(message, this.name);
     // without an answer the text is the HTTP client's, which names the host
-    return ax.response ? unavailable : unavailable.answeredAs(providerFault(ax, this.name));
+    if (!ax.response) return unavailable.answeredAs(providerFault(ax, this.name));
+    unavailable.providerStatus = ax.response.status;
+    return unavailable;
   }
 }

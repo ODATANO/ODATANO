@@ -1,6 +1,6 @@
 # ODATANO Developer Guide
 
-**Version:** v2.1.1
+**Version:** v2.1.2
 
 How the code is laid out, how the plugin starts, and which patterns a change has to follow. What the
 services do for a client is in the [User Guide](USER_GUIDE.md).
@@ -180,7 +180,7 @@ srv/
     cardano-client.ts           # Routing and failover across the backends
     cardano-indexer.ts          # Indexing on demand, bulk block write for the crawler
     cardano-tx-builder.ts       # Coordinates the transaction builder
-    circuit-breaker.ts          # Skips a backend that keeps failing
+    circuit-breaker.ts          # Skips a backend, or one operation on it, that keeps failing
     stored-chain.ts             # Stored blocks and transactions in provider shape
     ledger-state.ts             # Crawler-fed UTxO set
     backends/
@@ -528,9 +528,12 @@ another ODATANO.
 For one call the client goes through the backends in that order:
 
 - A backend that does not support the method is skipped.
-- A backend whose circuit is open is skipped. A circuit opens after repeated failures. A 4xx other than
-  429 is a verdict, not a failure, and closes a half-open circuit. 401, 402 and 403 arrive as 503 and fail
-  over.
+- A backend is skipped while its circuit is open, or the circuit of the operation on it. A circuit opens
+  after repeated failures. A 4xx other than 429 is a verdict, not a failure, and closes a half-open circuit.
+  401, 402 and 403 arrive as 503 and fail over.
+- A failure the provider answered itself counts for the circuit of the operation only: the error carries
+  `providerStatus`, and `isOperationFailure` decides. No answer, a 429 and a refused key count for the
+  circuit of the backend as well.
 - Each call has a timeout: `fallbackTimeoutMs` for Koios and a remote ODATANO, `primaryTimeoutMs` for the others.
 - An error is normalized and the next backend is asked. For `submitTransaction` a verdict is final: every
   backend submits to the same ledger.
