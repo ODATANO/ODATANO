@@ -150,5 +150,9 @@ describe('samePayload', () => {
     expect(samePayload(null, null)).toBe(true);
     expect(samePayload(null, '{}')).toBe(false);
     expect(samePayload('not json', '{}')).toBe(false);
+    // any depth: 20,000 lists around a map whose keys come in another order
+    const deep = (inner: string) => '['.repeat(20000) + inner + ']'.repeat(20000);
+    expect(samePayload(deep('{"a":1,"b":"0x01"}'), deep('{"b":"0x01","a":1}'))).toBe(true);
+    expect(samePayload(deep('{"a":1,"b":"0x01"}'), deep('{"a":1,"b":"0x02"}'))).toBe(false);
   });
 });

@@ -5,6 +5,21 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.5] - Metadata of any nesting depth is read from its CBOR
+
+### Fixed
+
+- A metadata label nested thousands of levels deep is read from its CBOR like any other. The reader ran out
+  of stack on it: the label was stored as the JSON Ogmios sends, which has no byte strings, a warning named
+  it, and `backfillMetadataPayloads` counted it as `incomplete`. Preview holds labels of 16,053 nested lists.
+- Two metadata payloads are compared by content at any depth, whatever the order of their keys.
+
+### Upgrade
+
+- No schema change, no new setting, `$metadata` unchanged. A label of that depth without byte strings is
+  already stored right. One with byte strings gets them on the next `backfillMetadataPayloads` run over its
+  slot.
+
 ## [v2.1.4] - Transaction backfill in batches bounded by inputs
 
 ### Changed

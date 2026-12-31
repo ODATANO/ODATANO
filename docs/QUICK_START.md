@@ -1,6 +1,6 @@
 # ODATANO Quick Start Guide
 
-**Version:** v2.1.4
+**Version:** v2.1.5
 
 Two ways to run the OData V4 service: as a plugin in a CAP project, or from this repository.
 

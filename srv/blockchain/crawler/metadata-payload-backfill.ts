@@ -2,9 +2,9 @@ import cds from '@sap/cds';
 import type { Transaction as CapTransaction } from '@sap/cds';
 import type { CardanoClient } from '../cardano-client';
 import type { ChainPoint } from '../backends/cardano-backend';
-import type { JSONValue, Transaction } from '../../utils/types';
+import type { Transaction } from '../../utils/types';
 import { mapTransactionMetadata, transactionSeq } from '../../utils/mappers';
-import { parseJson, stringifyJson } from '../../utils/deep-json';
+import { parseJson, stringifySortedJson } from '../../utils/deep-json';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { streamCrawledBlocks } from './certificate-backfill';
 import { TransactionMetadata } from '#cds-models/odatano/cardano';
@@ -64,22 +64,12 @@ export interface MetadataPayloadBackfillResult extends MetadataPayloadBackfillPr
 /** Labels after which a stream without any metadata CBOR ends the run. */
 const LABELS_BEFORE_VERDICT = 1000;
 
-/** JSON text of `value` with the keys of every object in order, so two payloads compare by content. */
-function sortedJson(value: JSONValue): string {
-  const sort = (v: JSONValue): JSONValue => {
-    if (Array.isArray(v)) return v.map(sort);
-    if (v === null || typeof v !== 'object') return v;
-    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])]));
-  };
-  return stringifyJson(sort(value));
-}
-
-/** True when two stored payloads say the same; a payload too deep to compare counts as different. */
+/** True when two stored payloads say the same, whatever the order of their keys. Text that is no JSON counts as different. */
 export function samePayload(stored: string | null | undefined, fresh: string | null | undefined): boolean {
   if (stored == null || fresh == null) return stored == null && fresh == null;
   if (stored === fresh) return true;
   try {
-    return sortedJson(parseJson(stored)) === sortedJson(parseJson(fresh));
+    return stringifySortedJson(parseJson(stored)) === stringifySortedJson(parseJson(fresh));
   } catch {
     return false;
   }

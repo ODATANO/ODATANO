@@ -1,6 +1,6 @@
 # ODATANO Security & Authentication Guide
 
-**Version:** v2.1.4
+**Version:** v2.1.5
 
 ---
 

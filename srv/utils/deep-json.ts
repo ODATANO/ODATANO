@@ -59,7 +59,12 @@ export function stringifyJson(root: unknown): string {
   return stringifyJsonLoop(root);
 }
 
-function stringifyJsonLoop(root: unknown): string {
+/** JSON text with the keys of every object in order: two values with the same content give the same text. */
+export function stringifySortedJson(root: unknown): string {
+  return stringifyJsonLoop(root, true);
+}
+
+function stringifyJsonLoop(root: unknown, sortKeys = false): string {
   let out = '';
   const stack: Frame[] = [];
   const open = new Set<object>(); // containers on the current path, to refuse cycles like JSON.stringify
@@ -70,7 +75,7 @@ function stringifyJsonLoop(root: unknown): string {
       if (open.has(v)) throw new TypeError('Converting circular structure to JSON');
       open.add(v);
       if (Array.isArray(v)) { out += '['; stack.push({ kind: 'array', value: v, i: 0 }); }
-      else { out += '{'; stack.push({ kind: 'object', value: v as Record<string, unknown>, keys: Object.keys(v), i: 0, wrote: false }); }
+      else { out += '{'; stack.push({ kind: 'object', value: v as Record<string, unknown>, keys: sortKeys ? Object.keys(v).sort() : Object.keys(v), i: 0, wrote: false }); }
       return true;
     }
     const s = scalar(v);

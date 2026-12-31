@@ -11,7 +11,7 @@ vi.mock('@sap/cds', () => {
 });
 
 import { safeJSON } from '@cardano-ogmios/client';
-import { parseJson, stringifyJson } from '../../srv/utils/deep-json';
+import { parseJson, stringifyJson, stringifySortedJson } from '../../srv/utils/deep-json';
 import { mapAsset, mapTransactionMetadata } from '../../srv/utils/mappers';
 
 const DEPTH = 16_053;
@@ -72,6 +72,16 @@ describe('stringifyJson', () => {
   it('writes 16,053 levels', () => {
     const text = stringifyJson(nested(DEPTH, huge));
     expect(text).toBe('['.repeat(DEPTH) + huge.toString() + ']'.repeat(DEPTH));
+  });
+});
+
+describe('stringifySortedJson', () => {
+  it('writes the keys of every object in order, at any depth', () => {
+    expect(stringifySortedJson({ b: [{ z: 1, a: 2 }], a: { d: null, c: 18446744073709551615n } }))
+      .toBe('{"a":{"c":18446744073709551615,"d":null},"b":[{"a":2,"z":1}]}');
+    expect(stringifySortedJson(parseJson('{"b":1,"__proto__":2,"a":3}'))).toBe('{"__proto__":2,"a":3,"b":1}');
+    const deep = (inner: string) => '['.repeat(16053) + inner + ']'.repeat(16053);
+    expect(stringifySortedJson(parseJson(deep('{"b":1,"a":2}')))).toBe(deep('{"a":2,"b":1}'));
   });
 });
 
