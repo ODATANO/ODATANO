@@ -1,6 +1,6 @@
 # Docker Deployment
 
-**Version:** v2.1.3
+**Version:** v2.1.4
 
 ## What the stack contains
 

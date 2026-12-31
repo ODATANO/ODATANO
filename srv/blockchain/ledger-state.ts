@@ -155,14 +155,16 @@ export interface LedgerLookup {
 }
 
 // Read the ledger rows of the given source transactions. Asset rows are read only where a row
-// has assets, so an ada-only block costs one SELECT.
-export async function readLedgerOutputs(tx: CapTransaction, txHashes: Iterable<string>, into?: LedgerLookup): Promise<LedgerLookup> {
+// has assets, so an ada-only block costs one SELECT. With `assetsOf`, only for those transactions.
+export async function readLedgerOutputs(
+  tx: CapTransaction, txHashes: Iterable<string>, into?: LedgerLookup, assetsOf?: ReadonlySet<string>,
+): Promise<LedgerLookup> {
   const lookup: LedgerLookup = into ?? { hashes: new Set(), rows: new Map(), assets: new Map() };
   const todo = [...new Set(txHashes)].filter(h => !lookup.hashes.has(h));
   for (const hashChunk of chunk(todo, IN_CHUNK)) {
     const rows = await tx.run(SELECT.from(LedgerUTxOs).where({ txHash: { in: hashChunk } })) as LedgerUtxoRow[];
     for (const r of rows ?? []) lookup.rows.set(outpoint(r.txHash, num(r.outputIndex)), r);
-    const withAssets = [...new Set((rows ?? []).filter(r => r.hasAssets).map(r => r.txHash))];
+    const withAssets = [...new Set((rows ?? []).filter(r => r.hasAssets && (!assetsOf || assetsOf.has(r.txHash))).map(r => r.txHash))];
     if (withAssets.length) {
       const assets = await tx.run(SELECT.from(LedgerUTxOAssets).where({ utxo_txHash: { in: withAssets } })) as LedgerUtxoAssetRow[];
       for (const a of assets ?? []) {

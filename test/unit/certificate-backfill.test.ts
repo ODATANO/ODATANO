@@ -47,7 +47,7 @@ vi.mock('../../srv/blockchain/crawler/sync-state', () => ({
   readCursor: vi.fn(async () => ({ startSlot: 100, startBlockHash: 'start', lastSlot: 900 })),
 }));
 
-import { backfillCertificates, intersectionBefore } from '../../srv/blockchain/crawler/certificate-backfill';
+import { backfillCertificates, intersectionBefore, streamCrawledBlocks } from '../../srv/blockchain/crawler/certificate-backfill';
 import type { ChainSyncCallbacks, ChainSyncHandle } from '../../srv/blockchain/backends/cardano-backend';
 
 const block = (slot: number, hash: string) => ({ time: slot, height: slot, hash, slot, slotLeader: '' }) as any;
@@ -110,6 +110,24 @@ describe('intersectionBefore', () => {
     expect(await intersectionBefore(fakeDb as any, 150)).toEqual({ hash: 'start', slot: 100, height: undefined });
     expect(await intersectionBefore(fakeDb as any, 100)).toEqual({ slot: 100, hash: 'start' });
     expect(await intersectionBefore(fakeDb as any, 80)).toEqual({ slot: 100, hash: 'start' });
+  });
+});
+
+describe('streamCrawledBlocks', () => {
+  it('ends a batch once its payloads weigh the limit, before its block count is reached', async () => {
+    fakeIndex({ start: 100, b1: 110, b2: 120, b3: 130 });
+    const { client } = fakeClient([[block(110, 'b1'), [tx('t1'), tx('t2')]], [block(120, 'b2'), [tx('t3')]], [block(130, 'b3'), [tx('t4')]]]);
+    const batches: string[][] = [];
+    const after: number[] = [];
+    await streamCrawledBlocks(
+      { client, fromSlot: 110, toSlot: 130, batchBlocks: 10 },
+      (_block, txs) => txs.length,
+      async (_tx, blocks) => { batches.push(blocks.map((b) => b.hash)); },
+      (slot) => after.push(slot),
+      { of: (transactions) => transactions, limit: 3 },
+    );
+    expect(batches).toEqual([['b1', 'b2'], ['b3']]);
+    expect(after).toEqual([120, 130]);
   });
 });
 

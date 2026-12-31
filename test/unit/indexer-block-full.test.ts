@@ -146,7 +146,7 @@ vi.mock('#cds-models/CardanoSignService', () => ({
 
 import type { Mock } from 'vitest';
 import { CardanoIndexer } from '../../srv/blockchain/cardano-indexer';
-import { applyBlockToLedger } from '../../srv/blockchain/ledger-state';
+import { applyBlockToLedger, readLedgerOutputs } from '../../srv/blockchain/ledger-state';
 import { setUtxoSetState, readCursor } from '../../srv/blockchain/crawler/sync-state';
 import { BARE_ASSET_STAMP } from '../../srv/utils/mappers';
 import { CIP68_LABEL } from '../../srv/cbor/cip68';
@@ -491,6 +491,32 @@ describe('CardanoIndexer.resolveInputs (via indexBlockFull)', () => {
     // the spent output is stored: the input points at it and gets no copy of its assets
     expect(inputRows[0].spentTxSeq).toBe(Number(PREV_SEQ));
     expect(upsertsFor('TransactionInputAssetCopies')).toHaveLength(0);
+  });
+
+  it('reads no asset rows for an input that does not ask for its amount', async () => {
+    const { indexer } = makeIndexer();
+    const spender = tx('t3'.padEnd(64, '0'), { inputs: [{ address: '', amount: [], txHash: 'prev'.padEnd(64, '0'), outputIndex: 0 }] });
+
+    await indexer.resolveInputs(mockTx as never, [spender], undefined, () => false);
+
+    expect(spender.inputs[0]).toMatchObject({ address: 'addrPrev', inlineDatum: 'd87b80', amount: [] });
+    expect(runs.filter(q => q._op === 'SELECT.many' && q.entity === 'TransactionOutputAssets')).toHaveLength(0);
+  });
+
+  it('names to the UTxO set lookup the transactions whose amounts are asked', async () => {
+    const { indexer } = makeIndexer();
+    const led = 'led'.padEnd(64, '0'), prev = 'prev'.padEnd(64, '0');
+    const spender = tx('t3'.padEnd(64, '0'), {
+      inputs: [{ address: '', amount: [], txHash: led, outputIndex: 0 }, { address: '', amount: [], txHash: prev, outputIndex: 0 }],
+    });
+    vi.mocked(readLedgerOutputs).mockClear();
+
+    await indexer.resolveInputs(mockTx as never, [spender], { hashes: new Set(), rows: new Map(), assets: new Map() }, (input) => input.txHash === prev);
+
+    expect(vi.mocked(readLedgerOutputs).mock.calls[0][3]).toEqual(new Set([prev]));
+    // the ledger row answers the first input, its amount was not asked
+    expect(spender.inputs[0]).toMatchObject({ address: 'addrLedger', amount: [] });
+    expect(spender.inputs[1]).toMatchObject({ address: 'addrPrev', amount: [{ unit: 'lovelace', quantity: '7000000' }] });
   });
 
   it('points an input at an output of the same block', async () => {

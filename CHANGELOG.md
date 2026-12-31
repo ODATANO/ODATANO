@@ -5,6 +5,21 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.4] - Transaction backfill in batches bounded by inputs
+
+### Changed
+
+- `backfillTransactions` ends a batch after 5,000 inputs, also before its 200 blocks are reached. Blocks
+  full of transactions with hundreds of inputs made one batch run for minutes; the status did not move
+  and `cancelMaintenance` waited for its end.
+- `backfillTransactions` reads the asset rows of a spent output only for a transaction with a stored input
+  that lacks its outpoint or its address. It read them for every input. The stored lovelace of the inputs
+  is read only where a row has no outpoint to match by.
+
+### Upgrade
+
+- No schema change, no new setting, `$metadata` unchanged.
+
 ## [v2.1.3] - Metadata payload repair as its own backfill
 
 ### Added

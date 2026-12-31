@@ -49,7 +49,7 @@ export interface TransactionBackfillProgress {
 
 /** Resolves bare chain-sync inputs from the index (CardanoIndexer.resolveInputs). */
 export interface InputResolver {
-  resolveInputs(tx: CapTransaction, txs: Transaction[], ledger?: LedgerLookup): Promise<void>;
+  resolveInputs(tx: CapTransaction, txs: Transaction[], ledger?: LedgerLookup, wantsAmount?: (input: TxInputLine) => boolean): Promise<void>;
 }
 
 export interface TransactionBackfillOptions {
@@ -133,6 +133,9 @@ interface InputFill {
   inputIndex: number;
   set: Record<string, unknown>;
 }
+
+/** Inputs after which a batch ends. Each one is a lookup of its spent output. */
+const BATCH_INPUTS = 5000;
 
 const INPUTS_TABLE = 'odatano_cardano_TransactionInputs';
 /** Rows per statement; one JSON parameter each. */
@@ -268,27 +271,38 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       const filled = await fillOutputFields(tx, txs.map((t) => ({ hash: t.hash, txSeq: transactionSeq(t), outputs: t.outputs ?? [] })));
       progress.outputs += filled.outputs;
 
-      // the UTxO set rows answer too: they keep spent outputs, also those from before the crawl
-      await indexer.resolveInputs(tx, txs, { hashes: new Set(), rows: new Map(), assets: new Map() });
-
       const seqs = txs.map((t) => transactionSeq(t));
       const stored = new Map<string, StoredInputRow>();
-      const storedLovelace = new Map<string, string>();
       const storedCount = new Map<string, number>();
       const storedBySeq = new Map<string, StoredInputRow[]>();
       for (const seqChunk of chunk(seqs, IN_CHUNK)) {
-        const [rows, lovelace] = await Promise.all([
-          tx.run(SELECT.from(TransactionInputs).where({ txSeq: { in: seqChunk } })) as Promise<StoredInputRow[]>,
-          tx.run(SELECT.from(TransactionInputAssets).columns('input_txSeq', 'input_inputIndex', 'asset_quantity')
-            .where({ input_txSeq: { in: seqChunk }, unit: 'lovelace' })) as Promise<Array<{ input_txSeq: number | string; input_inputIndex: number; asset_quantity: unknown }>>,
-        ]);
+        const rows = (await tx.run(SELECT.from(TransactionInputs).where({ txSeq: { in: seqChunk } }))) as StoredInputRow[];
         for (const r of rows ?? []) {
           stored.set(key(r.txSeq, r.inputIndex), r);
           storedCount.set(String(Number(r.txSeq)), (storedCount.get(String(Number(r.txSeq))) ?? 0) + 1);
           storedBySeq.set(String(Number(r.txSeq)), [...(storedBySeq.get(String(Number(r.txSeq))) ?? []), r]);
         }
+      }
+
+      // A row without outpoint is matched by address and lovelace, one without address gets its
+      // assets. Only those transactions need the amounts of their spent outputs.
+      const withAmounts = new Set<TxInputLine>();
+      const matchedByLovelace: number[] = [];
+      for (const t of txs) {
+        const seq = transactionSeq(t);
+        const rows = storedBySeq.get(String(seq)) ?? [];
+        if (rows.some((r) => r.spentTxHash == null)) matchedByLovelace.push(seq);
+        if (rows.some((r) => r.spentTxHash == null || !r.address_address)) for (const i of t.inputs ?? []) withAmounts.add(i);
+      }
+      const storedLovelace = new Map<string, string>();
+      for (const seqChunk of chunk(matchedByLovelace, IN_CHUNK)) {
+        const lovelace = (await tx.run(SELECT.from(TransactionInputAssets).columns('input_txSeq', 'input_inputIndex', 'asset_quantity')
+          .where({ input_txSeq: { in: seqChunk }, unit: 'lovelace' }))) as Array<{ input_txSeq: number | string; input_inputIndex: number; asset_quantity: unknown }>;
         for (const a of lovelace ?? []) storedLovelace.set(key(a.input_txSeq, a.input_inputIndex), String(a.asset_quantity));
       }
+
+      // the UTxO set rows answer too: they keep spent outputs, also those from before the crawl
+      await indexer.resolveInputs(tx, txs, { hashes: new Set(), rows: new Map(), assets: new Map() }, (input) => withAmounts.has(input));
 
       const fills: InputFill[] = [];
       const assetRows: ReturnType<typeof mapTransactionInputAssets> = [];
@@ -342,6 +356,7 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       progress.atSlot = atSlot;
       opts.onProgress?.({ ...progress });
     },
+    { of: (txs) => txs.reduce((n, t) => n + (t.inputs?.length ?? 0), 0), limit: BATCH_INPUTS },
   );
   if (!started) progress.atSlot = intersection === 'origin' ? 0 : intersection.slot;
   logger.info(

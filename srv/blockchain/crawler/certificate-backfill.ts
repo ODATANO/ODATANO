@@ -92,6 +92,12 @@ export interface CrawledBlockStreamOptions {
   shouldStop?: () => boolean;
 }
 
+/** Ends a batch before its block count is reached, once its payloads weigh `limit`. */
+export interface BatchWeight<T> {
+  of: (payload: T) => number;
+  limit: number;
+}
+
 // Stream `fromSlot..toSlot` over a second chain-sync connection and pass stored blocks to
 // `writeBatch`, one DB transaction per batch. Returns the intersection used.
 export async function streamCrawledBlocks<T>(
@@ -99,6 +105,7 @@ export async function streamCrawledBlocks<T>(
   collect: (block: BlockData, txs: Transaction[]) => T,
   writeBatch: (tx: CapTransaction, blocks: StreamedBlock<T>[]) => Promise<void>,
   afterBatch: (toSlot: number) => void,
+  weight?: BatchWeight<T>,
 ): Promise<ChainPoint | 'origin'> {
   const { client, fromSlot, toSlot } = opts;
   const Err = opts.errorType ?? CertificateBackfillError;
@@ -113,12 +120,14 @@ export async function streamCrawledBlocks<T>(
   const points: ChainPoint[] | 'origin' = intersection === 'origin' ? 'origin' : [intersection];
 
   let pending: StreamedBlock<T>[] = [];
+  let pendingWeight = 0;
 
   // Read the stored blocks of the batch's slot range in one range query, not one lookup per block.
   const flush = async (): Promise<void> => {
     if (!pending.length) return;
     const batch = pending;
     pending = [];
+    pendingWeight = 0;
     const fromBatch = batch[0].slot, toBatch = batch[batch.length - 1].slot;
     await cds.tx(async (tx) => {
       const rows = (await tx.run(
@@ -160,8 +169,10 @@ export async function streamCrawledBlocks<T>(
       const slot = block.slot ?? 0;
       if (slot > toSlot || opts.shouldStop?.()) { finish(); return; }
       if (slot < fromSlot) return;   // between the intersection and the range: skipped, not counted
-      pending.push({ hash: block.hash, slot, transactions: txs.length, nested: txs.filter((t) => t.parentTxHash).map((t) => t.hash), payload: collect(block, txs) });
-      if (pending.length >= batchBlocks) await flush();
+      const payload = collect(block, txs);
+      pending.push({ hash: block.hash, slot, transactions: txs.length, nested: txs.filter((t) => t.parentTxHash).map((t) => t.hash), payload });
+      if (weight) pendingWeight += weight.of(payload);
+      if (pending.length >= batchBlocks || (weight && pendingWeight >= weight.limit)) await flush();
       if (slot === toSlot) finish();
     };
     backend.openChainSync(points, {

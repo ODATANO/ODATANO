@@ -247,6 +247,23 @@ describe('readLedgerOutputs (shared lookup)', () => {
     expect(selects('LedgerUTxOAssets')).toHaveLength(0);
   });
 
+  it('reads asset rows only for the transactions named', async () => {
+    await applyBlockToLedger(fakeTx as never, block(100), [
+      tx(T1, { outputs: [out(T1, 0, ADDR_A, '5000000', [{ unit: UNIT, quantity: '3' }])] }),
+      tx(T2, { outputs: [out(T2, 0, ADDR_E, '4000000', [{ unit: UNIT, quantity: '1' }])] }),
+    ]);
+    fakeTx.run.mockClear();
+
+    const lookup = await readLedgerOutputs(fakeTx as never, [T1, T2], undefined, new Set([T2]));
+    expect(lookup.rows.size).toBe(2);
+    expect(lookup.assets.has(`${T1}#0`)).toBe(false);
+    expect(lookup.assets.get(`${T2}#0`)).toHaveLength(1);
+
+    fakeTx.run.mockClear();
+    await readLedgerOutputs(fakeTx as never, [T1, T2], undefined, new Set());
+    expect(selects('LedgerUTxOAssets')).toHaveLength(0);
+  });
+
   it('lets the apply reuse a lookup: the consumed outpoints are not read again', async () => {
     await applyBlockToLedger(fakeTx as never, block(100), [tx(T1, { outputs: [out(T1, 0, ADDR_A, '5000000', [{ unit: UNIT, quantity: '3' }])] })]);
     const lookup = await readLedgerOutputs(fakeTx as never, [T1]);

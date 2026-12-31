@@ -70,7 +70,7 @@ const known: Record<string, { address: string; lovelace: string; inlineDatum?: s
   [`${B}#1`]: { address: 'addrB', lovelace: '2000000' },
 };
 const resolver = {
-  resolveInputs: vi.fn(async (_tx: unknown, txs: Transaction[]) => {
+  resolveInputs: vi.fn(async (_tx: unknown, txs: Transaction[], _ledger?: unknown, _wantsAmount?: (input: TxInputLine) => boolean) => {
     for (const t of txs) for (const i of t.inputs) {
       const k = known[`${i.txHash}#${i.outputIndex}`];
       if (!k) continue;
@@ -124,6 +124,7 @@ const row = (inputIndex: number, over: Row = {}): Row => ({
 });
 const updates = () => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'UPDATE');
 const upserts = (entity: string) => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'UPSERT' && q.entity === entity);
+const selects = (entity: string) => dbRun.mock.calls.map(c => c[0]).filter(q => q._op === 'SELECT.many' && q.entity === entity);
 const run = (txs: Transaction[]) => backfillTransactions({ client: fakeClient([[block(SLOT, 'b1'), txs]]), indexer: resolver, fromSlot: SLOT, toSlot: SLOT });
 
 beforeEach(() => { dbRun.mockReset(); resolver.resolveInputs.mockClear(); storedMetadata = []; storedRedeemers = []; storedDatums = []; });
@@ -284,6 +285,46 @@ describe('backfillTransactions', () => {
   it('skips a transaction whose stored input count differs', async () => {
     fakeIndex([row(0, { address_address: 'addrA' })]);
     expect(await run([chainTx([bare(A, 0), bare(B, 1)])])).toMatchObject({ skipped: 1, inputs: 0 });
+  });
+
+  it('asks for the amounts of spent outputs only where a stored row lacks its outpoint or address', async () => {
+    const wantsAmount = (input: TxInputLine) => resolver.resolveInputs.mock.calls.at(-1)![3]!(input);
+
+    // outpoint and address stored: the spent output is read for its datum fields alone
+    const complete = [bare(A, 0)];
+    fakeIndex([row(0, { spentTxHash: A, spentOutputIndex: 0, address_address: 'addrA' })]);
+    await run([chainTx(complete)]);
+    expect(wantsAmount(complete[0])).toBe(false);
+    expect(selects('TransactionInputAssets')).toHaveLength(0);
+
+    // no outpoint: matched by address and lovelace, so the stored lovelace is read too
+    dbRun.mockReset();
+    const old = [bare(A, 0)];
+    fakeIndex([row(0, { address_address: 'addrA' })]);
+    await run([chainTx(old)]);
+    expect(wantsAmount(old[0])).toBe(true);
+    expect(selects('TransactionInputAssets')).toHaveLength(1);
+
+    // no address: its assets are stored with it
+    dbRun.mockReset();
+    const unresolved = [bare(A, 0)];
+    fakeIndex([row(0, { spentTxHash: A, spentOutputIndex: 0 })]);
+    await run([chainTx(unresolved)]);
+    expect(wantsAmount(unresolved[0])).toBe(true);
+    expect(selects('TransactionInputAssets')).toHaveLength(0);
+  });
+
+  it('ends a batch after 5000 inputs, before its block count is reached', async () => {
+    fakeIndex([]);
+    const sweep = (slot: number) => chainTx(Array.from({ length: 3000 }, (_, i) => bare(A, i)), { slot });
+    const slots: number[] = [];
+    const r = await backfillTransactions({
+      client: fakeClient([[block(110, 'b1'), [sweep(110)]], [block(111, 'b1'), [sweep(111)]], [block(112, 'b1'), [sweep(112)]]]),
+      indexer: resolver, fromSlot: 110, toSlot: 112, onProgress: (p) => slots.push(p.atSlot),
+    });
+    expect(slots).toEqual([111, 112]);
+    expect(resolver.resolveInputs.mock.calls.map((c) => c[1].length)).toEqual([2, 1]);
+    expect(r.blocks).toBe(3);
   });
 
   it('writes the fills of a batch as one statement with a JSON parameter on Postgres', async () => {

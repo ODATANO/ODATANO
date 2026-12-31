@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.1.3
+**Version:** v2.1.4
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -414,6 +414,8 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → transactionBackfill.
 - A transaction whose stored inputs cannot be matched is left as it is and counted in
   `transactionBackfill.skipped`. That is the case with another count, other flags, another address or
   lovelace amount per position, or no outpoint to move by.
+- Rows are committed per 200 blocks, and sooner where blocks hold many inputs: a batch ends after 5,000
+  inputs. The status moves and `cancelMaintenance` takes effect at the end of a batch.
 
 **`backfillMetadataPayloads`.** The repair for an index crawled over Ogmios without
 `--include-metadata-cbor`: its metadata payloads lack the byte strings. Same range rules and lifecycle as

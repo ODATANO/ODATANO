@@ -1608,8 +1608,12 @@ export class CardanoIndexer {
   }
 
   // Fills bare chain-sync inputs from this block's outputs, then the UTxO set, then the DB.
-  // Inputs that already carry an address are skipped.
-  async resolveInputs(tx: CapTransaction, txs: ProviderTransaction[], ledger?: LedgerLookup): Promise<void> {
+  // Inputs that already carry an address are skipped. Where `wantsAmount` says no for an input,
+  // the asset rows of its spent output are not read and its amount stays as it is.
+  async resolveInputs(
+    tx: CapTransaction, txs: ProviderTransaction[], ledger?: LedgerLookup, wantsAmount?: (input: TxInputLine) => boolean,
+  ): Promise<void> {
+    const amountWanted = (input: TxInputLine): boolean => !wantsAmount || wantsAmount(input);
     // 1. In-memory index of this block's outputs (txHash#outputIndex -> output)
     const blockOutputs = new Map<string, TxOutputLine>();
     const blockSeqs = new Map<string, number>();
@@ -1640,13 +1644,15 @@ export class CardanoIndexer {
 
     // 3. With the ledger due for this block, its UTxO rows answer first; the ledger apply
     //    reuses the same lookup instead of reading these outpoints a second time.
+    // source transactions of which an input needs its amount; all of them without the predicate
+    const amountHashes = wantsAmount ? new Set(unresolved.filter(u => wantsAmount(u.input)).map(u => u.input.txHash)) : undefined;
     if (ledger) {
-      await readLedgerOutputs(tx, unresolved.map(u => u.input.txHash), ledger);
+      await readLedgerOutputs(tx, unresolved.map(u => u.input.txHash), ledger, amountHashes);
       for (let i = unresolved.length - 1; i >= 0; i--) {
         const row = ledger.rows.get(unresolved[i].key);
         if (!row) continue;
         unresolved[i].input.address = row.address;
-        unresolved[i].input.amount = ledgerRowAmount(row, ledger.assets.get(unresolved[i].key));
+        if (amountWanted(unresolved[i].input)) unresolved[i].input.amount = ledgerRowAmount(row, ledger.assets.get(unresolved[i].key));
         copyUtxoData(unresolved[i].input, row);
         unresolved.splice(i, 1);
       }
@@ -1663,9 +1669,10 @@ export class CardanoIndexer {
     const outByKey = new Map<string, StoredOutputRow>();
     const amtByKey = new Map<string, Amount[]>();
     for (const seqChunk of chunk([...hashBySeq.keys()].map(Number), IN_CHUNK)) {
+      const assetSeqs = amountHashes ? seqChunk.filter(s => amountHashes.has(hashBySeq.get(seqKey(s))!)) : seqChunk;
       const [outRows, assetRows] = await Promise.all([
         tx.run(SELECT.from(TransactionOutputs).where({ txSeq: { in: seqChunk } })),
-        tx.run(SELECT.from(TransactionOutputAssets).where({ output_txSeq: { in: seqChunk } })),
+        assetSeqs.length ? tx.run(SELECT.from(TransactionOutputAssets).where({ output_txSeq: { in: assetSeqs } })) : [],
       ]);
       for (const r of outRows as StoredOutputRow[]) {
         outByKey.set(`${hashBySeq.get(seqKey(r.txSeq))}#${r.outputIndex}`, r);
