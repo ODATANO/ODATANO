@@ -123,11 +123,27 @@ describe('streamCrawledBlocks', () => {
       { client, fromSlot: 110, toSlot: 130, batchBlocks: 10 },
       (_block, txs) => txs.length,
       async (_tx, blocks) => { batches.push(blocks.map((b) => b.hash)); },
-      (slot) => after.push(slot),
+      (slot) => { after.push(slot); },
       { of: (transactions) => transactions, limit: 3 },
     );
     expect(batches).toEqual([['b1', 'b2'], ['b3']]);
     expect(after).toEqual([120, 130]);
+  });
+
+  it('waits for the step after a batch before it writes the next one', async () => {
+    fakeIndex({ start: 100, b1: 110, b2: 120 });
+    const { client } = fakeClient([[block(110, 'b1'), [tx('t1')]], [block(120, 'b2'), [tx('t2')]]]);
+    const steps: string[] = [];
+    await streamCrawledBlocks(
+      { client, fromSlot: 110, toSlot: 120, batchBlocks: 1 },
+      (_block, txs) => txs.length,
+      async (_tx, blocks) => { steps.push(`write ${blocks[0].hash}`); },
+      async (slot) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        steps.push(`after ${slot}`);
+      },
+    );
+    expect(steps).toEqual(['write b1', 'after 110', 'write b2', 'after 120']);
   });
 });
 

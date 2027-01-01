@@ -99,12 +99,13 @@ export interface BatchWeight<T> {
 }
 
 // Stream `fromSlot..toSlot` over a second chain-sync connection and pass stored blocks to
-// `writeBatch`, one DB transaction per batch. Returns the intersection used.
+// `writeBatch`, one DB transaction per batch. `afterBatch` runs once that transaction ended,
+// before the next batch. Returns the intersection used.
 export async function streamCrawledBlocks<T>(
   opts: CrawledBlockStreamOptions,
   collect: (block: BlockData, txs: Transaction[]) => T,
   writeBatch: (tx: CapTransaction, blocks: StreamedBlock<T>[]) => Promise<void>,
-  afterBatch: (toSlot: number) => void,
+  afterBatch: (toSlot: number) => void | Promise<void>,
   weight?: BatchWeight<T>,
 ): Promise<ChainPoint | 'origin'> {
   const { client, fromSlot, toSlot } = opts;
@@ -153,7 +154,7 @@ export async function streamCrawledBlocks<T>(
       });
       await writeBatch(tx, held);
     });
-    afterBatch(toBatch);
+    await afterBatch(toBatch);
   };
 
   let handle: ChainSyncHandle | null = null;

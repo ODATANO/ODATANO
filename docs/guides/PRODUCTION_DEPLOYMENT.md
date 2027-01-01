@@ -1,6 +1,6 @@
 # ODATANO Production Deployment Guide
 
-**Version:** v2.1.5
+**Version:** v2.1.6
 
 ---
 

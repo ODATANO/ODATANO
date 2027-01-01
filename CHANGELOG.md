@@ -5,6 +5,39 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.6] - Reference scripts of stored outputs and inputs as their own backfill
+
+### Added
+
+- `backfillReferenceScripts(fromSlot, toSlot)` on the indexer service (Admin): fills the reference-script
+  hash, size and type of stored outputs, of every input that spends or references them and of their UTxO
+  set rows, from a second chain-sync stream over the crawled range. It reads and writes no other field and
+  fills empty fields only, so a repeat run writes nothing. The inputs of an output that lacks nothing are
+  looked at too. Progress is in `getStatus().referenceScriptBackfill` (`scripts`, `outputs`, `inputs`,
+  `ledgerUtxos`), and `cancelMaintenance` stops it.
+
+### Changed
+
+- Fields of an output are copied to the inputs that name it in steps: the keys of those inputs are read
+  once through the index on the outpoint, then written 5,000 rows per transaction, and the output row is
+  written last. Before, one statement per field covered every input of an output, which can be millions,
+  inside the transaction of its batch. This holds for `backfillReferenceScripts`, `backfillTransactions`
+  and `backfillOutputDatums`.
+- `backfillTransactions` fills the fields of stored outputs after each batch, in transactions of their own.
+  A batch whose fill `cancelMaintenance` cuts short does not move `atSlot`.
+- `backfillTransactions`, `backfillOutputDatums` and `backfillReferenceScripts` do not run at the same
+  time, and none of them next to `pruneInputAssetCopies` or `restoreInputAssetCopies`.
+- `$metadata` of the indexer service: the action `backfillReferenceScripts`, the type
+  `ReferenceScriptBackfillStatus` with the property `referenceScriptBackfill` of the status, and the value
+  `referenceScriptBackfill` of `MaintenanceRun`.
+
+### Upgrade
+
+- No schema change, no new setting. An index crawled in part by a pre-release of 2.0 may hold outputs
+  without their reference script, or with its hash alone, and inputs that copied them: run
+  `backfillReferenceScripts` from the first Babbage slot to the cursor, whole or in slices. On mainnet
+  that slot is 72316896.
+
 ## [v2.1.5] - Metadata of any nesting depth is read from its CBOR
 
 ### Fixed

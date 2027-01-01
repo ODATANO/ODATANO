@@ -174,17 +174,37 @@ describe('backfillTransactions', () => {
     expect([...upserts('TransactionRedeemers'), ...upserts('TransactionDatums')]).toEqual([]);
   });
 
-  it('fills the empty datum of a stored output from the stream, before the inputs are resolved', async () => {
+  it('fills the empty datum of a stored output from the stream once the batch is written, the output row last', async () => {
     fakeIndex([], [], [], [{ txSeq: String(SEQ), outputIndex: 0, utxo_dataHash: 'd'.repeat(64), utxo_inlineDatum: null }]);
     const outputs = [{ address: 'addrS', amount: [], txHash: T, outputIndex: 0, dataHash: 'd'.repeat(64), inlineDatum: 'd87980', isCollateral: false }];
-    const r = await run([chainTx([], { outputs })]);
+    const slots: number[] = [];
+    const r = await backfillTransactions({
+      client: fakeClient([[block(SLOT, 'b1'), [chainTx([], { outputs })]]]), indexer: resolver, fromSlot: SLOT, toSlot: SLOT,
+      onProgress: (p) => slots.push(p.outputs),
+    });
 
     const calls = dbRun.mock.calls.map(c => c[0]);
     const at = calls.findIndex(q => q._op === 'UPDATE' && q.entity === 'TransactionOutputs');
-    expect(calls[at]).toMatchObject({ _where: { txSeq: String(SEQ), outputIndex: 0 }, _set: { utxo_inlineDatum: 'd87980' } });
-    expect(dbRun.mock.invocationCallOrder[at]).toBeLessThan(resolver.resolveInputs.mock.invocationCallOrder[0]);
-    expect(calls.filter(q => q._op === 'UPDATE').map(q => q.entity)).toEqual(['TransactionOutputs', 'TransactionInputs', 'LedgerUTxOs']);
-    expect(r).toMatchObject({ outputs: 1, inputs: 0 });
+    expect(calls[at]).toMatchObject({ _where: { txSeq: SEQ, outputIndex: 0 }, _set: { utxo_inlineDatum: 'd87980' } });
+    // the batch reads its inputs and metadata first; the fill follows in transactions of its own
+    expect(resolver.resolveInputs.mock.invocationCallOrder[0]).toBeLessThan(dbRun.mock.invocationCallOrder[at]);
+    expect(calls.filter(q => q._op === 'UPDATE').map(q => q.entity)).toEqual(['TransactionInputs', 'LedgerUTxOs', 'TransactionOutputs']);
+    expect(r).toMatchObject({ outputs: 1, inputs: 0, atSlot: SLOT });
+    expect(slots).toEqual([1]);
+  });
+
+  it('does not count a batch as handled when a stop cuts its output fill short', async () => {
+    fakeIndex([], [], [], [{ txSeq: String(SEQ), outputIndex: 0, utxo_dataHash: 'd'.repeat(64), utxo_inlineDatum: null }]);
+    const outputs = [{ address: 'addrS', amount: [], txHash: T, outputIndex: 0, dataHash: 'd'.repeat(64), inlineDatum: 'd87980', isCollateral: false }];
+    const r = await backfillTransactions({
+      client: fakeClient([[block(SLOT, 'b1'), [chainTx([], { outputs })]]]), indexer: resolver, fromSlot: SLOT, toSlot: SLOT,
+      // the stream asks once per block, the fill once per output
+      shouldStop: (() => { let asked = 0; return () => ++asked > 1; })(),
+    });
+
+    expect(updates()).toEqual([]);
+    // nothing counts as handled: the run reports the point it started after
+    expect(r).toMatchObject({ outputs: 0, atSlot: 100 });
   });
 
   it('leaves a transaction alone whose stored inputs are in another order', async () => {
@@ -388,7 +408,7 @@ describe('backfillTransactions', () => {
 
   it('keeps existing values in the bulk statement (COALESCE) and has none for other databases', () => {
     expect(inputFillStatement('postgres')).toContain('spentTxHash = COALESCE(t.spentTxHash, v.spentTxHash)');
-    expect(inputFillStatement('sqlite')).toContain('FROM json_each(?)');
+    expect(inputFillStatement('sqlite')).toContain('FROM json_each(?1)');
     expect(inputFillStatement('hana')).toBeNull();
   });
 });

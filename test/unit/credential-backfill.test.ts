@@ -135,7 +135,7 @@ describe('credentialFillStatement', () => {
     expect(credentialFillStatement('sqlite', outputs)).toBe(
       'UPDATE odatano_cardano_TransactionOutputs AS t SET utxo_paymentCredential = v.credential FROM (SELECT ' +
       "json_extract(value, '$.txseq') AS txSeq, json_extract(value, '$.outputindex') AS outputIndex, json_extract(value, '$.credential') AS credential " +
-      'FROM json_each(?)) AS v WHERE t.txSeq = v.txSeq AND t.outputIndex = v.outputIndex AND t.utxo_paymentCredential IS NULL'
+      'FROM json_each(?1)) AS v WHERE t.txSeq = v.txSeq AND t.outputIndex = v.outputIndex AND t.utxo_paymentCredential IS NULL'
     );
     expect(credentialFillStatement('hana', outputs)).toBeNull();
   });

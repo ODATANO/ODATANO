@@ -1,6 +1,6 @@
 # ODATANO Quick Start Guide
 
-**Version:** v2.1.5
+**Version:** v2.1.6
 
 Two ways to run the OData V4 service: as a plugin in a CAP project, or from this repository.
 
@@ -367,7 +367,7 @@ The [Transaction Workflow Guide](guides/TRANSACTION_WORKFLOW.md) has the details
 ## Testing
 
 ```bash
-# All tests (147 files: 129 unit + 18 integration, vitest)
+# All tests (152 files: 134 unit + 18 integration, vitest)
 npm test
 
 # Coverage report

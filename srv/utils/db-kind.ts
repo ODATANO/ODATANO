@@ -36,8 +36,8 @@ export interface JsonFillSpec {
   where?: string;
 }
 
-// One UPDATE that joins a JSON array of records on the key, bound as the single parameter.
-// The record fields are the column names in lower case.
+// One UPDATE that joins a JSON array of records on the key, bound as the first parameter.
+// The record fields are the column names in lower case. A SET list may name further parameters.
 export function jsonFillUpdate(kind: BulkSqlKind, spec: JsonFillSpec): string {
   const columns = [...spec.keys, ...spec.values];
   const extra = spec.where ? ` AND ${spec.where}` : '';
@@ -48,5 +48,5 @@ export function jsonFillUpdate(kind: BulkSqlKind, spec: JsonFillSpec): string {
   }
   const record = columns.map(([c]) => `json_extract(value, '$.${c.toLowerCase()}') AS ${c}`).join(', ');
   const match = spec.keys.map(([c]) => `t.${c} = v.${c}`).join(' AND ');
-  return `UPDATE ${spec.table} AS t SET ${spec.set} FROM (SELECT ${record} FROM json_each(?)) AS v WHERE ${match}${extra}`;
+  return `UPDATE ${spec.table} AS t SET ${spec.set} FROM (SELECT ${record} FROM json_each(?1)) AS v WHERE ${match}${extra}`;
 }

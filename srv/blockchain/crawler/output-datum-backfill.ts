@@ -1,79 +1,13 @@
 import cds from '@sap/cds';
 import type { Transaction as CapTransaction } from '@sap/cds';
 import type { CardanoClient } from '../cardano-client';
-import type { TxOutputLine } from '../../utils/types';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { pageByKey } from './key-pages';
-import { Transactions, TransactionInputs, TransactionOutputs, LedgerUTxOs, type TransactionOutput } from '#cds-models/odatano/cardano';
+import { applyOutputFills, planOutputFills, type OutputFillCounts, type OutputSource } from './output-fields';
+import { Transactions, TransactionOutputs, type TransactionOutput } from '#cds-models/odatano/cardano';
 
-const { SELECT, UPDATE } = cds.ql;
+const { SELECT } = cds.ql;
 const logger = cds.log('OutputDatumBackfill');
-
-// Datum and reference-script fields of stored outputs that an earlier read left empty. The same
-// values go to the input rows that spent the output and to its row in the crawler-fed UTxO set.
-
-const FIELDS = ['dataHash', 'inlineDatum', 'referenceScriptHash', 'referenceScriptSize', 'referenceScriptType'] as const;
-type Field = typeof FIELDS[number];
-
-const OUTPUT_COLUMNS = ['txSeq', 'outputIndex', ...FIELDS.map((f) => `utxo_${f}`)];
-
-type StoredOutput = Pick<TransactionOutput,
-  'txSeq' | 'outputIndex' | 'utxo_dataHash' | 'utxo_inlineDatum' | 'utxo_referenceScriptHash' | 'utxo_referenceScriptSize' | 'utxo_referenceScriptType'>;
-
-/** A transaction as the source of its outputs' fields. */
-export interface OutputSource {
-  hash: string;
-  txSeq: number;
-  outputs: TxOutputLine[];
-}
-
-/** Rows that received at least one field, per table. */
-export interface OutputFillCounts {
-  outputs: number;
-  inputs: number;
-  ledgerUtxos: number;
-}
-
-/** Fields the stored output lacks and the fresh one carries. */
-function missingFields(row: StoredOutput, fresh: TxOutputLine): Array<[Field, string | number]> {
-  return FIELDS.flatMap((f): Array<[Field, string | number]> => {
-    const value = fresh[f];
-    return row[`utxo_${f}`] == null && value != null && value !== '' ? [[f, value]] : [];
-  });
-}
-
-// Fills the empty datum and reference-script fields of the stored outputs of these transactions,
-// of the inputs that spent them and of their UTxO set rows. Only empty fields change.
-export async function fillOutputFields(tx: CapTransaction, sources: OutputSource[]): Promise<OutputFillCounts> {
-  const counts: OutputFillCounts = { outputs: 0, inputs: 0, ledgerUtxos: 0 };
-  const bySeq = new Map(sources.map((s) => [s.txSeq, s]));
-  for (const seqs of chunk([...bySeq.keys()], IN_CHUNK)) {
-    const rows = (await tx.run(SELECT.from(TransactionOutputs).columns(...OUTPUT_COLUMNS).where({ txSeq: { in: seqs } }))) as StoredOutput[] ?? [];
-    for (const row of rows) {
-      const source = bySeq.get(Number(row.txSeq));
-      const outputIndex = Number(row.outputIndex);
-      const fresh = source?.outputs.find((o) => o.outputIndex === outputIndex);
-      const missing = fresh ? missingFields(row, fresh) : [];
-      if (!source || !missing.length) continue;
-
-      const set: Record<string, unknown> = Object.fromEntries(missing.map(([f, v]) => [`utxo_${f}`, v]));
-      await tx.run(UPDATE.entity(TransactionOutputs).set(set).where({ txSeq: row.txSeq, outputIndex }));
-      counts.outputs++;
-
-      let inputs = 0;
-      let ledgerUtxos = 0;
-      for (const [f, v] of missing) {
-        const spent: Record<string, unknown> = { spentTxHash: source.hash, spentOutputIndex: outputIndex, [`utxoData_${f}`]: null };
-        inputs = Math.max(inputs, Number(await tx.run(UPDATE.entity(TransactionInputs).set({ [`utxoData_${f}`]: v }).where(spent))) || 0);
-        const unspent: Record<string, unknown> = { txHash: source.hash, outputIndex, [`utxo_${f}`]: null };
-        ledgerUtxos = Math.max(ledgerUtxos, Number(await tx.run(UPDATE.entity(LedgerUTxOs).set({ [`utxo_${f}`]: v }).where(unspent))) || 0);
-      }
-      counts.inputs += inputs;
-      counts.ledgerUtxos += ledgerUtxos;
-    }
-  }
-  return counts;
-}
 
 export class OutputDatumBackfillError extends Error {
   constructor(message: string) {
@@ -134,7 +68,8 @@ export async function backfillOutputDatums(opts: OutputDatumBackfillOptions): Pr
       });
       progress.transactions += sources.length;
       progress.missing += seqs.length - sources.length;
-      const counts = await cds.tx((tx: CapTransaction) => fillOutputFields(tx, sources));
+      const fills = await cds.tx((tx: CapTransaction) => planOutputFills(tx, sources));
+      const counts = await applyOutputFills(fills, { shouldStop: opts.shouldStop });
       progress.outputs += counts.outputs;
       progress.inputs += counts.inputs;
       progress.ledgerUtxos += counts.ledgerUtxos;

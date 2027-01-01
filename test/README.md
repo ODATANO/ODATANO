@@ -1,6 +1,6 @@
 # ODATANO Test Suite
 
-147 test files run on vitest: 129 unit files and 18 integration files.
+152 test files run on vitest: 134 unit files and 18 integration files.
 
 - **Unit tests** need no network. Some run on an in-memory or temporary SQLite database.
 - **Integration tests** start the CAP server on SQLite. Some mock the backend over HTTP, some call the
@@ -228,6 +228,8 @@ Each file is `<name>.test.ts`.
 | `transaction-backfill` | `backfillTransactions` |
 | `credential-backfill` | `backfillPaymentCredentials` |
 | `output-datum-backfill` | `backfillOutputDatums` |
+| `output-fields` | Output fields and their copies on inputs and UTxO set rows, on an in-memory SQLite |
+| `reference-script-backfill` | `backfillReferenceScripts` on an in-memory SQLite |
 | `metadata-position-backfill` | `backfillMetadataPositions` |
 | `metadata-payload-backfill` | `backfillMetadataPayloads` |
 | `metadata-rewrite` | The metadata rewrite of the backfills on an in-memory SQLite |

@@ -1,7 +1,8 @@
 /**
  * Output datum repair: outputs with a datum hash and no inline datum are read again, and what the
  * backend returns goes to the output, to the inputs that spent it and to its UTxO set row.
- * CQL is mocked; the fake db answers by entity and records every UPDATE.
+ * CQL is mocked; the fake db answers by entity and records every UPDATE. The fill itself runs
+ * against a real database in output-fields.test.ts.
  */
 export {};
 
@@ -31,7 +32,7 @@ vi.mock('#cds-models/odatano/cardano', () => ({
   Transactions: 'Transactions', TransactionInputs: 'TransactionInputs', TransactionOutputs: 'TransactionOutputs', LedgerUTxOs: 'LedgerUTxOs',
 }));
 
-import { backfillOutputDatums, fillOutputFields, OutputDatumBackfillError } from '../../srv/blockchain/crawler/output-datum-backfill';
+import { backfillOutputDatums, OutputDatumBackfillError } from '../../srv/blockchain/crawler/output-datum-backfill';
 import type { Transaction, TxOutputLine } from '../../srv/utils/types';
 
 const HASH = 'a'.repeat(64);
@@ -44,9 +45,6 @@ const stored = (outputIndex: number, over: Record<string, unknown> = {}) => ({
   txSeq: SEQ, outputIndex, utxo_dataHash: null, utxo_inlineDatum: null,
   utxo_referenceScriptHash: null, utxo_referenceScriptSize: null, utxo_referenceScriptType: null, ...over,
 });
-
-/** UPDATE statements the fake db saw for one entity. */
-const updates = (entity: string) => dbRun.mock.calls.map(([q]) => q).filter((q) => q._op === 'UPDATE' && q.entity === entity);
 
 /** Stored outputs by page; UPDATEs answer with the given affected rows. */
 function fakeDb(outputs: Array<Record<string, unknown>>, affected: Record<string, number> = {}) {
@@ -63,67 +61,6 @@ function fakeDb(outputs: Array<Record<string, unknown>>, affected: Record<string
 }
 
 beforeEach(() => { dbRun.mockReset(); });
-
-describe('fillOutputFields', () => {
-  it('writes the inline datum to the output, the spending input and the UTxO set row', async () => {
-    fakeDb([stored(0, { utxo_dataHash: DATUM_HASH })], { TransactionInputs: 2, LedgerUTxOs: 1 });
-
-    const counts = await fillOutputFields({ run: dbRun } as never, [
-      { hash: HASH, txSeq: SEQ, outputs: [output(0, { dataHash: DATUM_HASH, inlineDatum: 'd87980' })] },
-    ]);
-
-    expect(counts).toEqual({ outputs: 1, inputs: 2, ledgerUtxos: 1 });
-    expect(updates('TransactionOutputs')).toEqual([expect.objectContaining({
-      _set: { utxo_inlineDatum: 'd87980' }, _where: { txSeq: SEQ, outputIndex: 0 },
-    })]);
-    expect(updates('TransactionInputs')).toEqual([expect.objectContaining({
-      _set: { utxoData_inlineDatum: 'd87980' },
-      _where: { spentTxHash: HASH, spentOutputIndex: 0, utxoData_inlineDatum: null },
-    })]);
-    expect(updates('LedgerUTxOs')).toEqual([expect.objectContaining({
-      _set: { utxo_inlineDatum: 'd87980' }, _where: { txHash: HASH, outputIndex: 0, utxo_inlineDatum: null },
-    })]);
-  });
-
-  it('fills the reference-script fields the output lacks, one guarded statement per field', async () => {
-    fakeDb([stored(1)], { TransactionInputs: 0, LedgerUTxOs: 1 });
-
-    const counts = await fillOutputFields({ run: dbRun } as never, [
-      { hash: HASH, txSeq: SEQ, outputs: [output(1, { referenceScriptHash: 'e'.repeat(56), referenceScriptSize: 420, referenceScriptType: 'plutusV3' })] },
-    ]);
-
-    expect(counts).toEqual({ outputs: 1, inputs: 0, ledgerUtxos: 1 });
-    expect(updates('TransactionOutputs')[0]._set).toEqual({
-      utxo_referenceScriptHash: 'e'.repeat(56), utxo_referenceScriptSize: 420, utxo_referenceScriptType: 'plutusV3',
-    });
-    expect(updates('LedgerUTxOs').map((q) => Object.keys(q._set!)[0])).toEqual([
-      'utxo_referenceScriptHash', 'utxo_referenceScriptSize', 'utxo_referenceScriptType',
-    ]);
-  });
-
-  it('never overwrites a stored value and writes nothing for a hash-only datum', async () => {
-    fakeDb([
-      stored(0, { utxo_dataHash: DATUM_HASH, utxo_inlineDatum: 'd87980' }),
-      stored(1, { utxo_dataHash: DATUM_HASH }),
-    ]);
-
-    const counts = await fillOutputFields({ run: dbRun } as never, [{
-      hash: HASH, txSeq: SEQ,
-      outputs: [output(0, { dataHash: DATUM_HASH, inlineDatum: 'ffff' }), output(1, { dataHash: DATUM_HASH })],
-    }]);
-
-    expect(counts).toEqual({ outputs: 0, inputs: 0, ledgerUtxos: 0 });
-    expect(dbRun.mock.calls.filter(([q]) => q._op === 'UPDATE')).toEqual([]);
-  });
-
-  it('skips a stored output the source does not carry', async () => {
-    fakeDb([stored(5, { utxo_dataHash: DATUM_HASH })]);
-
-    const counts = await fillOutputFields({ run: dbRun } as never, [{ hash: HASH, txSeq: SEQ, outputs: [output(0, { inlineDatum: 'd87980' })] }]);
-
-    expect(counts.outputs).toBe(0);
-  });
-});
 
 describe('backfillOutputDatums', () => {
   const fresh = (outputs: TxOutputLine[]) => new Map([[HASH, { hash: HASH, outputs } as Transaction]]);
@@ -154,6 +91,24 @@ describe('backfillOutputDatums', () => {
     expect(client.getTransactionsBatch).toHaveBeenCalledTimes(1);
     expect(client.getTransactionsBatch).toHaveBeenCalledWith([HASH]);
     expect(progress).toEqual({ scanned: 3, candidates: 1, transactions: 1, missing: 0, outputs: 1, inputs: 1, ledgerUtxos: 1 });
+  });
+
+  it('fills the inputs and the UTxO set row before the output, each with one statement that keeps stored values', async () => {
+    fakeDb([stored(0, { utxo_dataHash: DATUM_HASH })]);
+    const client = makeClient(fresh([output(0, { dataHash: DATUM_HASH, inlineDatum: 'd87980' })]));
+
+    await backfillOutputDatums({ client });
+
+    const written = dbRun.mock.calls.map(([q]) => q).filter((q) => q._op === 'UPDATE');
+    expect(written.map((q) => q.entity)).toEqual(['TransactionInputs', 'LedgerUTxOs', 'TransactionOutputs']);
+    const keep = (column: string) => ({ [column]: { func: 'coalesce', args: [{ ref: [column] }, { val: 'd87980' }] } });
+    expect(written[0]).toMatchObject({
+      _set: keep('utxoData_inlineDatum'), _where: { spentTxHash: HASH, spentOutputIndex: 0, and: { utxoData_inlineDatum: null } },
+    });
+    expect(written[1]).toMatchObject({
+      _set: keep('utxo_inlineDatum'), _where: { txHash: HASH, outputIndex: 0, and: { utxo_inlineDatum: null } },
+    });
+    expect(written[2]).toMatchObject({ _set: { utxo_inlineDatum: 'd87980' }, _where: { txSeq: SEQ, outputIndex: 0 } });
   });
 
   it('counts a candidate transaction the backend does not return and writes nothing for it', async () => {

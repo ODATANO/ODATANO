@@ -57,6 +57,8 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         metadataBackfill : MetadataBackfillStatus;
         // one-off repair of stored metadata payloads over already crawled blocks (this process)
         metadataPayloadBackfill : MetadataPayloadBackfillStatus;
+        // one-off fill of reference-script fields over already crawled blocks (this process)
+        referenceScriptBackfill : ReferenceScriptBackfillStatus;
         // one-off fill of the derived columns of stored asset rows (this process)
         sliceBackfill : AssetSliceBackfillStatus;
         // rebuild of epoch rows from the crawled blocks (this process)
@@ -274,6 +276,24 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         error        : String;
     }
 
+    @title      : 'Reference Script Backfill Status'
+    @description: 'Progress of the fill started with backfillReferenceScripts; process-local, none after a restart'
+    type ReferenceScriptBackfillStatus {
+        status       : String;    // none | running | done | failed | cancelled
+        fromSlot     : String;
+        toSlot       : String;
+        atSlot       : String;    // last slot handled
+        blocks       : Integer64;
+        transactions : Integer64;
+        scripts      : Integer64; // outputs of the stream that carry a reference script
+        outputs      : Integer64; // output rows that got a reference-script field
+        inputs       : Integer64; // input rows that name such an output and got a field
+        ledgerUtxos  : Integer64; // UTxO set rows that got a field
+        startedAt    : Timestamp;
+        finishedAt   : Timestamp;
+        error        : String;
+    }
+
     @title      : 'Asset Slice Backfill Status'
     @description: 'Progress of the fill started with backfillAssetSlices; process-local, none after a restart'
     type AssetSliceBackfillStatus {
@@ -434,6 +454,12 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @odatano.agent: 'operator'
     action   backfillMetadataPayloads(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;
 
+    @title      : 'Backfill Reference Scripts'
+    @description: 'Fill the reference-script fields (hash, size, type) for outputs the crawl already holds, from a second chain-sync stream (Ogmios): on the stored output, on every input that spends or references it, and on its UTxO set row. Fills empty fields only, so a repeat run writes nothing. The inputs of one output are written 5000 rows per transaction. Reference scripts exist from the Babbage era on; an earlier fromSlot only costs time. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Not while backfillTransactions, backfillOutputDatums or a prune or restore of input asset copies runs. Runs in the background; progress via getStatus().referenceScriptBackfill.'
+    @requires   : 'Admin'
+    @odatano.agent: 'operator'
+    action   backfillReferenceScripts(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;
+
     @title      : 'Backfill Asset Slices'
     @description: 'Write policy id, asset name in hex and decoded, and CIP-14 fingerprint of every stored asset row (TransactionOutputAssets, TransactionInputAssetCopies, LedgerUTxOAssets, LedgerAddressAssets, and every slice of UTxOAssets and AddressAssets) as derived from its unit. Rows that already agree are left alone; a repeat changes nothing. No backend call; the crawler may keep running. Runs in the background; progress via getStatus().sliceBackfill.'
     @requires   : 'Admin'
@@ -468,7 +494,8 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     @description: 'A backfill or walk cancelMaintenance can stop, named as in getStatus()'
     type MaintenanceRun : String enum {
         certificateBackfill; transactionBackfill; credentialBackfill; decimalsBackfill; registryBackfill; epochDataImport;
-        datumBackfill; metadataBackfill; metadataPayloadBackfill; epochBackfill; failedRecheck; sliceBackfill; copyPrune; copyRestore;
+        datumBackfill; metadataBackfill; metadataPayloadBackfill; referenceScriptBackfill; epochBackfill; failedRecheck; sliceBackfill;
+        copyPrune; copyRestore;
     }
 
     @title      : 'Cancel Maintenance'

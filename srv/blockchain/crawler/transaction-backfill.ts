@@ -6,7 +6,7 @@ import type { Transaction, TxInputLine } from '../../utils/types';
 import { mapTransactionInputAssets, mapTransactionRedeemers, mapTransactionDatums, transactionSeq } from '../../utils/mappers';
 import { chunk, IN_CHUNK } from '../../utils/collections';
 import { streamCrawledBlocks } from './certificate-backfill';
-import { fillOutputFields } from './output-datum-backfill';
+import { applyOutputFills, planOutputFills, type OutputFill } from './output-fields';
 import { rewriteMetadata } from './metadata-payload-backfill';
 import { bulkSqlKind, connectedDbKind, jsonFillUpdate, type FillColumn } from '../../utils/db-kind';
 import type { LedgerLookup } from '../ledger-state';
@@ -257,6 +257,8 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
   const { fromSlot, toSlot, indexer } = opts;
   const progress: TransactionBackfillProgress = { atSlot: 0, blocks: 0, transactions: 0, inputs: 0, outputs: 0, redeemers: 0, datums: 0, metadata: 0, rewritten: 0, skipped: 0 };
   let started = false;
+  /** Output fields the last batch found missing; written once its transaction ended. */
+  let outputFills: OutputFill[] = [];
 
   const intersection = await streamCrawledBlocks(
     { ...opts, errorType: TransactionBackfillError },
@@ -267,9 +269,7 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       progress.transactions += txs.length;
       if (!txs.length) return;
 
-      // outputs first, so the inputs resolved below read the filled rows
-      const filled = await fillOutputFields(tx, txs.map((t) => ({ hash: t.hash, txSeq: transactionSeq(t), outputs: t.outputs ?? [] })));
-      progress.outputs += filled.outputs;
+      outputFills = await planOutputFills(tx, txs.map((t) => ({ hash: t.hash, txSeq: transactionSeq(t), outputs: t.outputs ?? [] })));
 
       const seqs = txs.map((t) => transactionSeq(t));
       const stored = new Map<string, StoredInputRow>();
@@ -351,7 +351,13 @@ export async function backfillTransactions(opts: TransactionBackfillOptions): Pr
       if (datumRows.length) await tx.run(UPSERT.into(TransactionDatums).entries(datumRows));
       progress.metadata += await rewriteMetadata(tx, txs);
     },
-    (atSlot) => {
+    async (atSlot) => {
+      // before the next batch, so its inputs read the filled outputs
+      const fills = outputFills;
+      outputFills = [];
+      const filled = await applyOutputFills(fills, { shouldStop: opts.shouldStop });
+      progress.outputs += filled.outputs;
+      if (filled.stopped) return;
       started = true;
       progress.atSlot = atSlot;
       opts.onProgress?.({ ...progress });

@@ -108,7 +108,7 @@ describe('sliceFillStatement', () => {
     expect(pg).toContain('json_to_recordset($1::json)');
     expect(pg).toContain('t.output_txSeq >= 65536 AND t.output_txSeq < 131072');
     expect(pg).toContain('t.asset_fingerprint IS DISTINCT FROM v.asset_fingerprint');
-    expect(sliceFillStatement('sqlite', ASSET_SLICE_TABLES[2])).toContain('json_each(?)');
+    expect(sliceFillStatement('sqlite', ASSET_SLICE_TABLES[2])).toContain('json_each(?1)');
   });
 
   it('matches a cached table on address and unit, so every slice of the row is set', () => {

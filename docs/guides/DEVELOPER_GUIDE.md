@@ -1,6 +1,6 @@
 # ODATANO Developer Guide
 
-**Version:** v2.1.5
+**Version:** v2.1.6
 
 How the code is laid out, how the plugin starts, and which patterns a change has to follow. What the
 services do for a client is in the [User Guide](USER_GUIDE.md).
@@ -44,7 +44,7 @@ Seven services. Each has a model file `srv/<name>.cds` and an implementation `sr
 | CardanoODataService | GetNetworkInformation, GetBlockByHash, GetEpochByNumber, GetPoolById, GetDrepById, GetAccountByStakeAddress, GetTransactionByHash, GetTransactionConfirmations, GetMetadataByTxHash, GetMetadataByLabel, GetAddressByBech32, GetUTxOsByAddress, GetUTxOsByCredential, GetAssetsByAddress, GetAssetInfo, GetAssetHistory, GetLatestTransactionsByAddress, GetLatestBlock, GetLatestEpoch, GetEpochDataGaps, GetFirstActivity, GetLedgerProtocolParameters, ParseTransactionCbor, DecodePlutusData |
 | CardanoTransactionService | BuildSimpleAdaTransaction, BuildTransactionWithMetadata, BuildMultiAssetTransaction, BuildMintTransaction, BuildPlutusSpendTransaction, BuildPlutusTransaction, SubmitTransaction, SubmitSignedTransaction, SetCollateral, DeriveScriptAddress, ExtractPaymentKeyHash, GetBuildDetails, CheckSubmissionStatus, GetTransactionBuildsByAddress, and for Admin ResolveSubmission |
 | CardanoSignService | CreateSigningRequest, GetSigningRequest, GetSigningRequestsByAddress, VerifySignature, VerifyDataSignature, SubmitVerifiedTransaction, SignWithHsm, SignAndSubmitWithHsm, GetHsmStatus, and for Admin ResolveSigningRequest |
-| CardanoIndexerService | Functions: getStatus, getLiveness, getReadiness. Actions, all Admin: pauseCrawler, resumeCrawler, importUtxoSet, importEpochData, backfillCertificates, backfillTransactions, backfillPaymentCredentials, backfillOutputDatums, backfillMetadataPositions, backfillMetadataPayloads, backfillAssetSlices, backfillEpochs, backfillAssetDecimals, backfillAssetRegistry, recheckFailedSubmits, pruneInputAssetCopies, restoreInputAssetCopies, cancelMaintenance |
+| CardanoIndexerService | Functions: getStatus, getLiveness, getReadiness. Actions, all Admin: pauseCrawler, resumeCrawler, importUtxoSet, importEpochData, backfillCertificates, backfillTransactions, backfillPaymentCredentials, backfillOutputDatums, backfillMetadataPositions, backfillMetadataPayloads, backfillReferenceScripts, backfillAssetSlices, backfillEpochs, backfillAssetDecimals, backfillAssetRegistry, recheckFailedSubmits, pruneInputAssetCopies, restoreInputAssetCopies, cancelMaintenance |
 | CardanoWorkerService | Actions: SubmitWalletJob, CancelJob, and for Admin ResolveJob, PauseWorker and ResumeWorker. Functions: GetJobStatus, GetWorkerStatus |
 | CardanoAgentService | Actions, all Admin: CreateAgentGrant, UpdateAgentGrant, RotateAgentGrantToken, RevokeAgentGrant. Functions: GetGrantStatus, GetGrantUsage |
 | CardanoBackendService | One action per backend method; see `cardano-backend-service.cds` |

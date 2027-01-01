@@ -6,7 +6,7 @@
 
 // vi.mock factories are hoisted above all statements — every mock object they
 // capture must be created inside vi.hoisted.
-const { fakeDb, crawlerMock, readCursorMock, serverMock, readinessMock, backfillMock, txBackfillMock, credentialBackfillMock, decimalsBackfillMock, registryBackfillMock, registryFilesMock, registryEntryFilesMock, datumBackfillMock, metadataBackfillMock, payloadBackfillMock, sliceBackfillMock, copyPruneMock, copyRestoreMock } = vi.hoisted(() => ({
+const { fakeDb, crawlerMock, readCursorMock, serverMock, readinessMock, backfillMock, txBackfillMock, credentialBackfillMock, decimalsBackfillMock, registryBackfillMock, registryFilesMock, registryEntryFilesMock, datumBackfillMock, metadataBackfillMock, payloadBackfillMock, scriptBackfillMock, sliceBackfillMock, copyPruneMock, copyRestoreMock } = vi.hoisted(() => ({
   fakeDb: { run: vi.fn() },
   readinessMock: vi.fn(),
   backfillMock: vi.fn(),
@@ -19,6 +19,7 @@ const { fakeDb, crawlerMock, readCursorMock, serverMock, readinessMock, backfill
   datumBackfillMock: vi.fn(),
   metadataBackfillMock: vi.fn(),
   payloadBackfillMock: vi.fn(),
+  scriptBackfillMock: vi.fn(),
   sliceBackfillMock: vi.fn(),
   copyPruneMock: vi.fn(),
   copyRestoreMock: vi.fn(),
@@ -79,6 +80,7 @@ vi.mock('../../srv/blockchain/crawler/asset-registry-backfill', () => ({
 vi.mock('../../srv/blockchain/crawler/output-datum-backfill', () => ({ backfillOutputDatums: datumBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/metadata-position-backfill', () => ({ backfillMetadataPositions: metadataBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/metadata-payload-backfill', () => ({ backfillMetadataPayloads: payloadBackfillMock }));
+vi.mock('../../srv/blockchain/crawler/reference-script-backfill', () => ({ backfillReferenceScripts: scriptBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/asset-slice-backfill', () => ({ backfillAssetSlices: sliceBackfillMock }));
 vi.mock('../../srv/blockchain/crawler/input-asset-copies', () => ({ pruneInputAssetCopies: copyPruneMock, restoreInputAssetCopies: copyRestoreMock }));
 
@@ -148,6 +150,10 @@ describe('CardanoIndexerService.getStatus', () => {
       metadataBackfill: { status: 'none', atSlot: '0', toSlot: '0', rows: 0, startedAt: null, finishedAt: null, error: null },
       metadataPayloadBackfill: {
         status: 'none', fromSlot: '0', toSlot: '0', atSlot: '0', blocks: 0, transactions: 0, labels: 0, payloads: 0, incomplete: 0,
+        startedAt: null, finishedAt: null, error: null,
+      },
+      referenceScriptBackfill: {
+        status: 'none', fromSlot: '0', toSlot: '0', atSlot: '0', blocks: 0, transactions: 0, scripts: 0, outputs: 0, inputs: 0, ledgerUtxos: 0,
         startedAt: null, finishedAt: null, error: null,
       },
       sliceBackfill: { status: 'none', table: null, outputs: 0, inputs: 0, ledgerUtxos: 0, ledgerAddresses: 0, utxoSlices: 0, addressSlices: 0, startedAt: null, finishedAt: null, error: null },
@@ -537,6 +543,105 @@ describe('CardanoIndexerService.backfillOutputDatums', () => {
     await new Promise((r) => setImmediate(r));
 
     expect(await handlers.getStatus({})).toMatchObject({ datumBackfill: { status: 'failed', error: 'provider down' } });
+  });
+});
+
+describe('CardanoIndexerService.backfillReferenceScripts', () => {
+  const cursor = { startSlot: 100, startBlockHash: 'start', lastSlot: 900 };
+  const idle = { atSlot: 900, blocks: 0, transactions: 0, scripts: 0, outputs: 0, inputs: 0, ledgerUtxos: 0 };
+  const withChainSync = () => serverMock.getCardanoClient.mockReturnValue({ network: 'preview', getChainSyncBackend: () => ({}), supports: () => true } as any);
+
+  it('refuses without a chain-sync backend or past the cursor', async () => {
+    serverMock.getCardanoClient.mockReturnValue({ network: 'preview', getChainSyncBackend: () => null } as any);
+    const handlers = boot();
+    await expect(handlers.backfillReferenceScripts({ data: {} })).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('chain-sync') });
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    await expect(handlers.backfillReferenceScripts({ data: { toSlot: '901' } })).rejects.toThrow(/past the crawler cursor/);
+    expect(scriptBackfillMock).not.toHaveBeenCalled();
+  });
+
+  it('runs detached over the slot range, reports its counters in getStatus and stops on cancelMaintenance', async () => {
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    let stop!: () => boolean;
+    let finishRun!: (r: unknown) => void;
+    scriptBackfillMock.mockImplementation((opts: { shouldStop: () => boolean; onProgress: (p: unknown) => void }) => new Promise((r) => {
+      opts.onProgress({ atSlot: 300, blocks: 5, transactions: 9, scripts: 3, outputs: 2, inputs: 7000, ledgerUtxos: 1 });
+      stop = opts.shouldStop;
+      finishRun = r;
+    }));
+    const handlers = boot();
+
+    expect(await handlers.backfillReferenceScripts({ data: { fromSlot: '200', toSlot: '400' } })).toMatchObject({
+      accepted: true, fromSlot: '200', toSlot: '400', message: expect.stringContaining('getStatus().referenceScriptBackfill'),
+    });
+    expect(scriptBackfillMock.mock.calls[0][0]).toMatchObject({ fromSlot: 200, toSlot: 400 });
+    await expect(handlers.backfillReferenceScripts({ data: {} })).rejects.toThrow(/already running/);
+    expect(await handlers.getStatus({})).toMatchObject({
+      referenceScriptBackfill: { status: 'running', fromSlot: '200', toSlot: '400', atSlot: '300', scripts: 3, outputs: 2, inputs: 7000, ledgerUtxos: 1, error: null },
+    });
+
+    expect(await handlers.cancelMaintenance({ data: { run: 'referenceScriptBackfill' } })).toMatchObject({ accepted: true });
+    expect(stop()).toBe(true);
+    finishRun({ atSlot: 300, blocks: 6, transactions: 11, scripts: 4, outputs: 2, inputs: 9000, ledgerUtxos: 1, fromSlot: 200, toSlot: 400, intersection: 'origin' });
+    await new Promise((r) => setImmediate(r));
+    expect(await handlers.getStatus({})).toMatchObject({ referenceScriptBackfill: { status: 'cancelled', atSlot: '300', inputs: 9000 } });
+  });
+
+  it('runs one fill of outputs and inputs at a time', async () => {
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    const handlers = boot();
+    const pending = (mock: typeof scriptBackfillMock): (r: unknown) => void => {
+      let finish!: (r: unknown) => void;
+      mock.mockReturnValue(new Promise((r) => { finish = r; }));
+      return finish;
+    };
+    const settle = () => new Promise((r) => setImmediate(r));
+
+    const finishScripts = pending(scriptBackfillMock);
+    await handlers.backfillReferenceScripts({ data: {} });
+    await expect(handlers.backfillTransactions({ data: {} })).rejects.toThrow(/reference-script backfill is running/);
+    await expect(handlers.backfillOutputDatums({ data: {} })).rejects.toThrow(/reference-script backfill is running/);
+    finishScripts(idle);
+    await settle();
+
+    const finishTransactions = pending(txBackfillMock);
+    await handlers.backfillTransactions({ data: {} });
+    await expect(handlers.backfillReferenceScripts({ data: {} })).rejects.toThrow(/transaction backfill is running/);
+    await expect(handlers.backfillOutputDatums({ data: {} })).rejects.toThrow(/transaction backfill is running/);
+    finishTransactions({ atSlot: 900, blocks: 0, transactions: 0, inputs: 0, outputs: 0, redeemers: 0, datums: 0, metadata: 0, rewritten: 0, skipped: 0 });
+    await settle();
+
+    const finishDatums = pending(datumBackfillMock);
+    await handlers.backfillOutputDatums({ data: {} });
+    await expect(handlers.backfillReferenceScripts({ data: {} })).rejects.toThrow(/output-datum backfill is running/);
+    await expect(handlers.backfillTransactions({ data: {} })).rejects.toThrow(/output-datum backfill is running/);
+    finishDatums({ scanned: 0, candidates: 0, transactions: 0, missing: 0, outputs: 0, inputs: 0, ledgerUtxos: 0 });
+    await settle();
+  });
+
+  it('never runs next to a walk over input asset copies, which moves the same inputs', async () => {
+    withChainSync();
+    readCursorMock.mockResolvedValue(cursor);
+    let finishPrune!: (r: unknown) => void;
+    copyPruneMock.mockImplementation(() => new Promise((r) => { finishPrune = r; }));
+    const handlers = boot();
+
+    await handlers.pruneInputAssetCopies({ data: { fromSlot: 1, toSlot: 2 } });
+    await expect(handlers.backfillReferenceScripts({ data: {} })).rejects.toThrow(/prune or restore/);
+    await expect(handlers.backfillOutputDatums({ data: {} })).rejects.toThrow(/prune or restore/);
+    finishPrune({ atSlot: 2, toSlot: 2, referenced: 0, kept: 0, deleted: 0 });
+    await new Promise((r) => setImmediate(r));
+
+    let finishScripts!: (r: unknown) => void;
+    scriptBackfillMock.mockImplementation(() => new Promise((r) => { finishScripts = r; }));
+    await handlers.backfillReferenceScripts({ data: {} });
+    await expect(handlers.pruneInputAssetCopies({ data: { fromSlot: 1, toSlot: 2 } })).rejects.toThrow(/reference-script backfill is running/);
+    await expect(handlers.restoreInputAssetCopies({ data: { fromSlot: 1, toSlot: 2 } })).rejects.toThrow(/reference-script backfill is running/);
+    finishScripts(idle);
+    await new Promise((r) => setImmediate(r));
   });
 });
 

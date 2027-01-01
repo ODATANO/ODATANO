@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.1.5
+**Version:** v2.1.6
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -349,9 +349,10 @@ A backfill completes rows that were stored before a field or a knob existed. All
 detached. Progress is in `getStatus()` under the key in the last column. It is kept in memory and reads
 `none` after a restart.
 
-- Each kind runs once per process at a time. `pruneInputAssetCopies` and `restoreInputAssetCopies` never
-  run together, and neither runs while `backfillTransactions` does. `backfillMetadataPayloads` and
-  `backfillTransactions` never run together.
+- Each kind runs once per process at a time. `backfillTransactions`, `backfillOutputDatums` and
+  `backfillReferenceScripts` write the same outputs and inputs, so one of the three runs at a time.
+  `pruneInputAssetCopies` and `restoreInputAssetCopies` never run together, and neither runs next to one
+  of those three. `backfillMetadataPayloads` and `backfillTransactions` never run together.
 - `cancelMaintenance(run)` stops a running backfill or walk at its next window, page or batch. `run` is the
   `getStatus()` key, for example `metadataBackfill`. What it wrote stays, and the status turns `cancelled`.
   A new start begins again at its first slot or key.
@@ -362,6 +363,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 | `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
 | `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`, metadata payloads that differ from the chain; brings rows to the ledger view | Ogmios | `transactionBackfill` |
 | `backfillMetadataPayloads(fromSlot, toSlot)` | metadata payloads that are missing or differ from the chain, and nothing else | Ogmios | `metadataPayloadBackfill` |
+| `backfillReferenceScripts(fromSlot, toSlot)` | reference-script hash, size and type of outputs, of the inputs that spend or reference them and of their UTxO set rows, and nothing else | Ogmios | `referenceScriptBackfill` |
 | `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios or another ODATANO | `datumBackfill` |
 | `backfillPaymentCredentials()` | `paymentCredential` of rows that lack it | none | `credentialBackfill` |
 | `backfillAssetDecimals()` | `Assets.decimals` | none | `decimalsBackfill` |
@@ -401,7 +403,9 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → transactionBackfill.
 ```
 
 - It fills empty input fields only: the outpoint, `utxoData`, a missing address with its assets.
-- It fills the empty datum and reference-script fields of stored outputs (`transactionBackfill.outputs`).
+- It fills the empty datum and reference-script fields of stored outputs (`transactionBackfill.outputs`),
+  and of every input that names such an output and of its UTxO set row. That follows each batch in
+  transactions of its own, 5,000 input rows each, and the output row is written last.
 - It writes the `TransactionRedeemers` rows that are missing or differ and the `TransactionDatums` rows that
   are missing. `transactionBackfill.redeemers` and `.datums` count the rows written, so a repeat run shows 0.
 - It replaces a stored metadata payload that is missing or differs from the chain, and stores a label the
@@ -433,6 +437,30 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → metadataPayloadBackf
   stay as stored.
 - A stream without any metadata CBOR ends the run as `failed`: Ogmios runs without the flag.
 
+**`backfillReferenceScripts`.** The repair for an index whose outputs or inputs lack the hash, the size or
+the type of a reference script: rows an earlier version stored, and inputs that copied them. Same range
+rules and lifecycle as `backfillCertificates`:
+
+```
+POST /odata/v4/cardano-indexer/backfillReferenceScripts   { "fromSlot": "…", "toSlot": "…" }
+GET  /odata/v4/cardano-indexer/getStatus()            # → referenceScriptBackfill: status, atSlot, scripts, outputs, inputs, ledgerUtxos, error
+```
+
+- It looks at the outputs of the stream that carry a reference script (`scripts`) and writes the three
+  fields where they are empty: on the stored output (`outputs`), on every input that spends or references
+  it (`inputs`) and on its `LedgerUTxOs` row (`ledgerUtxos`). No other field is read or written, and a
+  repeat run writes nothing.
+- The inputs of an output that lacks nothing are looked at too, so one stored without the script is filled.
+- One output can be named by millions of inputs. Their keys are read once through the index on the
+  outpoint, then written 5,000 rows per transaction. The output row is written last: a run that ends in
+  between finds it incomplete and goes on with the inputs that are left.
+- `cancelMaintenance` takes effect between two such steps. `atSlot` then stays at the last batch that was
+  written whole.
+- Reference scripts exist from the Babbage era on, on mainnet from slot 72316896. An earlier `fromSlot`
+  only costs time. The slots of the inputs need not be in the range.
+- On PostgreSQL every filled row is written anew, so the tables grow by those rows until a vacuum frees
+  the old ones.
+
 **`backfillOutputDatums`.** An output read through Koios by an earlier version has its `utxo_dataHash` but
 an empty `utxo_inlineDatum`, also where the datum is inline. Without Ogmios, this backfill repairs such rows
 by reading the transactions again from the backend:
@@ -444,8 +472,8 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → datumBackfill: statu
 
 - It walks `TransactionOutputs` in key order and reads every transaction that holds an output with a datum
   hash and no inline datum.
-- It writes the inline datum and the reference-script fields to the output, to the inputs that spent it and
-  to its `LedgerUTxOs` row. Only empty fields change.
+- It writes the inline datum and the reference-script fields to the inputs that name the output and to its
+  `LedgerUTxOs` row, then to the output. Only empty fields change.
 - An output whose datum is given by hash alone stays as it is and is read again on a repeat.
 
 **`backfillPaymentCredentials`.** Walks `TransactionOutputs`, `TransactionInputs` and `LedgerUTxOs` once in

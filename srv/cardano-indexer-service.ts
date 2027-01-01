@@ -15,6 +15,7 @@ import { backfillOutputDatums, type OutputDatumBackfillProgress } from './blockc
 import { checkEpochDataFile, importEpochData, type EpochDataImportProgress } from './blockchain/crawler/epoch-data-import';
 import { backfillMetadataPositions, type MetadataPositionProgress } from './blockchain/crawler/metadata-position-backfill';
 import { backfillMetadataPayloads, type MetadataPayloadBackfillProgress } from './blockchain/crawler/metadata-payload-backfill';
+import { backfillReferenceScripts, type ReferenceScriptBackfillProgress } from './blockchain/crawler/reference-script-backfill';
 import { backfillAssetSlices, type AssetSliceBackfillProgress } from './blockchain/crawler/asset-slice-backfill';
 import {
   pruneInputAssetCopies, restoreInputAssetCopies, type InputCopyPruneProgress, type InputCopyRestoreProgress,
@@ -61,6 +62,11 @@ const payloadRun = new DetachedRun<MetadataPayloadBackfillProgress & { fromSlot:
   { fromSlot: 0, toSlot: 0, atSlot: 0, blocks: 0, transactions: 0, labels: 0, payloads: 0, incomplete: 0 },
   ['fromSlot', 'toSlot', 'atSlot'],
 );
+const scriptRun = new DetachedRun<ReferenceScriptBackfillProgress & { fromSlot: number; toSlot: number }>(
+  'Reference-script backfill',
+  { fromSlot: 0, toSlot: 0, atSlot: 0, blocks: 0, transactions: 0, scripts: 0, outputs: 0, inputs: 0, ledgerUtxos: 0 },
+  ['fromSlot', 'toSlot', 'atSlot'],
+);
 const sliceRun = new DetachedRun<AssetSliceBackfillProgress>('Asset-slice backfill', { table: null, outputs: 0, inputs: 0, ledgerUtxos: 0, ledgerAddresses: 0, utxoSlices: 0, addressSlices: 0 });
 const epochRun = new DetachedRun<EpochBackfillProgress>('Epoch backfill', { atEpoch: 0, toEpoch: 0, updated: 0, created: 0 });
 const recheckRun = new DetachedRun<FailedRecheckProgress>('Re-check of failed submits', { submissions: 0, requests: 0, jobs: 0, restored: 0 });
@@ -80,6 +86,7 @@ const CANCELLABLE = {
   datumBackfill: datumRun,
   metadataBackfill: metadataRun,
   metadataPayloadBackfill: payloadRun,
+  referenceScriptBackfill: scriptRun,
   epochBackfill: epochRun,
   failedRecheck: recheckRun,
   sliceBackfill: sliceRun,
@@ -218,8 +225,21 @@ module.exports = (srv: cds.Service) => {
 
   const busy = (req: Request, action: string, run: { label: string }) =>
     rejectInvalid(req, action, `${run.label} is already running`);
-  /** A transaction backfill rewrites inputs a prune or restore moves, so they never overlap. */
   const copyWalkBusy = () => pruneRun.isBusy() || restoreRun.isBusy();
+  /** The run that fills stored outputs and inputs right now, as a message names it. */
+  const runningFill = (): string | null => {
+    if (transactionRun.isBusy()) return 'A transaction backfill';
+    if (datumRun.isBusy()) return 'An output-datum backfill';
+    return scriptRun.isBusy() ? 'A reference-script backfill' : null;
+  };
+  // Why a run that fills stored outputs and inputs cannot start now; null when it can.
+  // Two runs on the same input rows take them in a different order.
+  const fillConflict = (): string | null => {
+    const fill = runningFill();
+    if (fill) return `${fill} is running; it fills the same outputs and inputs`;
+    if (copyWalkBusy()) return 'A prune or restore of input asset copies is running; it moves the inputs this backfill writes';
+    return null;
+  };
 
   // backfillCertificates: a second chain-sync stream over crawled blocks.
   // Writes only the certificate and withdrawal tables and runs detached.
@@ -253,7 +273,8 @@ module.exports = (srv: cds.Service) => {
   srv.on('backfillTransactions', async (req: Request) => {
     const data = (req.data ?? {}) as BackfillData;
     if (transactionRun.isBusy()) return busy(req, 'backfillTransactions', transactionRun);
-    if (copyWalkBusy()) return rejectInvalid(req, 'backfillTransactions', 'A prune or restore of input asset copies is running; it moves the inputs this backfill rewrites');
+    const conflict = fillConflict();
+    if (conflict) return rejectInvalid(req, 'backfillTransactions', conflict);
     if (payloadRun.isBusy()) return rejectInvalid(req, 'backfillTransactions', 'A metadata-payload backfill is running; both write the stored metadata');
     if (!getCardanoClient().getChainSyncBackend()) return rejectInvalid(req, 'backfillTransactions', 'No chain-sync backend available (needs Ogmios)');
     return handleRequest(req, (db) => transactionRun.start(async () => {
@@ -300,6 +321,39 @@ module.exports = (srv: cds.Service) => {
           fromSlot: String(fromSlot),
           toSlot: String(toSlot),
           message: `Metadata-payload backfill started for slots ${fromSlot}..${toSlot}; poll getStatus().metadataPayloadBackfill.`,
+        },
+      };
+    }));
+  });
+
+  // backfillReferenceScripts: a second chain-sync stream over crawled blocks.
+  // Fills the reference-script fields of outputs and of the inputs that name them and runs detached.
+  srv.on('backfillReferenceScripts', async (req: Request) => {
+    const data = (req.data ?? {}) as BackfillData;
+    if (scriptRun.isBusy()) return busy(req, 'backfillReferenceScripts', scriptRun);
+    const conflict = fillConflict();
+    if (conflict) return rejectInvalid(req, 'backfillReferenceScripts', conflict);
+    if (!getCardanoClient().getChainSyncBackend()) return rejectInvalid(req, 'backfillReferenceScripts', 'No chain-sync backend available (needs Ogmios)');
+    return handleRequest(req, (db) => scriptRun.start(async () => {
+      const { fromSlot, toSlot } = await backfillRange(db, data);
+      // progress also arrives during one batch; a block count is logged once
+      let logged = -1;
+      return {
+        initial: { fromSlot, toSlot, atSlot: fromSlot },
+        run: (ctl) => backfillReferenceScripts({
+          client: getCardanoClient(), fromSlot, toSlot, shouldStop: ctl.shouldStop,
+          onProgress: (p) => {
+            ctl.progress(p);
+            if (p.blocks % 20_000 >= 200 || p.blocks === logged) return;
+            logged = p.blocks;
+            logger.info(`Reference-script backfill at slot ${p.atSlot}: ${p.blocks} blocks, ${p.scripts} outputs with a script, ${p.inputs} inputs filled`);
+          },
+        }),
+        answer: {
+          accepted: true,
+          fromSlot: String(fromSlot),
+          toSlot: String(toSlot),
+          message: `Reference-script backfill started for slots ${fromSlot}..${toSlot}; poll getStatus().referenceScriptBackfill.`,
         },
       };
     }));
@@ -374,6 +428,8 @@ module.exports = (srv: cds.Service) => {
   // datum. Needs a backend that serves transactions. Progress is in getStatus().datumBackfill.
   srv.on('backfillOutputDatums', async (req: Request) => {
     if (datumRun.isBusy()) return busy(req, 'backfillOutputDatums', datumRun);
+    const conflict = fillConflict();
+    if (conflict) return rejectInvalid(req, 'backfillOutputDatums', conflict);
     if (!getCardanoClient().supports('getTransaction')) {
       return rejectInvalid(req, 'backfillOutputDatums', 'No configured backend serves transactions. With Ogmios only, run backfillTransactions over the crawled range');
     }
@@ -442,8 +498,8 @@ module.exports = (srv: cds.Service) => {
   /** Why a copy walk cannot start now; null when it can. */
   const copyWalkConflict = (): string | null => {
     if (copyWalkBusy()) return 'A prune or restore of input asset copies is already running';
-    if (transactionRun.isBusy()) return 'A transaction backfill is running; it rewrites the inputs this walk moves';
-    return null;
+    const fill = runningFill();
+    return fill ? `${fill} is running; it writes the inputs this walk moves` : null;
   };
 
   // pruneInputAssetCopies: moves the inputs of a slot range from asset copies to the output they
