@@ -16,7 +16,7 @@ export const OUTPUT_FIELDS = ['dataHash', 'inlineDatum', 'referenceScriptHash', 
 export type OutputField = typeof OUTPUT_FIELDS[number];
 export const SCRIPT_FIELDS = ['referenceScriptHash', 'referenceScriptSize', 'referenceScriptType'] as const satisfies readonly OutputField[];
 
-type FieldValue = [field: OutputField, value: string | number];
+export type FieldValue = [field: OutputField, value: string | number];
 
 const OUTPUT_COLUMNS = ['txSeq', 'outputIndex', ...OUTPUT_FIELDS.map((f) => `utxo_${f}`)];
 
@@ -49,15 +49,20 @@ export interface OutputFill {
   outputIndex: number;
   /** Fields the stored output lacks. */
   own: FieldValue[];
-  /** Fields for the inputs that name the output and for its UTxO set row. */
-  copies: FieldValue[];
+  /** Fields for the inputs that name the output; none leaves them unread. */
+  inputs: FieldValue[];
+  /** Fields for its UTxO set row. */
+  ledger: FieldValue[];
 }
+
+/** What the copies of an output get, from the fields its stored row lacks and all the fresh one carries. */
+export type CopyRule = (own: FieldValue[], carried: FieldValue[]) => Pick<OutputFill, 'inputs' | 'ledger'>;
 
 export interface OutputFillPlan {
   /** Fields to look at; default all. */
   fields?: readonly OutputField[];
-  /** True: the copies of an output that lacks nothing are looked at too. */
-  allCopies?: boolean;
+  /** Default: the inputs and the UTxO set row get what the stored output lacks. */
+  copies?: CopyRule;
 }
 
 // Reads the stored outputs of these transactions and says which fields they and their copies
@@ -78,8 +83,8 @@ export async function planOutputFills(tx: CapTransaction, sources: OutputSource[
         return value != null && value !== '' ? [[f, value]] : [];
       });
       const own = carried.filter(([f]) => row[`utxo_${f}`] == null);
-      const copies = plan.allCopies ? carried : own;
-      if (copies.length) fills.push({ hash: source.hash, txSeq: source.txSeq, outputIndex, own, copies });
+      const { inputs, ledger } = plan.copies?.(own, carried) ?? { inputs: own, ledger: own };
+      if (own.length || inputs.length || ledger.length) fills.push({ hash: source.hash, txSeq: source.txSeq, outputIndex, own, inputs, ledger });
     }
   }
   return fills;
@@ -118,8 +123,9 @@ function emptyColumnFill(prefix: 'utxo' | 'utxoData', values: FieldValue[]): { s
 // One output can be named by millions of inputs: their keys are read as a stream and written
 // COPY_CHUNK rows per transaction. False when `shouldStop` ended the copy.
 async function copyOutputFields(fill: OutputFill, counts: OutputFillCounts, control: OutputFillControl): Promise<boolean> {
-  const spent = emptyColumnFill('utxoData', fill.copies);
-  const unspent = emptyColumnFill('utxo', fill.copies);
+  if (!fill.inputs.length && !fill.ledger.length) return true;
+  const spent = emptyColumnFill('utxoData', fill.inputs);
+  const unspent = emptyColumnFill('utxo', fill.ledger);
   const naming = { spentTxHash: fill.hash, spentOutputIndex: fill.outputIndex, and: spent.anyEmpty };
   const bulk = bulkSqlKind();
   const seqs: number[] = [];
@@ -127,23 +133,24 @@ async function copyOutputFields(fill: OutputFill, counts: OutputFillCounts, cont
 
   await cds.tx(async (tx: CapTransaction) => {
     await lookupsByKey(tx);
-    if (bulk) {
+    if (fill.inputs.length && bulk) {
       // runs in this transaction: a query without a service joins the one of its context
       for await (const row of SELECT.from(TransactionInputs).columns('txSeq', 'inputIndex').where(naming)) {
         seqs.push(Number(row.txSeq));
         indexes.push(Number(row.inputIndex));
       }
-    } else {
+    } else if (fill.inputs.length) {
       counts.inputs += Number(await tx.run(UPDATE.entity(TransactionInputs).set(spent.set).where(naming))) || 0;
     }
+    if (!fill.ledger.length) return;
     const row = { txHash: fill.hash, outputIndex: fill.outputIndex, and: unspent.anyEmpty };
     counts.ledgerUtxos += Number(await tx.run(UPDATE.entity(LedgerUTxOs).set(unspent.set).where(row))) || 0;
   });
-  if (!bulk) return true;
-  if (seqs.length >= LOGGED_COPY) logger.info(`Output ${fill.hash}#${fill.outputIndex}: ${seqs.length} inputs get ${fill.copies.map(([f]) => f).join(', ')}`);
+  if (!bulk || !seqs.length) return true;
+  if (seqs.length >= LOGGED_COPY) logger.info(`Output ${fill.hash}#${fill.outputIndex}: ${seqs.length} inputs get ${fill.inputs.map(([f]) => f).join(', ')}`);
 
-  const sql = inputCopyStatement(bulk, fill.copies.map(([f]) => f));
-  const values = fill.copies.map(([, v]) => v);
+  const sql = inputCopyStatement(bulk, fill.inputs.map(([f]) => f));
+  const values = fill.inputs.map(([, v]) => v);
   for (let at = 0; at < seqs.length; at += COPY_CHUNK) {
     await yieldToEventLoop();
     if (control.shouldStop?.()) return false;

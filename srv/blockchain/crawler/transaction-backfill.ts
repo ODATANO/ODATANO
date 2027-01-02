@@ -128,7 +128,7 @@ function missingFields(row: StoredInputRow, fresh: TxInputLine): Record<string, 
 }
 
 /** Empty columns of one stored input and the values that fill them. */
-interface InputFill {
+export interface InputFill {
   txSeq: number;
   inputIndex: number;
   set: Record<string, unknown>;
@@ -169,7 +169,7 @@ export function inputFillStatement(kind: string): string | null {
 }
 
 /** Writes the fills of a batch: bulk statement where the database has one, else row by row. */
-async function writeInputFills(tx: CapTransaction, fills: InputFill[]): Promise<void> {
+export async function writeInputFills(tx: CapTransaction, fills: InputFill[]): Promise<void> {
   if (!fills.length) return;
   const sql = inputFillStatement(connectedDbKind());
   if (!sql) {

@@ -41,7 +41,7 @@ function fakeDb(lo: number | null, hi: number | null, perWindow = 3, txs: Array<
   dbRun.mockImplementation(async (q) => {
     if (typeof q === 'string') return { changes: perWindow };
     if (q._op === 'SELECT.one') return lo == null ? { lo: null, hi: null } : { lo: lo * F + 2, hi: hi! * F + 7 };
-    if (q._op === 'SELECT') return txs.filter((t) => t.txSeq >= q._where!.txSeq['>='] && t.txSeq < q._where!.txSeq['<']);
+    if (q._op === 'SELECT') return txs.filter((t) => t.txSeq >= q._where!.txSeq.between && t.txSeq <= q._where!.txSeq.and);
     // rows of the fake have no position yet, so only the update of empty positions finds one
     return q._where?.txSeq === null ? 1 : 0;
   });

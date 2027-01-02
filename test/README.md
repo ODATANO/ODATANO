@@ -89,6 +89,7 @@ Each file is `<name>.test.ts`.
 | `errors` | Error classes, `normalizeBackendError`, `rejectInvalid`, `rejectMissing` |
 | `error-paths` | Failover on 503, 429 and timeouts |
 | `error-answers` | Code and message of a 5xx in production, through CAP's HTTP adapter |
+| `backend-request-handler` | Log level of a handler error: debug for an answer below 500, error otherwise |
 | `api-contract` | Page sizes, ranges and enum parameters that the service models enforce |
 | `result-numbers` | `Int64` and `Decimal` as text in read and operation results |
 | `service-auth-annotations` | Which operations answer without a login |

@@ -327,7 +327,7 @@ module.exports = (srv: cds.Service) => {
   });
 
   // backfillReferenceScripts: a second chain-sync stream over crawled blocks.
-  // Fills the reference-script fields of outputs and of the inputs that name them and runs detached.
+  // Fills the reference-script fields of stored outputs and inputs and runs detached.
   srv.on('backfillReferenceScripts', async (req: Request) => {
     const data = (req.data ?? {}) as BackfillData;
     if (scriptRun.isBusy()) return busy(req, 'backfillReferenceScripts', scriptRun);

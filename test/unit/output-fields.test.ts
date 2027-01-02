@@ -69,7 +69,7 @@ describe('planOutputFills', () => {
       [0, ['inlineDatum', 'referenceScriptHash', 'referenceScriptSize', 'referenceScriptType']],
       [2, ['dataHash']],
     ]);
-    expect(fills[0]).toMatchObject({ hash: HASH, txSeq: SEQ, copies: fills[0].own });
+    expect(fills[0]).toMatchObject({ hash: HASH, txSeq: SEQ, inputs: fills[0].own, ledger: fills[0].own });
   });
 
   it('looks at the named fields only', async () => {
@@ -81,15 +81,15 @@ describe('planOutputFills', () => {
     expect(fills[0].own).toEqual([['referenceScriptHash', SCRIPT.referenceScriptHash], ['referenceScriptSize', 420], ['referenceScriptType', 'plutusV3']]);
   });
 
-  it('plans the copies of a complete output only when asked for all copies', async () => {
+  it('asks the rule what the copies get, also for an output that lacks nothing', async () => {
     await cds.run(INSERT.into(OUTPUTS).entries([{ txSeq: SEQ, outputIndex: 0, ...STORED_SCRIPT }]));
     const sources = source(output(0, SCRIPT));
 
     expect(await plan(sources)).toEqual([]);
-    const fills = await plan(sources, { allCopies: true });
+    const fills = await plan(sources, { copies: (own, carried) => ({ inputs: own, ledger: carried }) });
     expect(fills).toHaveLength(1);
-    expect(fills[0].own).toEqual([]);
-    expect(fills[0].copies.map(([name]) => name)).toEqual(['referenceScriptHash', 'referenceScriptSize', 'referenceScriptType']);
+    expect(fills[0]).toMatchObject({ own: [], inputs: [] });
+    expect(fills[0].ledger.map(([name]) => name)).toEqual(['referenceScriptHash', 'referenceScriptSize', 'referenceScriptType']);
   });
 });
 
@@ -134,13 +134,19 @@ describe('applyOutputFills', () => {
     expect(await read(LEDGER, ['utxo_inlineDatum', 'utxo_referenceScriptSize'])).toEqual([{ utxo_inlineDatum: 'd87980', utxo_referenceScriptSize: 7 }]);
   });
 
-  it('fills the inputs of a complete output when asked for all copies', async () => {
+  it('writes the UTxO set row alone when the fill names no field for the inputs', async () => {
     await cds.run(INSERT.into(OUTPUTS).entries([{ txSeq: SEQ, outputIndex: 0, ...STORED_SCRIPT }]));
     await cds.run(INSERT.into(INPUTS).entries([input(1), input(2, 0, COPIED_SCRIPT)]));
+    await cds.run(INSERT.into(LEDGER).entries([{ txHash: HASH, outputIndex: 0 }]));
 
-    expect(await fill(source(output(0, SCRIPT)), { fields: SCRIPT_FIELDS, allCopies: true })).toEqual({ outputs: 0, inputs: 1, ledgerUtxos: 0, stopped: false });
+    const filled = await fill(source(output(0, SCRIPT)), { fields: SCRIPT_FIELDS, copies: (_own, carried) => ({ inputs: [], ledger: carried }) });
 
-    expect(await inputScripts()).toEqual([{ txSeq: SEQ + 65536, ...COPIED_SCRIPT }, { txSeq: SEQ + 2 * 65536, ...COPIED_SCRIPT }]);
+    expect(filled).toEqual({ outputs: 0, inputs: 0, ledgerUtxos: 1, stopped: false });
+    expect(await inputScripts()).toEqual([
+      { txSeq: SEQ + 65536, utxoData_referenceScriptHash: null, utxoData_referenceScriptSize: null, utxoData_referenceScriptType: null },
+      { txSeq: SEQ + 2 * 65536, ...COPIED_SCRIPT },
+    ]);
+    expect(await read(LEDGER, ['utxo_referenceScriptHash', 'utxo_referenceScriptSize'])).toEqual([{ utxo_referenceScriptHash: SCRIPT.referenceScriptHash, utxo_referenceScriptSize: 420 }]);
   });
 
   it('writes the inputs of one output in steps, and the output only after the last step', async () => {

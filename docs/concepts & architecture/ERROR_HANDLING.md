@@ -1,6 +1,6 @@
 # Error Handling in ODATANO
 
-**Version:** v2.1.6
+**Version:** v2.1.7
 
 How a failure becomes a typed error and an HTTP answer. The classes are in `srv/utils/errors.ts`, the codes in
 `srv/utils/error-codes.ts`.

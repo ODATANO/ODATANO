@@ -53,7 +53,7 @@ async function fillWindow(tx: CapTransaction, lo: number, hi: number): Promise<n
     return Number(result?.changes) || 0;
   }
   const txs = (await tx.run(
-    SELECT.from(Transactions).columns('hash', 'txSeq').where({ txSeq: { '>=': lo, '<': hi } })
+    SELECT.from(Transactions).columns('hash', 'txSeq').where({ txSeq: { between: lo, and: hi - 1 } })
   )) as Array<{ hash: string; txSeq: number | string }> ?? [];
   let rows = 0;
   for (const t of txs) {

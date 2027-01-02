@@ -1,6 +1,6 @@
 # ODATANO Crawler Guide
 
-**Version:** v2.1.6
+**Version:** v2.1.7
 
 How to run the chain crawler: its settings, what it stores, the backfills for older rows, the UTxO set,
 input assets and the crawled chain as the authority. The API a client calls is in the
@@ -363,7 +363,7 @@ detached. Progress is in `getStatus()` under the key in the last column. It is k
 | `backfillCertificates(fromSlot, toSlot)` | `TransactionCertificates`, `TransactionWithdrawals` and `TransactionCredits` of blocks crawled without `certificates` | Ogmios | `certificateBackfill` |
 | `backfillTransactions(fromSlot, toSlot)` | empty input and output fields, `TransactionRedeemers`, `TransactionDatums`, metadata payloads that differ from the chain; brings rows to the ledger view | Ogmios | `transactionBackfill` |
 | `backfillMetadataPayloads(fromSlot, toSlot)` | metadata payloads that are missing or differ from the chain, and nothing else | Ogmios | `metadataPayloadBackfill` |
-| `backfillReferenceScripts(fromSlot, toSlot)` | reference-script hash, size and type of outputs, of the inputs that spend or reference them and of their UTxO set rows, and nothing else | Ogmios | `referenceScriptBackfill` |
+| `backfillReferenceScripts(fromSlot, toSlot)` | reference-script hash, size and type of outputs and of their UTxO set rows, size and type of inputs that carry the hash, and nothing else | Ogmios | `referenceScriptBackfill` |
 | `backfillOutputDatums()` | inline datum and reference script of outputs stored with a datum hash alone | Koios or another ODATANO | `datumBackfill` |
 | `backfillPaymentCredentials()` | `paymentCredential` of rows that lack it | none | `credentialBackfill` |
 | `backfillAssetDecimals()` | `Assets.decimals` | none | `decimalsBackfill` |
@@ -447,17 +447,24 @@ GET  /odata/v4/cardano-indexer/getStatus()            # → referenceScriptBackf
 ```
 
 - It looks at the outputs of the stream that carry a reference script (`scripts`) and writes the three
-  fields where they are empty: on the stored output (`outputs`), on every input that spends or references
-  it (`inputs`) and on its `LedgerUTxOs` row (`ledgerUtxos`). No other field is read or written, and a
-  repeat run writes nothing.
-- The inputs of an output that lacks nothing are looked at too, so one stored without the script is filled.
-- One output can be named by millions of inputs. Their keys are read once through the index on the
-  outpoint, then written 5,000 rows per transaction. The output row is written last: a run that ends in
-  between finds it incomplete and goes on with the inputs that are left.
-- `cancelMaintenance` takes effect between two such steps. `atSlot` then stays at the last batch that was
+  fields where they are empty: on the stored output (`outputs`) and on its `LedgerUTxOs` row
+  (`ledgerUtxos`). No other field is read or written, and a repeat run writes nothing.
+- Inputs (`inputs`) are filled where they stand in the chain. After each batch of blocks the stored inputs
+  of those slots are read by their key. One that carries the script hash without the size or the type
+  takes both from the stored output it names. It stays as it is when that output is not stored, lacks the
+  fields or holds another hash.
+- Run slices in ascending order, so an input finds its output complete. A slice fills the outputs created
+  in it and the inputs that stand in it.
+- An output stored without the hash is the one case read the other way: the inputs that name it are found
+  through the index on the outpoint, wherever they stand, and get all three fields. Their keys are read
+  once, then written 5,000 rows per transaction, and the output row is written last. A run that ends in
+  between finds the output incomplete and goes on with the inputs that are left.
+- An input without the hash whose output has one is not found here. `backfillTransactions` fills it, since
+  it reads the spent output of every input.
+- `cancelMaintenance` takes effect between two steps. `atSlot` then stays at the last batch that was
   written whole.
 - Reference scripts exist from the Babbage era on, on mainnet from slot 72316896. An earlier `fromSlot`
-  only costs time. The slots of the inputs need not be in the range.
+  only costs time.
 - On PostgreSQL every filled row is written anew, so the tables grow by those rows until a vacuum frees
   the old ones.
 

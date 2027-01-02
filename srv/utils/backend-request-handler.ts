@@ -1,4 +1,4 @@
-import { normalizeBackendError } from './errors';
+import { BackendError, normalizeBackendError } from './errors';
 import cds, { Request } from '@sap/cds';
 import { mapError } from './mappers';
 
@@ -27,7 +27,9 @@ export async function handleRequest<T>(
   try {
     return await handler(db);
   } catch (e: unknown) {
-    logger.error({ err: e }, `${context} error`);
+    // CAP logs every rejected request itself, so an answer below 500 needs no stack here
+    const expected = e instanceof BackendError && e.statusCode < 500;
+    logger[expected ? 'debug' : 'error']({ err: e }, `${context} error`);
     return mapError(req, e, context);
   }
 }

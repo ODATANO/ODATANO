@@ -5,6 +5,35 @@ All notable changes to ODATANO will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v2.1.7] - Reference scripts of stored inputs filled in chain order
+
+### Changed
+
+- `backfillReferenceScripts` fills stored inputs where they stand in the chain. After each batch of blocks
+  it reads the stored inputs of those slots by their key. One that carries the script hash without the
+  size or the type takes both from the stored output it names. Before, the inputs of every output with a
+  script were read through the index on the outpoint, one table read per input, also for an output that
+  lacked nothing.
+- A slice fills the outputs created in it and the inputs that stand in it, so slices run in ascending
+  order. The inputs of an output stored without the hash are still found through the outpoint, wherever
+  they stand.
+- `backfillReferenceScripts` no longer finds an input without the hash whose output has one.
+  `backfillTransactions` fills such an input.
+- The service handlers log a request answered below 500 through a `BackendError` (400, 404, 409, 429) at
+  debug. It was an error line with a stack, next to the warning CAP writes for the same request. A 5xx and
+  an unexpected error stay error lines.
+- `$metadata` of the indexer service: the description of the action `backfillReferenceScripts`.
+
+### Fixed
+
+- `backfillMetadataPositions` on a database other than PostgreSQL and SQLite read the transactions of a
+  window with a malformed range condition. It reads them with `between` now.
+
+### Upgrade
+
+- No schema change, no new setting. A range that `backfillReferenceScripts` of 2.1.6 finished needs no
+  repeat. For the rest, run it from the first Babbage slot to the cursor, whole or in ascending slices.
+
 ## [v2.1.6] - Reference scripts of stored outputs and inputs as their own backfill
 
 ### Added

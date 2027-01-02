@@ -287,7 +287,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
         transactions : Integer64;
         scripts      : Integer64; // outputs of the stream that carry a reference script
         outputs      : Integer64; // output rows that got a reference-script field
-        inputs       : Integer64; // input rows that name such an output and got a field
+        inputs       : Integer64; // input rows that got a reference-script field
         ledgerUtxos  : Integer64; // UTxO set rows that got a field
         startedAt    : Timestamp;
         finishedAt   : Timestamp;
@@ -455,7 +455,7 @@ service CardanoIndexerService @(impl: './cardano-indexer-service') {
     action   backfillMetadataPayloads(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;
 
     @title      : 'Backfill Reference Scripts'
-    @description: 'Fill the reference-script fields (hash, size, type) for outputs the crawl already holds, from a second chain-sync stream (Ogmios): on the stored output, on every input that spends or references it, and on its UTxO set row. Fills empty fields only, so a repeat run writes nothing. The inputs of one output are written 5000 rows per transaction. Reference scripts exist from the Babbage era on; an earlier fromSlot only costs time. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Not while backfillTransactions, backfillOutputDatums or a prune or restore of input asset copies runs. Runs in the background; progress via getStatus().referenceScriptBackfill.'
+    @description: 'Fill the reference-script fields (hash, size, type) for blocks the crawl already holds, from a second chain-sync stream (Ogmios): on each stored output with a script and on its UTxO set row. Stored inputs of the range that carry the hash get size and type from the stored output they name, so slices run in ascending order. The inputs of an output stored without the hash are found through the outpoint and get all three. Fills empty fields only, so a repeat run writes nothing. Input rows are written 5000 per transaction. Reference scripts exist from the Babbage era on; an earlier fromSlot only costs time. fromSlot defaults to the crawl start, toSlot to the cursor; the crawler may keep running. Not while backfillTransactions, backfillOutputDatums or a prune or restore of input asset copies runs. Runs in the background; progress via getStatus().referenceScriptBackfill.'
     @requires   : 'Admin'
     @odatano.agent: 'operator'
     action   backfillReferenceScripts(@assert.range: [0, _] fromSlot: Integer64, @assert.range: [0, _] toSlot: Integer64) returns CertificateBackfillResult;
